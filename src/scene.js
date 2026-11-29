@@ -4,8 +4,8 @@
 // an iso map is drawn with that cell, right after its tile, and a placement wider than a cell is drawn in pieces, one
 // for each cell it stands on (`pieces` in renderScene), so the ground under a building never covers it.
 import { renderProject, parseColor, animationPosition, tileRepeat, tileReport, rampShifter, reviewPixels, scalePixels, readGuides, drawGuides, CANVAS_SIDE, FRAME_AREA, FRAME_PIXELS, frameFits, frameAreaProblem, fail } from './core.js';
-import { EASINGS, ease, pixelId, random, nearestColor } from './craft.js';
-import { fields, point, number, integer } from './authoring.js';
+import { EASINGS, ease, pixelId, random, nearestColor, patternProblem, ditherThreshold } from './craft.js';
+import { fields, point, number, integer, compileNormals } from './authoring.js';
 import { compileStack } from './stack.js';
 import { expandTilemap, isoLayout } from './autotile.js';
 
@@ -187,21 +187,30 @@ export function prepareScene(source) {
     }
   }
   if (!source.assets || Array.isArray(source.assets) || typeof source.assets !== 'object' || Object.keys(source.assets).length > 64) fail('scene.assets', 'expected at most 64 inlined assets');
-  // Bake stack assets once, as whole sprites with a ground pivot shared by every heading.
-  const stackNames = new Set();
+  // Bake stack assets once, as whole sprites with a ground pivot shared by every heading, and derive any
+  // pixelforge-normals passes inline (omitting recipe derives from this asset's own colour recipe).
+  const stackNames = new Set(), compiledWarnings = [];
   const assetSpecs = { ...source.assets };
   let stackBudget = FRAME_AREA;
   for (const [id, value] of Object.entries(assetSpecs)) {
     const stack = value?.recipe ?? value;
-    if (stack?.format !== 'pixelforge-stack') continue;
-    const { recipe } = compileStack(stack, { maxPixels: stackBudget });
-    stackBudget -= recipe.width * recipe.height * recipe.frames.length;
-    assetSpecs[id] = value.recipe ? { ...value, recipe } : recipe;
-    stackNames.add(id);
+    if (stack?.format === 'pixelforge-stack') {
+      const { recipe } = compileStack(stack, { maxPixels: stackBudget });
+      stackBudget -= recipe.width * recipe.height * recipe.frames.length;
+      assetSpecs[id] = value.recipe ? { ...value, recipe } : recipe;
+      stackNames.add(id);
+    }
+    const entry = assetSpecs[id];
+    if (entry?.normal?.format === 'pixelforge-normals') {
+      const normalSource = entry.normal.recipe === undefined ? { ...entry.normal, recipe: entry.recipe } : entry.normal;
+      const compiled = compileNormals(normalSource);
+      assetSpecs[id] = { ...entry, normal: compiled.recipe };
+      if (compiled.warnings) compiledWarnings.push(...compiled.warnings.map(message => `${id}.normal: ${message}`));
+    }
   }
   // Ramp shifters per asset (kept apart from the passes, which exports iterate as images).
   // used: the pixels each asset's passes render (every frame of each), which together stay within 4,194,304.
-  const assets = Object.create(null), shifts = Object.create(null), warnings = [], used = new Map(); let sourceArea = 0;
+  const assets = Object.create(null), shifts = Object.create(null), warnings = [...compiledWarnings], used = new Map(); let sourceArea = 0;
   // Every asset's pixels a frame (over all its passes) and in all, counted before any renders, so a refusal names a
   // frame count that fits beside the whole scene, not only the passes before it.
   const whole = new Map(); let sceneArea = 0;
@@ -423,10 +432,14 @@ export function prepareScene(source) {
   }
   let lighting = null;
   if (source.lighting !== undefined) {
-    fields(source.lighting, ['ambient', 'bands', 'lights', 'scope', 'mode', 'steps'], 'scene.lighting');
-    const { ambient = .35, bands = 5, lights = [], scope = 'passes', mode = 'multiply' } = source.lighting;
+    fields(source.lighting, ['ambient', 'bands', 'dither', 'pattern', 'lights', 'scope', 'mode', 'steps'], 'scene.lighting');
+    const { ambient = .35, bands = 5, dither = 0, pattern = 'bayer4', lights = [], scope = 'passes', mode = 'multiply' } = source.lighting;
     if (typeof ambient !== 'number' || !Number.isFinite(ambient) || ambient < 0 || ambient > 1) fail('scene.lighting.ambient', 'expected 0–1');
     integer(bands, 'scene.lighting.bands', 2, 16);
+    number(dither, 'scene.lighting.dither', 0, 1);
+    const problem = patternProblem(pattern);
+    if (problem) fail(`scene.lighting.pattern${problem[0]}`, problem[1]);
+    const threshold = dither > 0 ? ditherThreshold(pattern) : null;
     // "passes" lights only assets with normal/emissive passes; "all" also lights plain assets as flat, facing surfaces.
     if (!['passes', 'all'].includes(scope)) fail('scene.lighting.scope', 'expected passes or all');
     // "multiply" scales colours by the light; "ramp" moves each colour along its asset's ramps instead, so a lit scene
@@ -435,7 +448,7 @@ export function prepareScene(source) {
     if (source.lighting.steps !== undefined && mode !== 'ramp') fail('scene.lighting.steps', 'steps apply to ramp lighting; set mode to ramp');
     const steps = integer(source.lighting.steps ?? 2, 'scene.lighting.steps', 1, 8);
     if (!Array.isArray(lights) || lights.length > 8) fail('scene.lighting.lights', 'expected at most 8 lights');
-    lighting = { ambient, bands, scope, mode, steps, lights: lights.map((light, i) => {
+    lighting = { ambient, bands, dither, threshold, scope, mode, steps, lights: lights.map((light, i) => {
       const lp = `scene.lighting.lights[${i}]`;
       fields(light, ['at', 'height', 'radius', 'color', 'strength', 'follow', 'flicker', 'keys', 'sun'], lp);
       // A sun is a light so far away that it falls the same way everywhere, with no position, height or reach. `sun` is
@@ -655,7 +668,7 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
   const hazed = sceneHaze(scene);
   // Shadows (below): per light, the rank of the last-drawn caster shadowing each pixel, or nothing when none does.
   let shadowMasks = [];
-  const drawFrame = (id, index, left, top, s, label, shade = null, unlit, entry, fade = 0, rank, within = null, only = null) => {
+  const drawFrame = (id, index, left, top, s, label, shade = null, unlit, entry, fade = 0, rank, within = null, only = null, moved = [0, 0]) => {
     const asset = assets[id], shift = shifts[id], project = asset.recipe, frame = project.frames[index];
     const normal = asset.normal?.frames[index].data, emission = asset.emissive?.frames[index].data;
     const light = !shade && !unlit && lit && lighting && (normal || emission || lighting.scope === 'all') && (lighting.mode === 'multiply' || shift);
@@ -684,9 +697,20 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
             diffuse = Math.max(0, (nx * dx + ny * dy + nz * dz) / norm / distance) * Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / source.radius);
           }
           // Band the light's brightness once, then tint it: banding each channel separately made a coloured light
-          // change band at different distances per channel, painting rainbow rings. Strength scales the banded light,
-          // so above 1 a flash can lift ramp-lit colours past their authored shade.
-          const band = Math.round(Math.min(1, diffuse) * (lighting.bands - 1)) / (lighting.bands - 1);
+          // change band at different distances per channel, painting rainbow rings. With dither > 0, each transition
+          // feathers between adjacent integer bands via the threshold pattern without adding colours. The pattern is
+          // read where the pixel is in the scene (the screen position plus the camera's shift of this placement), so a
+          // pan does not make it crawl, and in the placement's own pixels: a placement at scale 4 has one rank per
+          // 4×4 block, where screen pixels would give every block of a bayer4 the same rank and so no dither at all.
+          // Strength scales the banded light, so above 1 a flash can lift ramp-lit colours past their authored shade.
+          const scaled = Math.min(1, diffuse) * (lighting.bands - 1);
+          let step;
+          if (lighting.dither > 0) {
+            const low = Math.floor(scaled), frac = scaled - low, half = lighting.dither / 2;
+            const t = Math.min(1, Math.max(0, (frac - (0.5 - half)) / lighting.dither));
+            step = Math.min(lighting.bands - 1, low + (t > lighting.threshold(Math.floor((px + moved[0]) / s), Math.floor((py + moved[1]) / s)) ? 1 : 0));
+          } else step = Math.round(scaled);
+          const band = step / (lighting.bands - 1);
           for (let c = 0; c < 3; c++) intensity[c] += band * source.strength * source.color[c] / 255;
         }
         if (lighting.mode === 'ramp') {
@@ -957,14 +981,14 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
           entry = entries.length - 1;
         }
         record(i, item.cell, frameIndex(project, cell, 0), x, y);
-        drawFrame(instance.asset, frameIndex(project, cell, 0), x, y, s, label, instance.shade, instance.lit === false, entry, instance.haze, item.rank, tilemap.corner ? box : null);
+        drawFrame(instance.asset, frameIndex(project, cell, 0), x, y, s, label, instance.shade, instance.lit === false, entry, instance.haze, item.rank, tilemap.corner ? box : null, null, shift);
         continue;
       }
       if (!item.record) {
         const entry = owner && !instance.shade ? entries.push({ instance: i, label, sorted: false, covers: false }) - 1 : -1;
         for (const [k, cell] of tilemap.cells.entries()) {
           record(i, k, frameIndex(project, cell, 0), left + cell.x * s, top + cell.y * s);
-          drawFrame(instance.asset, frameIndex(project, cell, 0), left + cell.x * s, top + cell.y * s, s, label, instance.shade, instance.lit === false, entry, instance.haze, item.rank, tilemap.corner ? box : null);
+          drawFrame(instance.asset, frameIndex(project, cell, 0), left + cell.x * s, top + cell.y * s, s, label, instance.shade, instance.lit === false, entry, instance.haze, item.rank, tilemap.corner ? box : null, null, shift);
         }
       }
       placements.push({ name: label, tilemap: true, ...box, tiles: tilemap.cells.length, scale: s, ...(instance.haze && { haze: instance.haze }) });
@@ -975,7 +999,7 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
     const shift = shiftOf(i), left = state.left + rx * instance.step[0] - shift[0], top = state.top + ry * instance.step[1] - shift[1];
     if (item.later) {
       record(i, null, state.index, left, top, item.only);
-      drawFrame(instance.asset, state.index, left, top, s, label, instance.shade, instance.lit === false, begun.get(`${i} ${rx} ${ry}`), instance.haze, item.rank, null, item.only);
+      drawFrame(instance.asset, state.index, left, top, s, label, instance.shade, instance.lit === false, begun.get(`${i} ${rx} ${ry}`), instance.haze, item.rank, null, item.only, shift);
       continue;
     }
     placements.push({ name: instance.name ?? instance.asset, frame: state.frame.name, x: left, y: top, w: project.width * s, h: project.height * s, scale: s, ...(state.lift && { lift: state.lift }), ...(instance.haze && { haze: instance.haze }), ...(instance.shade && { shade: instance.shade }) });
@@ -984,7 +1008,7 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
     const entry = owner && !instance.shade ? entries.push({ instance: i, label, sorted, ...(sorted && { at }), ...(sorted && state.lift && { lift: state.lift }), ...(sorted && instance.raise && { raise: instance.raise }), box: { x: left, y: top, w: project.width * s, h: project.height * s }, shift, covers: false }) - 1 : -1;
     if (item.only) begun.set(`${i} ${rx} ${ry}`, entry);
     record(i, null, state.index, left, top, item.only);
-    drawFrame(instance.asset, state.index, left, top, s, label, instance.shade, instance.lit === false, entry, instance.haze, item.rank, null, item.only);
+    drawFrame(instance.asset, state.index, left, top, s, label, instance.shade, instance.lit === false, entry, instance.haze, item.rank, null, item.only, shift);
   }
   if (density) for (const box of placements) {
     const color = box.scale === 1 ? [65, 201, 240, 180] : [255, 70, 100, 255];
@@ -1087,6 +1111,21 @@ export function sceneImage(view, { mode = 'color', scale = 1, guides } = {}) {
   } else out = scalePixels(native, width, height, s);
   if (checked) drawGuides(out, w, { left: 0, top: 0, w, h }, s, { x: 0, y: 0 }, checked);
   return { data: out, width: w, height: h, ...(checked && { guides: checked }) };
+}
+// Counts distinct visible RGB colours in an RGBA buffer, matching GIF's colour table when blended onto `background`
+// (or 1-bit alpha at 50% when omitted). Used for scene preview reporting and GIF 256-colour diagnostics.
+export function sceneColors(data, background = null) {
+  const colors = new Set();
+  for (let at = 0; at < data.length; at += 4) {
+    const alpha = data[at + 3];
+    if (background) {
+      const r = (data[at] * alpha + background[0] * (255 - alpha) + 127) / 255 | 0;
+      const g = (data[at + 1] * alpha + background[1] * (255 - alpha) + 127) / 255 | 0;
+      const b = (data[at + 2] * alpha + background[2] * (255 - alpha) + 127) / 255 | 0;
+      colors.add(r << 16 | g << 8 | b);
+    } else if (alpha >= 128) colors.add(data[at] << 16 | data[at + 1] << 8 | data[at + 2]);
+  }
+  return colors.size;
 }
 // Kept for compatibility: the 3x3 repeat plus the same advisory seam evidence as `inspect --view tile`.
 export function inspectTile(project, frameName = project.frames[0].name) {

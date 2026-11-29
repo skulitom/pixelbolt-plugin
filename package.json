@@ -1,6 +1,6 @@
 {
   "name": "pixelbolt",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "description": "Agent-first pixel art and animation toolkit with a CLI, MCP server and local studio. Deterministic JSON recipes to PNG, APNG and sprite atlases; zero dependencies.",
   "homepage": "https://github.com/skulitom/Pixelbolt#readme",
   "repository": { "type": "git", "url": "git+https://github.com/skulitom/Pixelbolt.git" },
@@ -15,6 +15,7 @@
   "scripts": {
     "test": "node --test",
     "test:related": "node scripts/related-tests.mjs",
+    "lint:undef": "npx --yes eslint@10.0.0 --config scripts/eslint-undef.config.mjs src bin studio scripts playground",
     "goldens": "node scripts/goldens.mjs",
     "start": "node bin/pixelbolt.js preview",
     "demo": "node bin/pixelbolt.js render examples/forest-spirit.json --out output/forest-spirit",
@@ -32,6 +33,7 @@
     "check:tidewatch": "node showcase/tidewatch/tools/build-assets.mjs --check",
     "mcp": "node bin/pixelbolt.js mcp",
     "build:studio": "node scripts/build-studio.mjs",
+    "build:itch-characters": "node scripts/build-itch-characters.mjs",
     "check:studio": "node scripts/build-studio.mjs --check",
     "verify:studio": "node scripts/verify-studio.mjs",
     "qa:studio": "node scripts/qa-studio.mjs",

@@ -19,6 +19,8 @@ const routes = new Map([
   ['/studio.css', ['../studio/studio.css', 'text/css; charset=utf-8']],
   ['/studio.js', ['../studio/studio.js', 'text/javascript; charset=utf-8']],
   ['/core.js', ['./core.js', 'text/javascript; charset=utf-8']],
+  ['/recipe.js', ['./recipe.js', 'text/javascript; charset=utf-8']],
+  ['/inspect.js', ['./inspect.js', 'text/javascript; charset=utf-8']],
   ['/craft.js', ['./craft.js', 'text/javascript; charset=utf-8']],
   ['/font.js', ['./font.js', 'text/javascript; charset=utf-8']],
   ['/gif.js', ['./gif.js', 'text/javascript; charset=utf-8']],
@@ -41,6 +43,12 @@ const routes = new Map([
   ['/fluid-lab.js', ['../studio/fluid-lab.js', 'text/javascript; charset=utf-8']],
   ['/fluid-controls.js', ['../studio/fluid-controls.js', 'text/javascript; charset=utf-8']],
   ['/fluid.js', ['./fluid.js', 'text/javascript; charset=utf-8']],
+  ['/fluid-grid.js', ['./fluid-grid.js', 'text/javascript; charset=utf-8']],
+  ['/fluid-source.js', ['./fluid-source.js', 'text/javascript; charset=utf-8']],
+  ['/fluid-bodies.js', ['./fluid-bodies.js', 'text/javascript; charset=utf-8']],
+  ['/fluid-render.js', ['./fluid-render.js', 'text/javascript; charset=utf-8']],
+  ['/fluid-solvers.js', ['./fluid-solvers.js', 'text/javascript; charset=utf-8']],
+  ['/fluid-heat.js', ['./fluid-heat.js', 'text/javascript; charset=utf-8']],
   ['/electric.js', ['./electric.js', 'text/javascript; charset=utf-8']],
   ['/light.js', ['./light.js', 'text/javascript; charset=utf-8']],
   ['/bodies.js', ['./bodies.js', 'text/javascript; charset=utf-8']],
@@ -106,7 +114,9 @@ export async function startStudio({ port = STUDIO_PORT, fallback = false, projec
     else renderProject(project.format === 'pixelforge-stack' ? compileStack(project).recipe : project.format === 'pixelforge-poses' ? compilePoses(project).recipe : project.format === 'pixelforge-wave' ? compileWaves(project).recipe : project);
   }
   const server = http.createServer(async (req, res) => {
-    const address = server.address(), hosts = [`127.0.0.1:${address.port}`, `localhost:${address.port}`];
+    const address = server.address();
+    if (!address) { res.destroy(); return; }
+    const hosts = [`127.0.0.1:${address.port}`, `localhost:${address.port}`];
     const reply = (status, type, body) => { res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'" }); res.end(body); };
     if (!hosts.includes(req.headers.host) || (req.headers.origin && !hosts.some(h => req.headers.origin === `http://${h}`))) { reply(403, 'text/plain', 'Only same-origin local requests are accepted.'); return; }
     try {

@@ -78,7 +78,7 @@
               },
               {
                 "type": "string",
-                "description": "Recipe file, resolved by the CLI relative to the scene or inside the MCP root."
+                "description": "Recipe or source file (poses, autotile, fx, fluid, wave, crystal, powder, bodies, stack), resolved and compiled by the CLI and MCP relative to the scene."
               },
               {
                 "type": "object",
@@ -108,7 +108,7 @@
                   },
                   {
                     "type": "string",
-                    "description": "Recipe file, resolved by the CLI relative to the scene or inside the MCP root."
+                    "description": "Recipe or source file (poses, autotile, fx, fluid, wave, crystal, powder, bodies, stack), resolved and compiled by the CLI and MCP relative to the scene."
                   },
                   {
                     "type": "object",
@@ -149,6 +149,9 @@
                       "revision"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "$ref": "#/$defs/normals"
                   }
                 ]
               },
@@ -910,6 +913,41 @@
           "type": "integer",
           "minimum": 2,
           "maximum": 16
+        },
+        "dither": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Feather each lighting band into the next across this share of the step using pattern, keeping the exact same colour count (0 hard rings, default; 0.5–1 smooth dithered falloff)."
+        },
+        "pattern": {
+          "oneOf": [
+            {
+              "enum": [
+                "bayer2",
+                "bayer4",
+                "bayer8",
+                "noise",
+                "value"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "maxItems": 16,
+                "minItems": 1
+              },
+              "maxItems": 16,
+              "minItems": 1
+            }
+          ],
+          "description": "Dither pattern for lighting.dither: bayer4 (default), bayer2, bayer8, noise, value or a matrix of ranks. Anchored to scene coordinates, in the pixels of each placement (one rank per block of a scaled one)."
         },
         "scope": {
           "enum": [
@@ -1984,7 +2022,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 512,
-              "description": "Printable ASCII, western European accented letters and common symbols; \\n starts a new line (at most 64)."
+              "description": "Printable ASCII, western European accented letters, Cyrillic, Japanese kana, Korean Hangul, the ideographs of game menus (about 165, no others) and common symbols; \\n starts a new line (at most 64)."
             },
             "color": {
               "type": "string",
@@ -2036,7 +2074,7 @@
             "color"
           ],
           "additionalProperties": false,
-          "description": "Draw text in the built-in pixel font. y is the top of the capitals; a line is 8 rows: capitals 7 tall, lowercase 5, descenders 1 below, and the accent of a capital reaches 2 rows above y. Glyphs are 1 to 5 pixels wide (© ® — Œ œ are 7), digits always 5, a space 3. One line of n average characters is about 6n pixels wide."
+          "description": "Draw text in the built-in pixel font. y is the top of the capitals; a line is 8 rows: capitals 7 tall, lowercase 5, descenders 1 below, and the accent of a capital reaches 2 rows above y. Glyphs are 1 to 5 pixels wide (© ® — Œ œ are 7, kana up to 8), digits always 5, a space 3. A Hangul syllable or an ideograph is a 9×9 cell from one row above y to the descender row. One line of n average Latin characters is about 6n pixels wide."
         },
         {
           "type": "object",
@@ -4652,6 +4690,129 @@
           ]
         }
       }
+    },
+    "normals": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "pixelforge-normals"
+        },
+        "version": {
+          "const": 1
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "description": "Name of the normal recipe; default <recipe name>-normal."
+        },
+        "recipe": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/recipe"
+            },
+            {
+              "type": "string",
+              "description": "Recipe file, resolved by the CLI relative to the scene or inside the MCP root."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{12}$"
+                }
+              },
+              "required": [
+                "revision"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "The colour recipe: inline, a file resolved by the CLI relative to this source (or inside the MCP root), or {\"revision\": id} through MCP. A pass made by the normals compiler keeps 256 pixels a side; a larger scene asset takes a normal pass drawn as a recipe of its own size."
+        },
+        "bevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Pixels from the edge to the flat top. Default: each shape rounds all the way to its thickest point, like a cushion."
+        },
+        "axis": {
+          "enum": [
+            "vertical",
+            "horizontal"
+          ],
+          "description": "A cylinder instead of a cushion. vertical: a barrel, pillar or trunk standing up, each row rounded from its left end to its right, so it leans left and right and never up or down. horizontal: a log lying down."
+        },
+        "detail": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How far lighter colours stand out of the surface, up to 2 pixels: 0 (default) keeps only the silhouette's shape; 0.5–1 embosses textured surfaces such as brick, bark or rock. A colour on a ramp counts its step along the ramp, any other its brightness."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How far lighter colours stand out of the surface, up to 2 pixels."
+                },
+                "ignore": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "maxItems": 64,
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "description": "Palette keys of the colour recipe excluded from detail relief (eyes, dark markings, outlines): they follow the surrounding rounded surface instead of embossing sharp craters."
+                }
+              },
+              "required": [
+                "amount"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "How far lighter colours stand out of the surface, up to 2 pixels (0–1), or { amount, ignore } to exclude listed palette keys from embossing."
+        },
+        "faces": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "q",
+              "w",
+              "e",
+              "a",
+              "d",
+              "z",
+              "x",
+              "c"
+            ]
+          },
+          "description": "Flat faces by colour: maps the colour recipe's palette keys to one direction each, so a box, wall or building gets flat planes instead of a cushion. Pixels drawn in that key's colour take the direction; all others are rounded as usual. Side view: tops w, fronts 5. 3/4 top-down: tops w or 8, south faces 2 or 5. Isometric 2:1: tops w, left faces z, right faces c."
+        }
+      },
+      "required": [
+        "format",
+        "version"
+      ],
+      "additionalProperties": false
     }
   }
 }

@@ -1,9 +1,10 @@
 // Node-side reference resolution. The renderer only sees inline data; this module inlines shared palette files
 // (`palette: { "$ref": "palette.json", ...local entries }`) and scene asset files or saved revisions. Relative
-// paths resolve from `baseDir`; when `root` is set (the MCP server), every referenced file must stay inside it.
-import { readFile, realpath } from 'node:fs/promises';
+// paths resolve from `baseDir`; when `root` is set (the MCP server), every referenced file must stay inside it and be
+// no larger than a request may be. The CLI sets no root and reads a referenced file of any size, as it reads its input.
+import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { inlineSharedPalette, fail, isObject } from './core.js';
+import { inlineSharedPalette, fail, isObject, MAX_REQUEST_BYTES } from './core.js';
 
 const within = (parent, child) => { const relative = path.relative(parent, child); return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); };
 /**
@@ -16,9 +17,17 @@ export async function assertInside(file, root, where, message = `must stay insid
   const real = await realpath(file).catch(() => null);
   if (real !== null && !within(await realpath(root), real)) fail(where, `${message}; ${path.resolve(file)} is a link that leads out of it`);
 }
-async function readJSON(file, where) {
+async function readJSON(file, where, root) {
   let text;
-  try { text = await readFile(file, 'utf8'); } catch (error) { fail(where, `could not read ${file} (${error.code ?? error.message})`); }
+  try {
+    const info = await stat(file);
+    if (!info.isFile()) fail(where, `${file} is not a regular file`);
+    if (root !== undefined && info.size > MAX_REQUEST_BYTES) fail(where, `${file} exceeds ${MAX_REQUEST_BYTES} bytes`);
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    if (error.path === where) throw error;
+    fail(where, `could not read ${file} (${error.code ?? error.message})`);
+  }
   try { return JSON.parse(text.replace(/^﻿/, '')); } catch { fail(where, `${file} is not valid JSON`); }
 }
 async function locate(reference, baseDir, root, where) {
@@ -30,7 +39,7 @@ async function locate(reference, baseDir, root, where) {
 // A shared palette file is either a flat map of names to colours or any JSON document with a `palette` map, which may
 // also list `ramps` (palette keys from dark to light) for the recipes and pose sources that link it.
 async function sharedPalette(reference, baseDir, context, where) {
-  const file = await locate(reference, baseDir, context.root, where), loaded = await readJSON(file, where);
+  const file = await locate(reference, baseDir, context.root, where), loaded = await readJSON(file, where, context.root);
   const palette = isObject(loaded?.palette) ? loaded.palette : loaded;
   if (!isObject(palette) || Object.values(palette).some(value => typeof value !== 'string')) fail(where, `${reference} must contain a palette object of colour strings`);
   if (Object.hasOwn(palette, '$ref')) fail(where, 'nested palette references are not supported');
@@ -53,7 +62,7 @@ async function loadRecipe(entry, baseDir, context, where) {
   if (typeof entry === 'string') {
     const file = await locate(entry, baseDir, context.root, where);
     context.files.add(file);
-    return resolvePalette(await readJSON(file, where), path.dirname(file), context, where);
+    return resolvePalette(await readJSON(file, where, context.root), path.dirname(file), context, where);
   }
   if (isObject(entry) && Object.keys(entry).length === 1 && typeof entry.revision === 'string') {
     if (!context.revisions) fail(where, 'revision references are only available through the MCP server');
@@ -89,6 +98,42 @@ async function resolveEffects(document, baseDir, context) {
   }
   return document;
 }
+// A scene asset (or its `recipe` pass) may name an ordinary recipe, a stack, or (when `compilers` is passed by the
+// CLI/MCP) any source format: source formats resolve their own references relative to where they live and compile to
+// ordinary recipes on the Node side, keeping resolve.js free of compiler imports and scene exports free of bloat.
+async function loadSceneAsset(entry, baseDir, context, where) {
+  let doc = entry, dir = baseDir;
+  if (typeof entry === 'string') {
+    const file = await locate(entry, baseDir, context.root, where);
+    context.files.add(file);
+    doc = await readJSON(file, where, context.root);
+    dir = path.dirname(file);
+  } else if (isObject(entry) && Object.keys(entry).length === 1 && typeof entry.revision === 'string') {
+    if (!context.revisions) fail(where, 'revision references are only available through the MCP server');
+    doc = await context.revisions(entry.revision);
+  }
+  const format = isObject(doc) ? doc.format : undefined;
+  if (format && format !== 'pixelforge-stack' && format !== 'pixelforge-normals' && context.compilers && Object.hasOwn(context.compilers, format)) {
+    const resolved = format === 'pixelforge-fx' ? await resolveEffects(doc, dir, context) : await resolvePalette(doc, dir, context, context.sidecars[format] ?? where);
+    return context.compilers[format](resolved).recipe;
+  }
+  return resolvePalette(doc, dir, context, format === 'pixelforge-stack' ? 'stack' : where);
+}
+// A scene asset's normal pass may be a normal recipe or a pixelforge-normals source (file or inline); a normals source
+// resolves its own recipe reference relative to where it lives.
+async function loadNormal(entry, baseDir, context, where) {
+  let source = entry, dir = baseDir;
+  if (typeof entry === 'string') {
+    const file = await locate(entry, baseDir, context.root, where);
+    context.files.add(file);
+    source = await readJSON(file, where, context.root);
+    dir = path.dirname(file);
+  }
+  if (isObject(source) && source.format === 'pixelforge-normals') {
+    return source.recipe !== undefined ? { ...source, recipe: await loadSceneAsset(source.recipe, dir, context, `${where}.recipe`) } : source;
+  }
+  return typeof entry === 'string' ? resolvePalette(source, dir, context, where) : loadRecipe(entry, baseDir, context, where);
+}
 async function resolveScene(scene, baseDir, context) {
   if (!isObject(scene.assets)) return scene;
   // A theme: a palette file for the whole scene or for one asset overrides the keys the recipes share.
@@ -97,7 +142,7 @@ async function resolveScene(scene, baseDir, context) {
   const assets = {};
   for (const [id, value] of Object.entries(scene.assets)) {
     const where = `scene.assets.${id}`;
-    const load = (entry, key) => loadRecipe(entry, baseDir, context, key ? `${where}.${key}` : where);
+    const load = (entry, key) => (key === 'normal' ? loadNormal : key === 'emissive' ? loadRecipe : loadSceneAsset)(entry, baseDir, context, key ? `${where}.${key}` : where);
     if (isObject(value) && (value.recipe !== undefined || value.normal !== undefined || value.emissive !== undefined) && value.version === undefined) {
       assets[id] = {};
       for (const key of ['recipe', 'normal', 'emissive']) if (value[key] !== undefined) assets[id][key] = await load(value[key], key);
@@ -106,18 +151,20 @@ async function resolveScene(scene, baseDir, context) {
   }
   return { ...scene, assets };
 }
+// Sidecar source formats whose top-level palette references are resolved by resolveReferences.
+export const SIDECARS = { 'pixelforge-stack': 'stack', 'pixelforge-poses': 'poses', 'pixelforge-autotile': 'autotile', 'pixelforge-fx': 'fx', 'pixelforge-fluid': 'fluid', 'pixelforge-wave': 'wave', 'pixelforge-crystal': 'crystal', 'pixelforge-powder': 'powder', 'pixelforge-bodies': 'bodies' };
 /**
  * Returns the document with references inlined, plus the files it read. Works for recipes, pose sources,
  * autotile templates, effect, fluid, crystal and body sources, normal sources and scenes. `revisions(id)` supplies saved recipes for
- * `{ "revision": id }` scene assets, normal sources and effect symbols taken from a recipe's frame.
+ * `{ "revision": id }` scene assets, normal sources and effect symbols taken from a recipe's frame; `compilers` compiles
+ * source-format scene assets to ordinary recipes on the Node side.
  */
-export async function resolveReferences(document, { baseDir = process.cwd(), root, revisions } = {}) {
-  const context = { root, revisions, files: new Set(), palettes: [] };
-  const sidecars = { 'pixelforge-stack': 'stack', 'pixelforge-poses': 'poses', 'pixelforge-autotile': 'autotile', 'pixelforge-fx': 'fx', 'pixelforge-fluid': 'fluid', 'pixelforge-wave': 'wave', 'pixelforge-crystal': 'crystal', 'pixelforge-powder': 'powder', 'pixelforge-bodies': 'bodies' };
+export async function resolveReferences(document, { baseDir = process.cwd(), root, revisions, compilers } = {}) {
+  const context = { root, revisions, compilers, sidecars: SIDECARS, files: new Set(), palettes: [] };
   const resolved = document?.format === 'pixelforge-scene' ? await resolveScene(document, baseDir, context)
-    : document?.format === 'pixelforge-normals' && document.recipe !== undefined ? { ...document, recipe: await loadRecipe(document.recipe, baseDir, context, 'normals.recipe') }
+    : document?.format === 'pixelforge-normals' && document.recipe !== undefined ? { ...document, recipe: await loadSceneAsset(document.recipe, baseDir, context, 'normals.recipe') }
       : document?.format === 'pixelforge-fx' ? await resolveEffects(document, baseDir, context)
-        : await resolvePalette(document, baseDir, context, sidecars[document?.format] ?? 'project');
+        : await resolvePalette(document, baseDir, context, SIDECARS[document?.format] ?? 'project');
   return { document: resolved, files: [...context.files], palettes: context.palettes };
 }
 /**

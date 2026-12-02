@@ -2,7 +2,7 @@
 // fields, not a water/obstacle solver. Sum signed sources before colour thresholds so
 // opposite phases cancel. Integer cycles close the loop without blending its ends.
 // Browser-compatible: craft's polynomial trigonometry and fixed-order arithmetic only.
-import { renderProject, readRows, parseColor, fail } from './core.js';
+import { renderProject, readRows, parseColor, fail, sourceVersion } from './core.js';
 import { fields, number as num, integer as int, pair } from './authoring.js';
 import { sinDeg, cosDeg } from './craft.js';
 import { HOLD } from './shapes.js';
@@ -72,7 +72,7 @@ function readEffect(effect, path, source) {
 /** A version-1 pixelforge-wave source → { recipe, metadata, warnings }. Loops only. */
 export function compileWaves(source) {
   fields(source, ['format', 'version', 'name', 'width', 'height', 'palette', 'anchor', 'sheet', 'effects'], 'wave');
-  if (source.format !== 'pixelforge-wave' || source.version !== 1) fail('wave', 'expected version-1 pixelforge-wave');
+  sourceVersion(source, 'wave');
   const width = int(source.width, 'wave.width', 1, 128), height = int(source.height, 'wave.height', 1, 128);
   if (!source.palette || typeof source.palette !== 'object' || Array.isArray(source.palette)) fail('wave.palette', 'expected a palette object');
   const shell = { version: 1, name: source.name, width, height, palette: source.palette,

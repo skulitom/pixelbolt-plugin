@@ -4,8 +4,8 @@
 import { compileFluid } from '/fluid.js';
 import { renderProject, buildAtlas } from '/core.js';
 import { animationGIF } from '/gif.js';
-import { FLUID_PRESETS, fluidEffect, fluidSliders, editedSource } from '/fluid-controls.js';
-import { $, toast, download, playButton } from '/page.js';
+import { FLUID_PRESETS, fluidEffect, fluidSliders, editedSource, gasEdgeNote } from '/fluid-controls.js';
+import { $, toast, download, playButton, labControls, labError, firstLabEffect } from '/page.js';
 
 const canvas = $('canvas'), context = canvas.getContext('2d');
 const PRESETS = FLUID_PRESETS;
@@ -46,11 +46,16 @@ function commands() {
   $('cli').textContent = [`pixelbolt compile ${file}.fluid.json --out ${file}.json`, `pixelbolt gif ${file}.json --scale ${scale} --background "${background}" --out ${file}.gif`, `pixelbolt render ${file}.json --out ${file}`].join('\n');
   $('mcp').textContent = [`pixel_compile { "source": <${file}.fluid.json>, "metadata": true }`, `pixel_render { "revision": <from pixel_compile>, "gif": { "scale": ${scale}, "background": "${background}" } }`].join('\n');
 }
+function failedRender(error) {
+  project = null; recipe = null; frames = [];
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  labError(error, Boolean(preset), false);
+}
 // Runs the simulation for the current settings. It runs on this page's thread; the presets take well under a second.
 function compile() {
   clearTimeout(timer);
-  const source = edited(), started = performance.now();
   try {
+    const source = edited(), started = performance.now();
     const compiled = compileFluid(source), ms = Math.round(performance.now() - started);
     recipe = compiled.recipe; project = renderProject(recipe);
     frames = project.animations[effectName].frames.map(index => {
@@ -61,15 +66,14 @@ function compile() {
     const animation = project.animations[effectName], effect = compiled.metadata.effects[effectName], colors = new Set();
     for (const frame of project.frames) for (let i = 0; i < frame.data.length; i += 4) if (frame.data[i + 3]) colors.add(frame.data[i] << 16 | frame.data[i + 1] << 8 | frame.data[i + 2]);
     $('status').textContent = `${animation.frames.length} frames of ${project.frames[0].duration} ms · ${animation.loop ? 'loops seamlessly' : 'plays once'} · ${colors.size} palette colours · ${effect.particles ? `${effect.particles} particles · ` : ''}simulated in ${ms} ms in this browser`;
+    const edge = gasEdgeNote(effect, source.width, source.height);
+    if (edge) $('status').textContent += ` · ${edge}`;
     $('error').hidden = true;
-    for (const id of ['gif', 'sheet', 'recipe']) $(id).disabled = false;
+    labControls(true, true);
     draw();
-  } catch (error) {
-    $('error').textContent = error.message; $('error').hidden = false;
-    for (const id of ['gif', 'sheet', 'recipe']) $(id).disabled = true;
-  }
+  } catch (error) { failedRender(error); }
 }
-const later = () => { clearTimeout(timer); $('status').textContent = 'Simulating…'; timer = setTimeout(compile, 150); };
+const later = () => { clearTimeout(timer); project = null; recipe = null; frames = []; labControls(true, false); $('status').textContent = 'Simulating…'; timer = setTimeout(compile, 150); };
 
 function showSliders() {
   const effect = effectOf(preset.source);
@@ -87,19 +91,26 @@ function showSliders() {
 }
 async function choose(entry) {
   const mine = ++version;
+  let installing = false;
   try {
     const response = await fetch(`/examples/${entry.file}.fluid.json`);
     if (!response.ok) throw new Error(`Could not load ${entry.title}: HTTP ${response.status}`);
     const source = await response.json();
     if (mine !== version) return;
-    preset = { ...entry, source }; effectName = Object.keys(source.effects)[0]; position = 0;
+    const effectNameInFile = firstLabEffect(source, `${entry.file}.fluid.json`);
+    clearTimeout(timer); installing = true;
+    preset = { ...entry, source }; effectName = effectNameInFile; position = 0;
     const effect = effectOf(source);
     $('name').textContent = entry.title; $('kind').textContent = effect.kind === 'liquid' ? `Liquid · ${effect.apic ? 'APIC' : 'FLIP'} particles` : 'Gas · stable fluids';
     $('size').textContent = `${source.width} × ${source.height} px`;
     document.querySelectorAll('#presets .example').forEach(button => { const active = button.dataset.file === entry.file; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
     history.replaceState(null, '', `#${entry.file}`);
     showSliders(); commands(); compile();
-  } catch (error) { toast(error.message); }
+  } catch (error) {
+    if (mine !== version) return;
+    if (installing) { preset = null; failedRender(error); }
+    else labError(error, Boolean(preset), Boolean(project));
+  }
 }
 
 for (const entry of PRESETS) {

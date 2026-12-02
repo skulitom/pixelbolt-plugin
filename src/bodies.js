@@ -14,7 +14,7 @@
 // Same units as pixelforge-fluid (docs/physics-model.md, section 2): pixels, frames, pixels per frame and per frame².
 // Browser-compatible and deterministic: only + − × ÷ and sqrt, craft.js's polynomial trigonometry, fixed substeps
 // and iteration counts, and bodies, contacts and pixels visited in a fixed order.
-import { renderProject, parseColor, blend, fail, isObject, sameWidth, STILL_SIDE } from './core.js';
+import { renderProject, parseColor, blend, fail, isObject, sameWidth, STILL_SIDE, sourceVersion } from './core.js';
 import { fields, number, integer, boolean, pair } from './authoring.js';
 import { sinDeg, cosDeg, traceLine, turnRows, rollRows, random } from './craft.js';
 import { atan2Deg } from './shapes.js';
@@ -2054,8 +2054,8 @@ export const scaleAnchor = (anchor, n) => (n > 1 && Array.isArray(anchor) && anc
 // alone, eight boxes kept moving over a checkerboard counted 2.7 million updates and ran for 10 seconds, and a match of
 // 256 boxes drawn finer ran for an hour within the budget.) Pairs are found on a grid of 4-pixel cells, so a body is
 // tested against the bodies in the cells its bounds reach, as many as fit there at the smallest free body's size: about
-// 70 for balls of radius 1, where testing every pair counted 400 for 800 of them. Split powers may grow the crowd to
-// the effect's `most`, every copy charged as the costliest free body, and a smear is visited a sample at a time over
+// 70 for balls of radius 1, where testing every pair counted 400 for 800 of them. Repeated splits can fill a crowd
+// up to the effect's `most`, every copy charged as the costliest free body, and a smear is visited a sample at a time over
 // its sweep. Weighed against time, a unit is about what the presets' pair tests and contacts cost: these cases and the
 // presets run at 18 to 85 ms a million.
 const FACE_WORK = 1, PIXEL_WORK = 0.25;
@@ -2065,12 +2065,26 @@ function work(effect, { width, height, n, symbols }) {
   const broken = (effect.events ?? []).filter(e => e.power === 'break' && effect.bodies[e.body].fixed);
   const freed = new Set(broken.map(e => effect.bodies[e.body])), moving = effect.bodies.filter(b => !b.fixed || freed.has(b));
   // Splits and break powers may fill the crowd up to `most`; bodies that break when knocked or by an event add their pieces.
-  const splits = [effect.pickups, effect.events, effect.strikes].some(list => (list ?? []).some(p => (p.power === 'split' || p.power === 'break') && !broken.includes(p)));
-  const pieces = effect.bodies.reduce((sum, b) => sum + (b.breaks ? b.breaks.pieces : 0), 0) + broken.reduce((sum, e) => sum + e.count, 0);
+  const multiplies = p => p.power === 'split' || p.power === 'break';
+  const powers = [...(effect.pickups ?? []), ...(effect.events ?? [])].filter(multiplies);
+  const repeated = (effect.strikes ?? []).some(multiplies) || (effect.loop && powers.length);
+  const mostPieces = Math.max(0, ...moving.map(b => b.breaks?.pieces ?? 0));
+  // Each pickup is taken once and each event fires once. A split keeps its taker and adds at most count - 1
+  // copies, each of which can still break. A repeated strike can run all the way to the crowd limit.
+  let possible = effect.bodies.reduce((sum, b) => sum + (b.breaks?.pieces ?? 0), 0);
+  for (const p of powers) possible += p.power === 'break' ? p.count : (p.count - 1) * (1 + mostPieces);
   const room = Math.max(0, (effect.most ?? count) - count);
-  const added = splits && moving.length ? room : Math.min(pieces, room), crowd = count + added;
+  const added = repeated && moving.length ? room : Math.min(possible, room), crowd = count + added;
   const smallest = moving.length ? Math.max(0.5, Math.min(...moving.map(shapeArea))) : 1;
-  const span = b => Math.max(b.size[0], b.size[1]) * Math.SQRT2;
+  // A second grow extends the first timer. Price the largest eligible shape once, including in the allowance for copies.
+  const growth = new Map(), grow = (b, scale) => growth.set(b, Math.max(growth.get(b) ?? 1, scale));
+  for (const e of effect.events ?? []) if (e.power === 'grow' && e.frame < effect.frames) grow(effect.bodies[e.body], e.scale);
+  for (const p of [...(effect.pickups ?? []), ...(effect.strikes ?? [])]) {
+    if (p.power !== 'grow' || p.from >= effect.frames) continue;
+    for (const b of moving) if (b !== effect.bodies[p.by]) grow(b, p.scale);
+  }
+  const extent = (b, axis) => growth.has(b) ? Math.round(b.size[axis] * growth.get(b)) : b.size[axis];
+  const span = b => Math.max(extent(b, 0), extent(b, 1)) * Math.SQRT2;
   const pairs = b => Math.min(crowd - 1, Math.ceil((span(b) + 4 * margin + 8) ** 2 / smallest)) / 2;
   let step = crowd * (effect.iterations + 2) * 16 + crowd * 32, frame = width * height * n * n, costliest = 0, drawn = 0;
   for (const b of effect.bodies) step += pairs(b);
@@ -2085,10 +2099,10 @@ function work(effect, { width, height, n, symbols }) {
   for (const b of effect.bodies) {
     // A body's picture (its symbol, or its shape) within its reach, turned (a circle doesn't turn), then its trail and its
     // smear: a sample each half (fine) pixel its far end sweeps, each over the bounds it is turned in.
-    const picture = b.rows ?? (b.symbol ? symbols[b.symbol] : null), w = Math.max(b.size[0], picture ? picture[0].length : 0), h = Math.max(b.size[1], picture ? picture.length : 0);
+    const picture = b.rows ?? (b.symbol ? symbols[b.symbol] : null), w = Math.max(extent(b, 0), picture ? picture[0].length : 0), h = Math.max(extent(b, 1), picture ? picture.length : 0);
     const reach = b.shape === 'circle' && !b.rolls ? Math.max(w, h) / 2 : Math.sqrt(w * w + h * h) / 2, across = 2 * reach * n + 2;
     let cost = Math.min(width * height * n * n, across * across);
-    if (b.trail) { const d = Math.max(1, Math.min(b.size[0], b.size[1]) - 1) * n; cost += b.trail.length * (MAX_SPEED * n + 1) * d * d; }
+    if (b.trail) { const d = Math.max(1, Math.min(extent(b, 0), extent(b, 1)) - 1) * n; cost += b.trail.length * (MAX_SPEED * n + 1) * d * d; }
     if (b.smear) { const sweep = (b.fixed ? Math.sqrt(b.vx * b.vx + b.vy * b.vy) : MAX_SPEED) + Math.abs(b.spin) * RADIANS * 2 * reach; cost += b.smear.frames * Math.ceil(2 * n * sweep + 1) * across * across; }
     frame += cost;
     if (!b.fixed || freed.has(b)) drawn = Math.max(drawn, cost);
@@ -2110,7 +2124,7 @@ function shapeArea(b) {
 }
 // The most segments whose bounds meet one square patch `side` pixels across, anywhere on (or overlapping) the canvas.
 function facesIn(segments, width, height, side) {
-  if (!segments.length) return 0;
+  if (!segments.length || side >= Math.max(width, height)) return segments.length;
   // Patch corners from -side to width (and height), a count added over the corners whose patch meets each segment.
   const W = width + side + 2, H = height + side + 2, sums = new Int32Array((W + 1) * (H + 1));
   const at = (v, most) => Math.max(0, Math.min(most, v + side));
@@ -2222,7 +2236,7 @@ export const startCells = b => { const placed = { ...b, c: cosDeg(b.angle), s: s
 // and checked; an effect may run `frames` long.
 function readSource(source, frames) {
   fields(source, ['format', 'version', 'name', 'width', 'height', 'subpixels', 'palette', 'symbols', 'anchor', 'sheet', 'effects'], 'bodies');
-  if (source.format !== 'pixelforge-bodies' || source.version !== 1) fail('bodies', 'expected version-1 pixelforge-bodies');
+  sourceVersion(source, 'bodies');
   const palette = source.palette ?? {};
   if (!isObject(palette)) fail('bodies.palette', 'expected a palette object');
   const width = integer(source.width, 'bodies.width', 4, BODIES_SIDE), height = integer(source.height, 'bodies.height', 4, BODIES_SIDE);
@@ -2265,9 +2279,26 @@ const territoryFigures = (turf, territory) => ({
   ...(turf && turf.stats.strikes && { strikes: turf.stats.strikes })
 });
 
+function bodyWarnings(path, effect, stats, loop, empty = false) {
+  const warnings = stats.overlaps.map(pair => `${pair}; they push apart on the first frame. Move it clear`);
+  if (effect.territory?.uneven) warnings.push(effect.territory.uneven);
+  const last = effect.frames - 1;
+  effect.events.forEach((event, i) => {
+    if (event.frame <= last) return;
+    const fix = last ? `Move it to frame 1 through ${last}.` : 'Use at least two frames and place the event on frame 1.';
+    warnings.push(`${path}.events[${i}].frame: frame ${event.frame} is after this match's last frame (${last}), so the power never runs. ${fix}`);
+  });
+  if (empty) warnings.push(`${path}: nothing is ever on the canvas; check at against width and height`);
+  if (loop && loop.seam > 0.5) warnings.push(`${path}.loop: after ${loop.warmed} frames of its wind the cloth still ends a cycle ${loop.seam} px from where it began, so the last frame does not lead into the first; raise the cloth's damping or lower its gust`);
+  const crowded = stats.crowded.size;
+  if (crowded) warnings.push(`${path}.most: ${crowded} ${crowded === 1 ? 'body' : 'bodies'} broke into fewer pieces than asked, or not at all, because the effect holds at most ${effect.most} bodies; raise most`);
+  return warnings;
+}
+
 /** A version-1 pixelforge-bodies source → { recipe, metadata, warnings? }. One-shot: bodies don't loop. The exception
- * is an effect with `loop`, cloth in a wind that repeats, whose frames start once the cloth has settled into it. */
-export function compileBodies(source) {
+ * is an effect with `loop`, cloth in a wind that repeats, whose frames start once the cloth has settled into it.
+ * With `stats`, work.estimatedUpdates reports the same estimate the simulator checks before stepping. */
+export function compileBodies(source, { stats = false } = {}) {
   const { shell, width, height, n, symbols, effects } = readSource(source, LIMITS.frames);
   const frames = [], animations = {}, metadata = { format: 'pixelforge-bodies-metadata', version: 1, effects: {} }, warnings = [];
   let total = 0;
@@ -2283,12 +2314,7 @@ export function compileBodies(source) {
       names.push(`${name}-${i}`);
     });
     animations[name] = { frames: names, loop: effect.loop };
-    const effectWarnings = run.stats.overlaps.map(pair => `${pair}; they push apart on the first frame. Move it clear`);
-    if (effect.territory?.uneven) effectWarnings.push(effect.territory.uneven);
-    if (!run.drawn.some(frame => frame.pixels)) effectWarnings.push(`${path}: nothing is ever on the canvas; check at against width and height`);
-    if (run.loop && run.loop.seam > 0.5) effectWarnings.push(`${path}.loop: after ${run.loop.warmed} frames of its wind the cloth still ends a cycle ${run.loop.seam} px from where it began, so the last frame does not lead into the first; raise the cloth's damping or lower its gust`);
-    const crowded = run.stats.crowded.size;
-    if (crowded) effectWarnings.push(`${path}.most: ${crowded} ${crowded === 1 ? 'body' : 'bodies'} broke into fewer pieces than asked, or not at all, because the effect holds at most ${effect.most} bodies; raise most`);
+    const effectWarnings = bodyWarnings(path, effect, run.stats, run.loop, !run.drawn.some(frame => frame.pixels));
     warnings.push(...effectWarnings);
     const played = territoryFigures(run.turf, effect.territory);
     metadata.effects[name] = {
@@ -2300,7 +2326,7 @@ export function compileBodies(source) {
   }
   const recipe = { ...shell, frames, animations, ...(source.sheet !== undefined && { sheet: source.sheet }) };
   renderProject(recipe);
-  return JSON.parse(JSON.stringify({ recipe, metadata, ...(warnings.length && { warnings }) }));
+  return JSON.parse(JSON.stringify({ recipe, metadata, ...(warnings.length && { warnings }), ...(stats && { work: { estimatedUpdates: total } }) }));
 }
 
 /** One effect of a pixelforge-bodies source stepped a frame at a time, for numbered video frames: a match may run up
@@ -2321,10 +2347,9 @@ export function bodiesFrames(source, effectName, { scale = 1 } = {}) {
   if (needs > MATCH_WORK) fail(path, `the match needs about ${Math.round(needs / 1e6)} million updates, more than ${MATCH_WORK / 1e6} million; lower frames, substeps, iterations, the number or size of the bodies, the obstacle faces near them (a checkerboard has one on every pixel edge) or subpixels`);
   // The world gets the symbols too: a symbol body that breaks cuts its picture into the pieces.
   const context = { width, height, symbols, subpixels: n }, world = createBodyWorld(effect, context);
-  if (effect.loop) world.settle();
+  const loop = effect.loop ? world.settle() : null;
   let at = -1, image = null;
   const fine = k > 1 ? new Uint16Array(width * n * k * height * n * k) : null;
-  const warnings = () => [...world.stats.overlaps.map(pair => `${pair}; they push apart on the first frame. Move it clear`), ...(effect.territory?.uneven ? [effect.territory.uneven] : [])];
   return {
     name: source.name, effect: name, width: width * n * k, height: height * n * k, scale: k, palette, frames: effect.frames, duration: effect.duration, loop: effect.loop,
     image: f => {
@@ -2346,6 +2371,19 @@ export function bodiesFrames(source, effectName, { scale = 1 } = {}) {
       }
       return image;
     },
-    figures: () => ({ frames: at + 1, ...(copiesOf(world, effect) && { copies: copiesOf(world, effect) }), hits: world.stats.hits, ...(effect.joints.length && { joints: effect.joints.length }), ...(effect.ropes.length && { ropes: effect.ropes.length }), ...clothFigures(world.cloths), ...(world.stats.jointBreaks.length && { brokenJoints: world.stats.jointBreaks }), escaped: world.stats.escaped, ...(world.stats.broken.length && { broken: world.stats.broken }), ...(world.stats.rest !== null && { rest: world.stats.rest }), ...(Object.keys(world.stats.paths).length && { paths: world.stats.paths }), ...territoryFigures(world.turf, effect.territory), ...(warnings().length && { warnings: warnings() }) })
+    figures: () => {
+      const warnings = bodyWarnings(path, effect, world.stats, loop);
+      return { frames: at + 1,
+        ...(copiesOf(world, effect) && { copies: copiesOf(world, effect) }),
+        hits: world.stats.hits,
+        ...(effect.joints.length && { joints: effect.joints.length }),
+        ...(effect.ropes.length && { ropes: effect.ropes.length }), ...clothFigures(world.cloths),
+        ...(world.stats.jointBreaks.length && { brokenJoints: world.stats.jointBreaks }),
+        escaped: world.stats.escaped,
+        ...(world.stats.broken.length && { broken: world.stats.broken }),
+        ...(world.stats.rest !== null && { rest: world.stats.rest }),
+        ...(Object.keys(world.stats.paths).length && { paths: world.stats.paths }), ...territoryFigures(world.turf, effect.territory),
+        ...(warnings.length && { warnings }) };
+    }
   };
 }

@@ -6,7 +6,7 @@
 // pixel short of whatever it would touch, with mirror symmetry across both axes. Growth runs on a fixed timeline that
 // eases into rest: the last frames hold a still, finished picture.
 // Browser-compatible and deterministic: craft.js trigonometry, seeded hashing, + − × ÷ and sqrt only.
-import { renderProject, readRows, parseColor, fail } from './core.js';
+import { renderProject, readRows, parseColor, fail, sourceVersion } from './core.js';
 import { fields, number as num, integer as int, pair } from './authoring.js';
 import { sinDeg, cosDeg, ease, EASINGS, random } from './craft.js';
 import { atan2Deg } from './shapes.js';
@@ -429,7 +429,7 @@ const inHex = (x, y, r) => { const ax = Math.abs(x), ay = Math.abs(y); return ax
 /** A version-1 pixelforge-crystal source → { recipe, metadata, warnings }. Each effect is a one-shot growth. */
 export function compileCrystals(source) {
   fields(source, ['format', 'version', 'name', 'width', 'height', 'palette', 'anchor', 'sheet', 'looks', 'effects'], 'crystal');
-  if (source.format !== 'pixelforge-crystal' || source.version !== 1) fail('crystal', 'expected version-1 pixelforge-crystal');
+  sourceVersion(source, 'crystal');
   const width = int(source.width, 'crystal.width', 1, CRYSTAL_SIDE), height = int(source.height, 'crystal.height', 1, CRYSTAL_SIDE);
   if (!source.palette || typeof source.palette !== 'object' || Array.isArray(source.palette)) fail('crystal.palette', 'expected a palette object');
   const shell = { version: 1, name: source.name, width, height, palette: source.palette,

@@ -2111,19 +2111,22 @@ function readClips(source, only) {
     recipeName(clip, path);
     if (!isObject(value)) fail(path, 'expected { start, frames, every, duration }');
     known(value, ['start', 'frames', 'every', 'duration'], path);
-    if (!video && Number.isInteger(value.frames) && value.frames > LIMITS.frames && value.frames <= CLIP_FRAMES) fail(`${path}.frames`, `a recipe holds at most ${LIMITS.frames} frames; write a longer clip as numbered video frames: pixelbolt sequence <source> --out <folder> --fps 30, or pixel_compile with sequence`);
-    const start = integer(value.start ?? 0, `${path}.start`, 0, LIMITS.steps), frames = integer(value.frames ?? 60, `${path}.frames`, 1, video ? CLIP_FRAMES : LIMITS.frames);
+    // A longer clip can use the video route only if its own step and work budgets also fit.
+    const limit = video || (Number.isInteger(value.frames) && value.frames > LIMITS.frames && value.frames <= CLIP_FRAMES) ? CLIP_FRAMES : LIMITS.frames;
+    const start = integer(value.start ?? 0, `${path}.start`, 0, LIMITS.steps), frames = integer(value.frames ?? 60, `${path}.frames`, 1, limit);
     const every = integer(value.every ?? 2, `${path}.every`, 1, 60), duration = integer(value.duration ?? Math.round(every * 1000 / 60), `${path}.duration`, 10, 10000);
     return { clip, start, frames, every, duration, last: start + (frames - 1) * every };
   });
   if (new Set(clips.map(c => c.clip.toLowerCase())).size !== clips.length) fail('powder.clips', 'clip names must be unique ignoring case');
   // Video frames play one clip: the one named, or the first.
-  const played = !video ? clips : clips.filter((c, n) => (only === null ? n === 0 : c.clip === only));
+  const long = !video && clips.find(c => c.frames > LIMITS.frames);
+  const selected = long ? long.clip : only;
+  const played = selected === undefined ? clips : clips.filter((c, n) => (selected === null ? n === 0 : c.clip === selected));
   if (!played.length) fail('sequence.animation', `no clip named "${only}"; choose one of: ${clips.map(c => c.clip).join(', ')}`);
   const total = played.reduce((sum, c) => sum + c.frames, 0), steps = Math.max(...played.map(c => c.last));
-  if (!video && total > LIMITS.frames) fail('powder.clips', `${total} frames in all; a recipe holds at most ${LIMITS.frames}`);
-  if (!video && W * H * total > FRAME_AREA) fail('powder.clips', `${total} frames of ${W}×${H} are ${(W * H * total).toLocaleString('en')} pixels; a recipe holds at most 4,194,304 (fewer frames, or a smaller grid)`);
-  if (steps > LIMITS.steps) fail('powder.clips', `the clips need ${steps} steps; at most ${LIMITS.steps}`);
+  if (selected === undefined && total > LIMITS.frames) fail('powder.clips', `${total} frames in all; a recipe holds at most ${LIMITS.frames}`);
+  if (selected === undefined && W * H * total > FRAME_AREA) fail('powder.clips', `${total} frames of ${W}×${H} are ${(W * H * total).toLocaleString('en')} pixels; a recipe holds at most 4,194,304 (fewer frames, or a smaller grid)`);
+  if (steps > LIMITS.steps) fail('powder.clips', `the clips need ${steps} steps; at most ${LIMITS.steps}; lower a clip's start, frames or every`);
   // The work, in cell steps (see INPUT_WORK): the grid's, weighed for tumbling pieces, and each scripted input's on the
   // steps it runs before the last one sampled (the step from `steps` on is never run).
   const plan = PLANS.get(live), millions = n => (n < 1e7 ? (Math.round(n / 1e5) / 10).toString() : Math.round(n / 1e6).toLocaleString('en')), most = `${LIMITS.work / 1e6} million`;
@@ -2138,6 +2141,13 @@ function readClips(source, only) {
   if (grid + inputs > LIMITS.work) {
     const n = work.indexOf(Math.max(...work)), entry = plan.script[n];
     fail(entry.path, `the scripted inputs need about ${millions(inputs)} million cell steps of work (this one ${millions(work[n])} million: ${runs(entry).toLocaleString('en')} times, over ${entry.over} each), and with the grid's ${millions(grid)} million that is more than ${most}; play it on fewer steps (frames, every)${entry.push ? ', or make the air coarser (air.flow.cell)' : ' or over fewer cells (radius, x2, y2)'}`);
+  }
+  if (long) {
+    // If 30 fps would repeat slow poses past the output cap, show each pose exactly once.
+    const fps = long.frames * long.duration * 30 <= CLIP_FRAMES * 1000 ? 30 : `1000/${long.duration}`;
+    const animation = long === clips[0] ? {} : { animation: long.clip };
+    const command = `pixelbolt sequence <source> --out <folder> --fps ${fps}${animation.animation ? ` --animation ${long.clip}` : ''}`;
+    fail(`powder.clips.${long.clip}.frames`, `a recipe holds at most ${LIMITS.frames} frames; write a longer clip as numbered video frames: ${command}, or pixel_compile with sequence ${JSON.stringify({ fps, ...animation })} within its call limits`);
   }
   // A scripted input played only after the last step a clip samples changes no frame.
   const warnings = plan.script.filter(entry => entry.from >= steps).map(entry => `${entry.path} is played ${entry.from === entry.to ? 'on' : 'from'} step ${entry.from}, so it first shows on step ${entry.from + 1}, after the last step a clip samples (${steps}): no frame shows it; play it earlier, or sample later (a clip's start, frames and every)`);

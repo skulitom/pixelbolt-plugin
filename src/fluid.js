@@ -5,7 +5,7 @@
 // (water, splashes, drips, potions) use FLIP/APIC particles with cohesion, adhesion, implicit viscosity, yield stress,
 // granular friction, air pockets, phase changes and rigid-body coupling. Browser-compatible and deterministic.
 // createLiveFluid runs the same simulation a frame at a time for interactive pages, with pushes, puffs and boosts.
-import { renderProject, parseColor, fail, isObject, sameWidth } from './core.js';
+import { renderProject, parseColor, fail, isObject, sameWidth, sourceVersion } from './core.js';
 import { fields, number, integer } from './authoring.js';
 import { random } from './craft.js';
 import { atan2Deg } from './shapes.js';
@@ -554,6 +554,11 @@ function simulate(effect, context) {
   };
 }
 
+function gridSide(value, path) {
+  if (Number.isInteger(value) && value > 128) fail(path, 'expected an integer from 4 to 128; use a smaller simulation grid and increase sheet.scale for a larger export');
+  return integer(value, path, 4, 128);
+}
+
 // Reads a whole source and checks it as compileFluid does. Each effect is read in turn, checked against the frame
 // limit, and passed to `each(name, effect, { width, height, path })`, which returns its frames' operations (or null to
 // leave them empty, as a live runner does). The renderer then checks the recipe, so a live runner gets every check
@@ -561,10 +566,10 @@ function simulate(effect, context) {
 // every frame of every effect before simulating it, while a live runner steps one frame at a time and bounds its warm-up.
 function buildRecipe(source, each) {
   fields(source, ['format', 'version', 'name', 'width', 'height', 'subpixels', 'palette', 'symbols', 'anchor', 'effects', 'sheet'], 'fluid');
-  if (source.format !== 'pixelforge-fluid' || source.version !== 1) fail('fluid', 'expected version-1 pixelforge-fluid');
+  sourceVersion(source, 'fluid');
   const palette = source.palette ?? {};
   if (!isObject(palette)) fail('fluid.palette', 'expected a palette object');
-  const width = integer(source.width, 'fluid.width', 4, 128), height = integer(source.height, 'fluid.height', 4, 128);
+  const width = gridSide(source.width, 'fluid.width'), height = gridSide(source.height, 'fluid.height');
   const subpixels = readSubpixels(source.subpixels, 'fluid', width, height, source.effects);
   const symbols = source.symbols ?? {};
   if (!isObject(symbols)) fail('fluid.symbols', 'expected named symbols for obstacles');
@@ -582,7 +587,7 @@ function buildRecipe(source, each) {
     if (seen.has(name.toLowerCase())) fail(path, 'effect names must be unique ignoring case; they name animations and frames');
     seen.add(name.toLowerCase());
     const effect = readEffect(value, path, { width, height, palette, symbols });
-    if (frames.length + effect.frames > 256) fail('fluid.effects', `the effects make more than 256 frames; a recipe holds at most 256`);
+    if (frames.length + effect.frames > 256) fail('fluid.effects', `a recipe holds at most 256 frames; shorten their frame counts or put the named effects in separate sources (one live runner per lane)`);
     framesFit(frames.length + effect.frames, width, height, subpixels, 'fluid');
     const ops = each(name, effect, { width, height, path, subpixels });
     const names = effect.durations.map((duration, i) => {

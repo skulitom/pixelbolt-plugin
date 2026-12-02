@@ -1,4 +1,5 @@
-import { renderProject, buildAtlas, parseColor, reviewPixels, onionPixels, partColors, animationPosition, animationNeighbors, inlineSharedPalette, MAX_REQUEST_BYTES } from '/core.js';
+// Run the Studio editor and its previews. Recover unsaved text from this browser and keep each tab’s draft separate.
+import { renderProject, buildAtlas, portableName, parseColor, reviewPixels, onionPixels, partColors, animationPosition, animationNeighbors, inlineSharedPalette, MAX_REQUEST_BYTES } from '/core.js';
 import { animationGIF } from '/gif.js';
 import { createDraftStore, claimTab, openTabs } from '/draft.js';
 import { compilePoses } from '/authoring.js';
@@ -238,12 +239,14 @@ function compile() {
     stackTools.update(isStack ? nextSpec : null, model, resolved?.palette);
     spec = compiled.recipe; poseMetadata = compiled.metadata?.format === 'pixelforge-pose-metadata' ? compiled.metadata : null; project = nextProject; atlas = nextAtlas;
     motionReview = null; ownedProject = null; partsView = null;
-    // Stills ("animations": {}) keep their flipbook to step through, but have no animation to pick, make a GIF of,
-    // export as frames or review for motion: the picker is hidden, and those are off, each saying why.
-    const stills = project.stills === true, reviewable = Boolean(poseMetadata) && !stills;
+    // Individual stills and tiles keep their timeline for manual stepping.
+    const stills = project.stills === true || project.stillTiles === true, reviewable = Boolean(poseMetadata) && !stills;
+    $('play').disabled = stills;
+    if (stills) { playing = false; playState(); }
+    const kind = project.stillTiles ? 'tiles with no named animation' : 'stills ("animations": {})';
     $('animation').hidden = stills; $('animation-label').hidden = stills;
     for (const [id, what] of [['gif', 'make a GIF of'], ['frames', 'export as frames'], ['motion-view', 'review for motion']]) {
-      $(id).title = stills ? `The frames are stills ("animations": {}), so there is no animation to ${what}.` : buttonTitles[id];
+      $(id).title = stills ? `The frames are ${kind}, so there is no animation to ${what}.` : buttonTitles[id];
       if (id !== 'motion-view') $(id).disabled = stills;
     }
     $('motion-view').disabled = !reviewable; $('contacts').disabled = !poseMetadata;
@@ -253,7 +256,7 @@ function compile() {
     frameImages = project.frames.map(f => imageCanvas(f.data, project.width, project.height));
     $('project-name').textContent = title(project.name);
     $('dimensions').textContent = `${project.width} × ${project.height} px`;
-    $('source-filename').textContent = `${project.name}${poseMetadata ? '.poses' : nextSpec.format === 'pixelforge-wave' ? '.wave' : isStack ? '.stack' : ''}.json`;
+    $('source-filename').textContent = sourceFilename(project.name, nextSpec.format);
     const oldAnimation = $('animation').value;
     $('animation').replaceChildren(...Object.keys(project.animations).map(key => { const option = document.createElement('option'); option.value = key; option.textContent = title(key); return option; }));
     if (project.animations[oldAnimation]) $('animation').value = oldAnimation;
@@ -311,7 +314,15 @@ function resumeStackBake() {
 function keepDraft() {
   clearTimeout(draftTimer);
   if (!dirty || source.readOnly || (drafts && ownOffer())) return;
-  if (drafts?.save(source.value, $('source-filename').textContent) || draftWarned) return;
+  // Leaving the tab can flush the editor before its queued preview has read the new name.
+  let filename = $('source-filename').textContent;
+  if (!valid) {
+    try {
+      const current = JSON.parse(source.value.replace(/^\uFEFF/, ''));
+      filename = sourceFilename(portableName(current.name, 'project.name'), current.format);
+    } catch { /* A broken edit keeps its previous usable filename and its complete text. */ }
+  }
+  if (drafts?.save(source.value, filename) || draftWarned) return;
   draftWarned = true;
   toast(drafts ? 'This browser is not keeping drafts (storage is off or full). Use Save JSON.' : 'The studio did not finish starting, so it is not keeping drafts. Use Save JSON.');
 }
@@ -330,22 +341,29 @@ function offerDraft(next) {
     ? `A draft of ${offer.name}, last edited ${when}, is kept in this browser. Until you choose, new edits are not kept as a draft.`
     : `A draft of ${offer.name} from another tab, last edited ${when}, is kept in this browser.${more ? ` ${more} more from other tabs ${more === 1 ? 'is' : 'are'} offered after it.` : ''}`;
 }
+// Startup may show its default while a file is being read. Only a newer user choice supersedes that file.
+let activeExample, openSelection = 0;
+function selectExample(file) {
+  activeExample = file;
+  document.querySelectorAll('.example').forEach(button => button.classList.toggle('active', button.dataset.file === file));
+}
 function setSource(value, exampleFile) {
   pendingStack = null; stackTools.reset(); loadVersion++;
   source.value = JSON.stringify(value, null, 2); settle();
-  document.querySelectorAll('.example').forEach(button => button.classList.toggle('active', button.dataset.file === exampleFile));
+  selectExample(exampleFile);
   compile(); playState();
 }
-async function loadExample(example) {
+async function loadExample(example, initial = false) {
   if (!mayReplace()) return;
+  const selection = initial ? openSelection : ++openSelection;
   const version = ++loadVersion, asked = source.value;
   try {
     const response = await fetch(`/examples/${example.file}.json`);
     if (!response.ok) throw new Error(`Could not load example: HTTP ${response.status}`);
     const value = await response.json();
     // The answer above was for the recipe as it was then: what was typed while the example loaded is asked about too.
-    if (version === loadVersion && (source.value === asked || mayReplace())) setSource(value, example.file);
-  } catch (error) { toast(error.message); }
+    if (selection === openSelection && version === loadVersion && (source.value === asked || mayReplace())) setSource(value, example.file);
+  } catch (error) { if (selection === openSelection && version === loadVersion) toast(error.message); }
 }
 function setMode(next) {
   mode = next;
@@ -465,24 +483,34 @@ $('guide-close').addEventListener('click', () => $('guide').close());
 $('open').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', async () => {
   const file = $('file').files[0]; if (!file) return;
+  const selection = ++openSelection;
   try {
     if (file.size > MAX_REQUEST_BYTES) throw new Error(`Choose a project no larger than ${MAX_REQUEST_BYTES / (1024 * 1024)} MiB.`);
-    const value = JSON.parse((await file.text()).replace(/^\uFEFF/, '')); renderProject(compileSource(value).recipe);
+    const text = await file.text();
+    if (selection !== openSelection) return;
+    const value = JSON.parse(text.replace(/^\uFEFF/, '')); renderProject(compileSource(value).recipe);
     if (!mayReplace()) return;
     setSource(value); toast(`Opened ${file.name}`);
-  } catch (error) { toast(error.message); } finally { $('file').value = ''; }
+  } catch (error) {
+    if (selection === openSelection) toast(`Could not open ${file.name}: ${error.message.replace(/\.$/, '')}. Fix the file and open it again.`);
+  } finally { if ($('file').files[0] === file) $('file').value = ''; }
 });
 $('new').addEventListener('click', () => {
   if (!mayReplace()) return;
+  openSelection++;
   setSource({ version: 1, name: 'new-sprite', width: 16, height: 16, palette: { g: '#72b58d' }, frames: [{ name: 'idle', duration: 150, ops: [] }] });
   source.focus();
 });
+function sourceFilename(name, format, plainSuffix = '') {
+  const suffix = format === 'pixelforge-poses' ? '.poses' : format === 'pixelforge-wave' ? '.wave' : format === 'pixelforge-stack' ? '.stack' : plainSuffix;
+  return `${name}${suffix}.json`;
+}
 // The file Save JSON gives the editor's text, and the one the Frames dialog's command reads: a pose or wave source keeps
 // its format word, as the name above the editor, the CLI and examples/ give it.
 function savedName() {
   let format;
   try { format = JSON.parse(source.value.replace(/^﻿/, ''))?.format; } catch { /* Broken drafts can still be saved. */ }
-  return `${project?.name ?? 'sprite'}.${format === 'pixelforge-poses' ? 'poses' : format === 'pixelforge-wave' ? 'wave' : format === 'pixelforge-stack' ? 'stack' : 'pixel'}.json`;
+  return sourceFilename(project?.name ?? 'sprite', format, '.pixel');
 }
 // The browser may ask where to save, and the page never learns whether the file was kept, so nothing is settled here:
 // the draft stays until the user edits again (the draft then follows) or confirms replacing or leaving the recipe.
@@ -525,12 +553,12 @@ $('frames-export').addEventListener('click', async () => {
 });
 $('draft-restore').addEventListener('click', () => {
   if (!mayReplace('Replace your edited recipe with the draft? Save JSON first if you want to keep it.')) return;
-  pendingStack = null; stackTools.reset(); loadVersion++; source.value = offer.text; dirty = true;
+  pendingStack = null; stackTools.reset(); loadVersion++; openSelection++; source.value = offer.text; dirty = true;
   // A closed tab's draft becomes this tab's: it is kept under this tab's id before the closed tab's copy goes.
   if (!ownOffer() && drafts.save(offer.text, offer.name)) drafts.forget(offer.id);
   // Other closed tabs' drafts stay kept and are offered on the next visit.
   offers = []; offerDraft(null);
-  document.querySelectorAll('.example').forEach(button => button.classList.remove('active'));
+  selectExample(null);
   compile(); playState(); toast('Draft restored. Save JSON to keep it.');
 });
 $('draft-discard').addEventListener('click', () => {
@@ -572,16 +600,6 @@ async function boot() {
   const asked = loadVersion;
   let failure = null;
   const part = async run => { try { return await run(); } catch (error) { failure ??= error; return null; } };
-  for (const example of examples) await part(async () => {
-    const response = await fetch(`/examples/${example.file}.json`); const value = await response.json(), preview = renderProject(compileSource(value.format === 'pixelforge-stack' ? { ...value, headings:[value.headings?.[0] ?? 0] } : value).recipe);
-    const button = document.createElement('button'); button.className = 'example'; button.dataset.file = example.file;
-    const label = document.createElement('span'), strong = document.createElement('strong'), small = document.createElement('small');
-    const count = value.format === 'pixelforge-stack' ? value.headings?.length ?? 16 : preview.frames.length;
-    strong.textContent = example.title; small.textContent = `${example.type} · ${count} frame${count === 1 ? '' : 's'}`; label.append(strong, small);
-    button.append(thumbnail(imageCanvas(preview.frames[0].data, preview.width, preview.height)), label);
-    button.addEventListener('click', () => loadExample(example)); $('examples').append(button);
-  });
-  $('example-count').textContent = String($('examples').children.length).padStart(2, '0');
   // The recipe as written, and the palette file it links, before any draft is offered: a restored draft that links
   // the file is drawn with it.
   const initial = await part(async () => {
@@ -598,9 +616,23 @@ async function boot() {
     offerDraft(offers.shift());
   });
   // A sample, a file or a blank canvas chosen while the studio started is what was asked for last, so it stays.
-  await part(async () => { if (loadVersion !== asked) return; if (initial) setSource(initial); else await loadExample(examples[0]); });
+  await part(async () => { if (loadVersion !== asked) return; if (initial) setSource(initial); else await loadExample(examples[0], true); });
   source.readOnly = false; source.removeAttribute('aria-busy'); source.removeAttribute('placeholder');
   if (failure) { $('error').textContent = `The studio did not finish starting (${failure.message}). Reload the page to try again.`; $('error').hidden = false; }
   playState(); requestAnimationFrame(tick);
+  // The first usable frame and its draft are ready before the gallery starts compiling other projects.
+  const startupFailure = failure;
+  for (const example of examples) await part(async () => {
+    const response = await fetch(`/examples/${example.file}.json`); const value = await response.json(), preview = renderProject(compileSource(value.format === 'pixelforge-stack' ? { ...value, headings:[value.headings?.[0] ?? 0] } : value).recipe);
+    const button = document.createElement('button'); button.className = 'example'; button.dataset.file = example.file;
+    const label = document.createElement('span'), strong = document.createElement('strong'), small = document.createElement('small');
+    const count = value.format === 'pixelforge-stack' ? value.headings?.length ?? 16 : preview.frames.length;
+    strong.textContent = example.title; small.textContent = `${example.type} · ${count} frame${count === 1 ? '' : 's'}`; label.append(strong, small);
+    button.classList.toggle('active', activeExample === example.file);
+    button.append(thumbnail(imageCanvas(preview.frames[0].data, preview.width, preview.height)), label);
+    button.addEventListener('click', () => loadExample(example)); $('examples').append(button);
+  });
+  $('example-count').textContent = String($('examples').children.length).padStart(2, '0');
+  if (failure && !startupFailure) toast(`A project thumbnail could not be loaded (${failure.message}).`);
 }
 boot();

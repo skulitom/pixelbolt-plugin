@@ -4,7 +4,7 @@ import { idsOf, cleanupIds } from './craft.js';
 import { layoutText, FONT_HEIGHT, hasGlyph } from './font.js';
 import {
   PixelError, fail, own, object, integer, boolean, list, name,
-  parseColor, blend, BlendOrigins, frameColours, grouped, PNG_PIXELS,
+  parseColor, fillColor, blend, BlendOrigins, frameColours, grouped, PNG_PIXELS,
   stillsHaveNoAnimation, scalePixels, readGuides, drawGuides, toHex
 } from './recipe.js';
 
@@ -82,6 +82,14 @@ function cellsThatFit(count, w, h, scale, room = NO_ROOM) {
   while (low < high) { const mid = Math.ceil((low + high) / 2); if (fits(mid)) low = mid; else high = mid - 1; }
   return low;
 }
+// Reuse one RGBA buffer when compositing from a frame to avoid a typed-array view per pixel.
+function blendPixel(target, to, source, from, color) {
+  if (!source[from + 3]) return;
+  color[0] = source[from]; color[1] = source[from + 1];
+  color[2] = source[from + 2]; color[3] = source[from + 3];
+  blend(target, to, color);
+}
+
 // `layoutOnly`: the layout with no pixels (data null), for stackEvery's search.
 function drawSheet(sources, width, region, { scale, background = null, columns, where = 'inspect', room = NO_ROOM, layoutOnly = false }) {
   const measure = (c, s) => {
@@ -125,10 +133,8 @@ function drawSheet(sources, width, region, { scale, background = null, columns, 
   }
   if (layoutOnly) return { ...layout, data: null };
   const data = new Uint8ClampedArray(layout.width * layout.height * 4), square = Math.max(2, Math.ceil(8 / layout.scale)), composed = new Map();
-  // The gutter colour is written once and doubled with copyWithin; each cell pixel's source colour is read into one
-  // reused buffer for blend, rather than a new view of the frame a pixel.
-  data.set(gutterColor, 0);
-  for (let filled = 4; filled < data.length; filled *= 2) data.copyWithin(filled, 0, Math.min(filled, data.length - filled));
+  // Each cell pixel's source colour is read into one reused buffer for blend, rather than a new view of the frame a pixel.
+  fillColor(data, gutterColor);
   const color = new Uint8ClampedArray(4);
   sources.forEach((source, n) => {
     if (!composed.has(source)) {
@@ -136,7 +142,7 @@ function drawSheet(sources, width, region, { scale, background = null, columns, 
       for (let y = 0; y < region.h; y++) for (let x = 0; x < region.w; x++) {
         const at = (y * region.w + x) * 4, from = ((region.y + y) * width + region.x + x) * 4, under = background ?? checkerColors[(Math.floor(x / square) + Math.floor(y / square)) % 2];
         pixels[at] = under[0]; pixels[at + 1] = under[1]; pixels[at + 2] = under[2]; pixels[at + 3] = under[3];
-        if (source) { color[0] = source[from]; color[1] = source[from + 1]; color[2] = source[from + 2]; color[3] = source[from + 3]; blend(pixels, at, color); }
+        if (source) blendPixel(pixels, at, source, from, color);
       }
       composed.set(source, scalePixels(pixels, region.w, region.h, layout.scale));
     }
@@ -149,11 +155,11 @@ function drawSheet(sources, width, region, { scale, background = null, columns, 
 
 // A frame repeated 3x3, for judging how a tile reads when it tiles.
 export function tileRepeat(data, width, height) {
-  const out = new Uint8ClampedArray(width * height * 9 * 4), w = width * 3;
-  for (let y = 0; y < height * 3; y++) for (let x = 0; x < w; x++) {
-    const from = ((y % height) * width + x % width) * 4;
-    out.set(data.subarray(from, from + 4), (y * w + x) * 4);
-  }
+  const row = width * 4, band = row * 3 * height, out = new Uint8ClampedArray(band * 3);
+  // Each row of the frame three times along, then that band of three copies twice more below it.
+  for (let y = 0; y < height; y++) for (let x = 0; x < 3; x++) out.set(data.subarray(y * row, (y + 1) * row), (y * 3 + x) * row);
+  out.copyWithin(band, 0, band);
+  out.copyWithin(band * 2, 0, band);
   return out;
 }
 // Advisory seam evidence. Opposite edges do not need to match to tile well; what reads as a seam is (a) a line that
@@ -255,8 +261,7 @@ function drawPartLegend(sheet, legend) {
   if (width > SHEET_SIDE * 2 || height > SHEET_SIDE * 2 || width * height > PNG_PIXELS) fail('inspect.view', `the parts legend would make the sheet ${width}×${height} pixels, past the ${grouped(PNG_PIXELS)} one PNG holds; select fewer frames, a smaller region or a lower scale`);
   if (!sheet.data) return { ...sheet, width, height };
   const data = new Uint8ClampedArray(width * height * 4);
-  data.set(gutterColor, 0);
-  for (let filled = 4; filled < data.length; filled *= 2) data.copyWithin(filled, 0, Math.min(filled, data.length - filled));
+  fillColor(data, gutterColor);
   for (let y = 0; y < sheet.height; y++) data.set(sheet.data.subarray(y * sheet.width * 4, (y + 1) * sheet.width * 4), y * width * 4);
   const fill = (x0, y0, w, h, color) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) data.set(color, (y * width + x) * 4); };
   let left = sheet.width + pad;
@@ -300,8 +305,7 @@ export function pictureSheet({ palette = {}, headings = [], rows: lines, scale =
   const height = headHeight + rowHeights.reduce((sum, h) => sum + h + gap, 0);
   if (width > SHEET_SIDE || height > SHEET_SIDE) fail('sheet', `the picture sheet would be ${width}×${height} pixels, above the 4096-pixel limit; show fewer or smaller pictures (every cell spans each picture's pixels, anchor and points, so an anchor or point far from its pixels widens them all)`);
   const data = new Uint8ClampedArray(width * height * 4);
-  data.set(gutterColor, 0);
-  for (let filled = 4; filled < data.length; filled *= 2) data.copyWithin(filled, 0, Math.min(filled, data.length - filled));
+  fillColor(data, gutterColor);
   const fill = (x0, y0, w, h, color) => { for (let y = Math.max(0, y0); y < Math.min(height, y0 + h); y++) for (let x = Math.max(0, x0); x < Math.min(width, x0 + w); x++) data.set(color, (y * width + x) * 4); };
   const write = (text, x0, y0) => text.rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#') fill(x0 + x * t, y0 + (y + text.top) * t, t, t, LABEL_INK); });
   const ring = (x0, y0, color) => { fill(x0 - 1, y0 - 1, s + 2, 1, color); fill(x0 - 1, y0 + s, s + 2, 1, color); fill(x0 - 1, y0, 1, s, color); fill(x0 + s, y0, 1, s, color); };
@@ -505,9 +509,7 @@ export function stackViews(views) {
   const { sheets, t, pad, band, labels, width, height } = measureStack(views), stack = [];
   if (width * height > PNG_PIXELS) fail('beside', `the ${views.length} sheets stacked would be ${width}×${height} pixels, past the ${grouped(PNG_PIXELS)} one PNG holds; compare fewer recipes, or show fewer cells (maxCells), a smaller region or a lower scale`);
   const data = new Uint8ClampedArray(width * height * 4);
-  // The gutter colour is written once and doubled with copyWithin, as drawSheet does, not set pixel by pixel.
-  data.set(gutterColor, 0);
-  for (let filled = 4; filled < data.length; filled *= 2) data.copyWithin(filled, 0, Math.min(filled, data.length - filled));
+  fillColor(data, gutterColor);
   let y = 0;
   sheets.forEach((sheet, index) => {
     const text = labels[index], top = y + 2 * t + text.top * t;
@@ -536,6 +538,39 @@ function laidOver(bottom, top, origins, topMask) {
   }
   return out;
 }
+// Selection and sheet fitting use names and durations. Composite the pictures they chose only after that work.
+// Whole-project diagnostics and the grid's shared colour legend also need the frames omitted from the sheet.
+function compositeSelection(frames, indices, stacks, under, width, height, diagnostics) {
+  if (!indices.length) return;
+  const keyOf = i => stacks ? frames[i].name : i;
+  const required = new Set(indices.filter(i => under || stacks?.[i].length > 1).map(keyOf));
+  if (required.size * width * height > PNG_PIXELS) {
+    const next = diagnostics ? 'split the stack into smaller sets for diagnostics' : 'request fewer stack groups or use a smaller source canvas';
+    fail('inspect.stack', `these composites need ${grouped(required.size * width * height)} pixels, above ${grouped(PNG_PIXELS)}; ${next}`);
+  }
+  let ground;
+  if (under) {
+    ground = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const from = ((y % under.height) * under.width + x % under.width) * 4;
+      ground.set(under.data.subarray(from, from + 4), (y * width + x) * 4);
+    }
+  }
+  const composed = new Map();
+  for (const i of indices) {
+    const key = keyOf(i);
+    if (!composed.has(key)) {
+      const layers = stacks ? stacks[i] : [frames[i]];
+      const origins = diagnostics && new BlendOrigins(width * height, layers[0].blendMask);
+      let data = layers[0].data;
+      for (const layer of layers.slice(1)) data = laidOver(data, layer.data, origins, layer.blendMask);
+      if (ground) data = laidOver(ground, data);
+      composed.set(key, { ...frames[i], data, ...(origins && { blendMask: origins.mask, inherited: layers.flatMap(frameColours) }) });
+    }
+    frames[i] = composed.get(key);
+  }
+}
+
 // `stack` and `under` are for art that is only judged laid over other art. stack: a list of cells, each a list of
 // frame names drawn in order, the first at the bottom (a body, then the plate and the fin a game draws over it): the
 // sheet has one cell a group, named "body+plate+fin", and everything else (region, scale, view, grid) reads those
@@ -549,30 +584,28 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
   object(options, 'inspect', ['frames', 'animation', 'region', 'grid', 'scale', 'background', 'view', 'native', 'diagnostics', 'maxCells', 'step', 'offset', 'every', 'guides', 'stack', 'under']);
   // The project as given: stack and under replace `project` with their composites, and a refit starts again from this.
   const source = project, { width, height } = project;
+  let stacks, backdrop;
   if (options.stack !== undefined) {
     if (options.frames !== undefined || options.animation !== undefined) fail('inspect.stack', 'stack names the frames of each cell itself; omit frames and animation');
     if (options.view === 'parts') fail('inspect.view', 'parts colours one frame by its layers; a stack is several frames, so omit view or stack');
     list(options.stack, 'inspect.stack', 256);
     if (!options.stack.length) fail('inspect.stack', 'list at least one cell: [["body", "plate"]]');
-    const stacked = options.stack.map((group, g) => {
+    stacks = options.stack.map((group, g) => {
       const p = `inspect.stack[${g}]`;
       list(group, p, 16);
       if (!group.length) fail(p, 'a cell lists one to sixteen frame names, the bottom one first');
-      const layers = group.map((ref, n) => project.frames.find(f => f.name === ref) ?? fail(`${p}[${n}]`, `unknown frame ${JSON.stringify(ref)}`));
-      const origins = options.diagnostics && new BlendOrigins(width * height, layers[0].blendMask);
-      const data = layers.slice(1).reduce((bottom, frame) => laidOver(bottom, frame.data, origins, frame.blendMask), layers[0].data);
-      return { name: group.join('+'), duration: layers[0].duration, data, ...(origins && { blendMask: origins.mask, inherited: layers.flatMap(frameColours) }) };
+      return group.map((ref, n) => source.frames.find(f => f.name === ref) ?? fail(`${p}[${n}]`, `unknown frame ${JSON.stringify(ref)}`));
     });
-    project = { ...project, frames: stacked, animations: {}, ownerNames: undefined };
+    const metadata = stacks.map(layers => ({ name: layers.map(frame => frame.name).join('+'), duration: layers[0].duration }));
+    project = { ...project, frames: metadata, animations: {}, ownerNames: undefined };
   }
   if (options.under !== undefined) {
     const under = object(options.under, 'inspect.under', ['width', 'height', 'data']), uw = integer(under.width, 'inspect.under.width', 1, 4096), uh = integer(under.height, 'inspect.under.height', 1, 4096);
     if (!(under.data instanceof Uint8ClampedArray || under.data instanceof Uint8Array) || under.data.length !== uw * uh * 4) fail('inspect.under.data', `expected the ${uw}×${uh} picture as RGBA bytes`);
     if (options.grid || options.diagnostics) fail('inspect.under', 'grid and diagnostics read the recipe\'s own pixels; omit under for them');
     if (options.view !== undefined && options.view !== 'color') fail('inspect.under', 'under shows a frame on another picture, in colour; omit view');
-    const ground = new Uint8ClampedArray(width * height * 4);
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) ground.set(under.data.subarray(((y % uh) * uw + x % uw) * 4, ((y % uh) * uw + x % uw) * 4 + 4), (y * width + x) * 4);
-    project = { ...project, frames: project.frames.map(frame => ({ ...frame, data: laidOver(ground, frame.data) })), ownerNames: undefined };
+    backdrop = under;
+    project = { ...project, frames: project.frames.slice(), ownerNames: undefined };
   }
   const { frames } = project;
   if (options.frames !== undefined && options.animation !== undefined) fail('inspect', 'choose frames or animation, not both: frames picks the named frames in the order named, animation one animation\'s frames in play order');
@@ -631,12 +664,38 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
   // A sheet stacked beside others that cannot hold the cells `every` makes (past 256, or past what one sheet holds) is
   // refused by stackViews, which knows the whole stack: the every this sheet alone needs could be refused again by
   // another sheet or when the stack is refitted. Such a sheet is drawn with one cell, only to be measured.
+  const box = mode === 'tile' ? { w: width * 3, h: height * 3 } : region;
+  const requested = options.maxCells === undefined ? undefined : integer(options.maxCells, 'inspect.maxCells', 1, 256);
+  // The refusal carries the bounds stackEvery uses to fit all the sheets at one interval.
+  const thinEvery = (held, why, cells = positions.length) => {
+    const { duration } = project.animations[options.animation], next = Math.ceil(duration / held);
+    const problem = `${duration} ms at one cell per ${every} ms is ${cells} cells, and ${why} ${held}`;
+    if (next > 60000) fail('inspect.every', `${problem}; no interval up to 60000 ms fits. Use a smaller region or select a shorter animation`);
+    throw Object.assign(new PixelError('inspect.every', `${problem}; choose every ${next} or more`),
+      { every: next, cells, held, duration, why, alone: !share });
+  };
   let short;
   const defer = error => { if (sheets === 1 || share || options.scale !== undefined) throw error; short = error; };
   if (every !== undefined) {
     if (options.animation === undefined) fail('inspect.every', 'every samples playback, so it needs an animation');
     if (options.step !== undefined || options.offset !== undefined) fail('inspect.every', 'every picks positions by time; omit step and offset');
     const a = project.animations[options.animation], count = Math.ceil(a.duration / every), most = Math.ceil(a.duration / 256);
+    if (scale !== undefined) {
+      // Time sampling is capped before maxCells spreads its samples. A small maxCells can therefore use
+      // the 256-tick interval even when the requested scale cannot draw 256 cells.
+      const ticks = Math.min(count, 256), held = cellsThatFit(ticks, box.w, box.h, scale);
+      const limit = requested ?? 256;
+      if (!held) fail('inspect.every', `one cell of ${box.w}×${box.h} will not fit at scale ${scale}; choose a smaller region or a lower scale`);
+      // Small frames with an explicit maxCells already thin to the scale-1 capacity before drawing.
+      const samples = requested !== undefined && width <= 256 && height <= 256
+        ? Math.min(limit, cellsThatFit(ticks, box.w, box.h, 1)) : limit;
+      if (count > 256 || Math.min(count, samples) > held) {
+        if (sheets > 1) fail('inspect.every', `the timed cells exceed one sheet at scale ${scale}; omit scale to fit the stack together, or inspect one recipe at a time`);
+        if (mode === 'parts') fail('inspect.every', `the timed cells exceed one parts sheet at scale ${scale}; omit scale to fit the cells and legend together`);
+        if (Math.min(ticks, samples) > held) thinEvery(held, `one 4096-pixel sheet of ${box.w}×${box.h} cells${scale > 1 ? ` at scale ${scale}` : ''} holds`, count);
+        if (most > 60000) thinEvery(256, 'a sheet holds at most', count);
+      }
+    }
     if (count > 256) defer(Object.assign(new PixelError('inspect.every', `${a.duration} ms at one cell per ${every} ms is ${count} cells; at most 256, so choose every ${most} or more`),
       { every: most, cells: count, held: 256, duration: a.duration, why: 'a sheet holds at most', alone: true }));
     positions = Array.from({ length: short ? 1 : count }, (_, n) => animationPosition(project, a, n * every));
@@ -648,19 +707,7 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
     methods.push(step === 1 ? `every position from ${offset}` : `every ${step}${suffix} position from ${offset}`);
   }
   const spread = (chosen, count) => Array.from({ length: count }, (_, i) => chosen[count === 1 ? 0 : Math.floor(i * (chosen.length - 1) / (count - 1))]);
-  // Cells by time read as playback only while every one is shown: where a sheet of big frames (over 256 a side) or a
-  // share of a beside image cannot hold the cells `every` makes, it is refused with the `every` that fits, as more
-  // than 256 is. A maxCells the caller gives thins them evenly instead, as it thins frames. The refusal carries what
-  // stackEvery reads: the every needed, the cells the sheet holds, the bound it met and whether that bound is the
-  // sheet's own (`alone`: no every below the one needed holds, whatever the stack does).
-  const thinEvery = (count, why) => {
-    const { duration } = project.animations[options.animation];
-    throw Object.assign(new PixelError('inspect.every', `${duration} ms at one cell per ${every} ms is ${positions.length} cells, and ${why} ${count}; choose every ${Math.ceil(duration / count)} or more`),
-      { every: Math.ceil(duration / count), cells: positions.length, held: count, duration, why, alone: !share });
-  };
-  const box = mode === 'tile' ? { w: width * 3, h: height * 3 } : region;
-  if (options.maxCells !== undefined) {
-    const requested = integer(options.maxCells, 'inspect.maxCells', 1, 256);
+  if (requested !== undefined) {
     // What one sheet holds is measured as the sheet itself measures it (a rougher bound here said 45 cells of 1024×256
     // where the same sheet without maxCells showed 60).
     const count = Math.min(positions.length, requested, Math.max(1, cellsThatFit(positions.length, box.w, box.h, 1)));
@@ -692,6 +739,12 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
   cells = positions.map(i => cells[i]);
   const unique = [...new Set(cells)];
   if (grid && unique.length * region.w * region.h > 16384) fail('inspect.grid', `grids are limited to 16,384 pixels, not ${unique.length} × ${region.w}×${region.h}; select fewer frames or a smaller region`);
+  if (stacks || backdrop) {
+    // A timed view measures the changed pixels between all playback frames, including unsampled ones.
+    const playback = every !== undefined ? project.animations[options.animation].frames : [];
+    const needed = diagnostics || grid ? [...frames.keys()] : measure ? [] : [...new Set([...unique, ...playback])];
+    compositeSelection(frames, needed, stacks, backdrop, width, height, diagnostics);
+  }
   let view;
   if (mode === 'tile') {
     const repeats = new Map(unique.map(i => [i, measure ? null : tileRepeat(frames[i].data, width, height)]));
@@ -814,8 +867,8 @@ export function onionPixels(project, animation, position) {
     const data = project.frames[animation.frames[neighbor]].data;
     for (let at = 0; at < data.length; at += 4) if (data[at + 3]) blend(result, at, color, data[at + 3] / 255);
   }
-  const current = project.frames[animation.frames[position]].data;
-  for (let at = 0; at < current.length; at += 4) blend(result, at, current.subarray(at, at + 4));
+  const current = project.frames[animation.frames[position]].data, color = new Uint8ClampedArray(4);
+  for (let at = 0; at < current.length; at += 4) blendPixel(result, at, current, at, color);
   return result;
 }
 
@@ -1023,7 +1076,7 @@ function nameIndex(namer) {
 }
 
 // Compares two rendered revisions, matching frames by name, so a patch can report every visible effect.
-export function compareProjects(before, after) {
+export function compareProjects(before, after, { imageWhenUnchanged = false } = {}) {
   const { width, height } = after, resized = before.width !== width || before.height !== height;
   const namer = colorNamer(after, [before]), previous = new Map(before.frames.map(frame => [frame.name, frame]));
   const names = nameIndex(namer);
@@ -1068,10 +1121,17 @@ export function compareProjects(before, after) {
   const report = {
     ...(resized && { canvas: { from: { w: before.width, h: before.height }, to: { w: width, h: height } } }),
     frames: { changed, unchanged, ...filled({ added, removed, durations }) },
+    ...(!changed.length && !unchanged.length && { frameNote: 'No frame names match, so no pixels were compared. Rename the corresponding frames in a copy to compare them.' }),
     ...(Object.keys(filled(animations)).length && { animations: filled(animations) }),
     // The frames became stills (a patch removed the last named animation, or set "animations" to {}).
     ...(after.stills && !before.stills && { stills: true })
   };
+  if (imageWhenUnchanged && !resized && !shown.length) {
+    const timed = new Set(durations.map(change => change.frame));
+    const frames = timed.size ? after.frames.filter(frame => timed.has(frame.name)) : [after.frames[0]];
+    for (const frame of frames) shown.push({ frame: frame.name, status: timed.size ? 'timing' : 'unchanged', before: previous.get(frame.name).data, after: frame.data });
+    report.imageNote = timed.size ? 'The pixels match. frames.durations gives the old and new timings.' : 'The pixels match. The image shows the first frame before and after the edit.';
+  }
   // Before and after share one row per frame, cropped to the changed area plus 2 pixels unless frames were added or removed.
   // When two frames side by side would pass the sheet limit (a still over 2048 wide), before goes above after; a
   // comparison too large either way (over 2048 a side, which no recipe is) keeps its report without the image.
@@ -1089,7 +1149,7 @@ export function compareProjects(before, after) {
     else {
       const rows = shown.slice(0, limit);
       report.image = { region, frames: rows.map(({ frame, status }) => ({ frame, status })), ...(rows.length < shown.length && { omitted: shown.length - rows.length }), sheet: drawSheet(rows.flatMap(row => [row.before, row.after]), width, region, { columns: cols, where: 'image' }) };
-      if (stacked) report.imageNote = `before above after: side by side, two ${region.w}-pixel frames would pass the 4096-pixel sheet limit`;
+      if (stacked) report.imageNote = [report.imageNote, `before above after: side by side, two ${region.w}-pixel frames would pass the 4096-pixel sheet limit`].filter(Boolean).join(' ');
     }
   }
   // A colour with no one-letter palette key is written out where it is reported: its palette name, or its hex. Only

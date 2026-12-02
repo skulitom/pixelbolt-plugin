@@ -20,6 +20,13 @@ export function joinErrors(all, stopped = false) {
   if (stopped) combined.stopped = true;
   return combined;
 }
+// Nest a source or recipe error under the asset that owns it, keeping every field of a multi-error reply.
+export function errorAt(where, error) {
+  if (!(error instanceof PixelError)) return new PixelError(where, error.message);
+  if (error.path === where || error.path.startsWith(where + '.') || error.path.startsWith(where + '[')) return error;
+  const nested = (path, message) => new PixelError(`${where}.${path}`, message.slice(path.length + 2));
+  return error.errors ? joinErrors(error.errors.map(item => nested(item.path, item.error)), error.stopped) : nested(error.path, error.message);
+}
 // An error as a reply carries it. One error has its message and path. Several are each said once, in `errors`, a
 // message each (which starts with its path): the combined message would say them all a second time.
 export const errorReply = error => error.errors
@@ -55,6 +62,12 @@ function unknownName(kind, key, names, aliases = FIELD_ALIASES) {
   const guess = meant(key, names, aliases);
   const listed = kind === 'operation' ? 'operations' : 'fields here';
   return `unknown ${kind}${kind === 'operation' ? ` ${JSON.stringify(key)}` : ''}${guess ? `; did you mean "${guess}"?${kind === 'operation' && own(OP_FIELDS, guess) ? ` It takes ${OP_FIELDS[guess]}.` : ''}` : ''}${names.length <= 24 ? (guess ? ` ${listed[0].toUpperCase()}${listed.slice(1)}` : `; ${listed}`) + `: ${names.join(', ')}` : ''}`;
+}
+// Source readers keep the format error at the document and identify an unsupported version at its field.
+export function sourceVersion(value, type) {
+  const format = 'pixelforge-' + type;
+  if (value?.format !== format) fail(type, `expected version-1 ${format}`);
+  if (value.version !== 1) fail(type + '.version', `expected version-1 ${format}; set version to 1`);
 }
 export function object(value, path, keys) {
   if (!isObject(value)) fail(path, 'expected an object');
@@ -179,6 +192,12 @@ export function rampShifter(palette, ramps) {
   };
 }
 
+// Every pixel one RGBA colour, written once and doubled: about 20 times quicker than setting it pixel by pixel.
+export function fillColor(data, color) {
+  data.set(color, 0);
+  for (let filled = 4; filled < data.length; filled *= 2) data.copyWithin(filled, 0, Math.min(filled, data.length - filled));
+  return data;
+}
 export function blend(data, i, color, opacity = 1) {
   const a = color[3] / 255 * opacity;
   if (a === 0) return;
@@ -1050,7 +1069,7 @@ export function renderProject(spec, options = {}) {
       origins = new BlendOrigins(width * height, rendered.get(frame.from).blendMask);
       owner?.set(rendered.get(frame.from).owners);
     } else if (background.some(Boolean)) {
-      for (let i = 0; i < data.length; i += 4) data.set(background, i);
+      fillColor(data, background);
       if (owner && background[3]) owner.fill(ownerId('background'));
     }
     const translate = frame.translate ?? [0, 0];
@@ -1195,6 +1214,7 @@ export function renderProject(spec, options = {}) {
     name: projectName, width, height, frames, animations, palette, ramps,
     ...(headings && { headings }),
     ...(isStills(spec) && { stills: true }),
+    ...(spec.animations === undefined && stillTileSet(spec, { name: projectName, frames }) && { stillTiles: true }),
     ...(options.stats && { work: { pixels: work, layerPixels, operations: operationCount } }),
     ...(ownerNames && { ownerNames }),
     sheet,
@@ -1315,12 +1335,15 @@ export function describeStampRecipe(spec) {
 export const isStills = spec => isObject(spec?.animations) && !Object.keys(spec.animations).length;
 export const namesAnimations = spec => isObject(spec?.animations) && Object.keys(spec.animations).length > 0;
 // What a GIF, video frames or a check say of stills: there is no animation to play, and how to make one.
-export const stillsHaveNoAnimation = what => `the frames are stills ("animations": {} in the recipe), so there is no animation to ${what}: list the frames to play under "animations", such as { "loop": { "frames": ["a", "b"] } }, or remove the field to play every frame in order`;
-// A tile set whose recipe names no animations (it leaves the field out, or its tiles are stills), as createBundle finds
-// it (it gets a Godot TileSet: tiles, no sheet.trim and no terrain that mixes mask modes): its one animation, the
-// implicit flipbook of every tile, is no animation, so it has no SpriteFrames, CSS or timing.
+export const stillsHaveNoAnimation = (what, tiles = false) => {
+  const kind = tiles ? 'tiles (a tile set whose recipe names no animations)' : 'stills ("animations": {} in the recipe)';
+  const hint = 'list the frames to play under "animations", such as { "loop": { "frames": ["a", "b"] } }';
+  return `the frames are ${kind}, so there is no animation to ${what}: ${hint}${tiles ? '' : ', or remove the field to play every frame in order'}`;
+};
+// The implicit flipbook of the tiles in a terrain set has no playback. Trimming removes the grid needed to export
+// a Godot or Tiled resource, but the tiles are still individual frames unless the recipe names an animation.
 export function stillTileSet(spec, project) {
-  if (namesAnimations(spec) || project.sheet.trim) return false;
+  if (namesAnimations(spec)) return false;
   const tiles = autotileFrames(spec), modes = new Map();
   if (new Set(tiles.map(tile => tile.mask)).size < 2 && !project.frames.some(frame => frame.tile)) return false;
   for (const tile of tiles) {

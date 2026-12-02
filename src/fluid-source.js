@@ -193,7 +193,7 @@ function readShine(value, path, context, look) {
   if (context.liquid) fail(path, 'shine is the light of a gas (a fire, an explosion, an arc); a liquid has none');
   const light = readLight(value, path, { palette: context.palette, seed: context.seed, key: paletteKey }, ['field', 'from', 'full'], { colors: 'obstacles', smoke: 'the smoke' });
   const name = value.field ?? 'temperature';
-  if (!Object.hasOwn(SHINE_FIELDS, name)) fail(`${path}.field`, `expected ${Object.keys(SHINE_FIELDS).join(', ')}: the field whose high values shine`);
+  if (typeof name !== 'string' || !Object.hasOwn(SHINE_FIELDS, name)) fail(`${path}.field`, `expected ${Object.keys(SHINE_FIELDS).join(', ')}: the field whose high values shine`);
   if ((name === 'ionization' || name === 'current') && !context.electric) fail(`${path}.field`, `${name} is a plasma's; give the effect electric settings and an electrode (an obstacle with a voltage)`);
   const from = number(value.from, `${path}.from`, 0.001, 256), full = number(value.full ?? from * 2, `${path}.full`, 0.001, 512), drawn = FLUID_FIELDS.indexOf(name);
   if (full <= from) fail(`${path}.full`, 'expected more than from: the level at which a pixel shines in full');
@@ -555,7 +555,11 @@ export function readEffect(effect, path, source) {
   });
   // A gas with electrodes needs no emitter: its arcs are its source.
   const listedEmitters = effect.emitters ?? (electric ? [] : undefined);
-  if (!Array.isArray(listedEmitters) || listedEmitters.length > LIMITS.emitters || (!listedEmitters.length && !fills.length && !electric)) fail(`${path}.emitters`, `expected 1–${LIMITS.emitters} emitters${liquid ? ' (or none, with a fill)' : ' (or none, with electrodes)'}`);
+  if (!Array.isArray(listedEmitters) || listedEmitters.length > LIMITS.emitters || (!listedEmitters.length && !fills.length && !electric)) {
+    const emptyLiquid = liquid && !fills.length && (listedEmitters === undefined || listedEmitters?.length === 0);
+    const help = emptyLiquid ? '. For a live liquid fed by puff, use [{"at":[0,0],"rate":1,"density":0}] as emitters to start with no water.' : '';
+    fail(`${path}.emitters`, `expected 1–${LIMITS.emitters} emitters${liquid ? ' (or none, with a fill)' : ' (or none, with electrodes)'}${help}`);
+  }
   const followable = obstacles.slice(0, Array.isArray(effect.obstacles) ? effect.obstacles.length : 0);
   const emitters = listedEmitters.map((emitter, i) => readEmitter(emitter, `${path}.emitters[${i}]`, context, followable));
   if (!Array.isArray(effect.look) || !effect.look.length || effect.look.length > LIMITS.looks) fail(`${path}.look`, `expected 1–${LIMITS.looks} layers that map a field to palette colours`);

@@ -137,7 +137,12 @@ export function helpSchema(topic, text, name, via = 'mcp', presets = []) {
   if (asked?.toLowerCase() === 'all') return text;
   const deref = node => { while (node && typeof node.$ref === 'string' && node.$ref.startsWith('#/$defs/')) node = schema.$defs?.[node.$ref.slice(8)]; return node; };
   // The properties a reader may write under a node: its own, its items' or its named entries'.
-  const inside = node => { const at = deref(node); return at?.properties ?? deref(at?.items)?.properties ?? deref(at?.additionalProperties)?.properties ?? null; };
+  const inside = node => {
+    const at = deref(node), item = deref(at?.items);
+    const properties = at?.properties ?? item?.properties ?? deref(at?.additionalProperties)?.properties;
+    if (properties || !item?.oneOf) return properties;
+    return Object.fromEntries(item.oneOf.map((variant, index) => [index, variant]));
+  };
   const bytes = node => Buffer.byteLength(JSON.stringify(node)), size = node => `${Math.ceil(bytes(node) / 1024)} KB`;
   const kind = node => { const at = deref(node) ?? {}; return at.const !== undefined ? JSON.stringify(at.const) : at.enum ? at.enum.map(value => JSON.stringify(value)).join(' | ') : at.type === 'array' ? `list of ${deref(at.items)?.type ?? 'values'}` : Array.isArray(at.type) ? at.type.join(' or ') : at.type ?? (at.oneOf || at.anyOf ? 'one of several forms' : 'value'); };
   let node = schema, path = '';
@@ -155,15 +160,23 @@ export function helpSchema(topic, text, name, via = 'mcp', presets = []) {
     node = properties[segment]; path = path ? `${path}.${segment}` : segment;
   }
   const properties = inside(node);
-  if (path && (!properties || bytes(node) <= PART_BYTES)) return formatJSON(deref(node));
+  const fits = child => bytes(deref(child)) + 1 < PART_BYTES;
+  if (path && (!properties || fits(node))) {
+    const value = deref(node), formatted = formatJSON(value);
+    // Keep an existing JSON part readable by scripts even when indentation alone would exceed the budget.
+    return Buffer.byteLength(formatted) < PART_BYTES ? formatted : JSON.stringify(value) + '\n';
+  }
   const required = new Set(deref(node)?.required ?? deref(deref(node)?.items)?.required ?? []), under = key => (path ? `${path}.${key}` : key);
   const line = ([key, child]) => {
     const kids = inside(child), large = kids && bytes(child) > 2048, text = deref(child)?.description ?? '';
-    return `- \`${key}\`${required.has(key) ? ' (required)' : ''}: ${kind(child)}${large ? `, ${size(child)}` : ''}${text ? `. ${text.length > 220 ? `${text.slice(0, 200).replace(/\s+\S*$/, '')} …` : text}` : '.'}${kids ? ` Holds ${Object.entries(kids).map(([name, each]) => (bytes(each) > 2048 ? `${name} (${size(each)})` : name)).join(', ')}.` : ''}`;
+    // For a numbered alternative, say what distinguishes it in the recipe (for example, a layer's kind).
+    const tag = /^\d+$/.test(key) && child.required?.find(field => child.properties?.[field]?.const !== undefined || child.properties?.[field]?.enum);
+    return `- \`${key}\`${required.has(key) ? ' (required)' : ''}: ${tag ? tag + ' ' + kind(child.properties[tag]) : kind(child)}${large ? `, ${size(child)}` : ''}${text ? `. ${text.length > 220 ? `${text.slice(0, 200).replace(/\s+\S*$/, '')} …` : text}` : '.'}${kids ? ` Holds ${Object.entries(kids).map(([name, each]) => (bytes(each) > 2048 ? `${name} (${size(each)})` : name)).join(', ')}.` : ''}`;
   };
   // The example path is the largest part: the one a reader most often needs.
-  const first = Object.entries(properties).sort((a, b) => bytes(b[1]) - bytes(a[1]))[0][0];
-  return [`# ${schema.title ?? topic}${path ? `: ${path}` : ''}`, '', `> A schema of ${size(node)}, outlined. To read one part as JSON, ${SCHEMA_ASK[via](topic, under(first))} (a path of property names); "all" is the whole schema.`,
+  const [first, child] = Object.entries(properties).sort((a, b) => bytes(b[1]) - bytes(a[1]))[0];
+  const form = inside(child) && !fits(child) ? 'an outline' : 'JSON';
+  return [`# ${schema.title ?? topic}${path ? `: ${path}` : ''}`, '', `> A schema of ${size(node)}, outlined. To read one part as ${form}, ${SCHEMA_ASK[via](topic, under(first))} (a path of property names); "all" is the whole schema.`,
     ...(deref(node)?.description ? ['', deref(node).description] : []),
     ...(!path && presets.length ? ['', `Shipped sources in this format, to start from (${via === 'mcp' ? 'pixel_help with topic "preset" and name' : 'pixelbolt presets <name>'}): ${presets.join(', ')}.`] : []),
     '', ...Object.entries(properties).map(line)].join('\n') + '\n';

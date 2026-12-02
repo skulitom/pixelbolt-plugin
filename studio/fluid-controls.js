@@ -2,9 +2,11 @@
 // import it: test/fluid-controls.test.js checks that every shipped preset's settings fit these sliders exactly and come
 // back unchanged, so a preset always shows and restores its own values.
 export const FLUID_PRESETS = [
-  { file: 'campfire', title: 'Campfire', note: 'Gas · loop' }, { file: 'explosion', title: 'Explosion', note: 'Gas · one-shot' },
+  { file: 'campfire', title: 'Campfire', note: 'A flame on logs with dark smoke (no stones or firelight); for a fire in a ring of stones, use campfire-stones · loop' },
+  { file: 'explosion', title: 'Explosion', note: 'Gas · one-shot' },
   { file: 'smoke-puff', title: 'Smoke puff', note: 'Gas · one-shot' }, { file: 'steam-vent', title: 'Steam vent', note: 'Gas · loop' },
-  { file: 'magic-swirl', title: 'Magic swirl', note: 'Gas · loop' }, { file: 'torch', title: 'Torch', note: 'Gas · loop' },
+  { file: 'magic-swirl', title: 'Magic swirl', note: 'Gas · loop' },
+  { file: 'torch', title: 'Torch', note: 'A bare flame on a wooden torch (no bracket, smoke or wall light); for a torch on a wall, use wall-torch · loop' },
   { file: 'wall-torch', title: 'Wall torch', note: 'Flame, see-through smoke, embers and light on the wall, in an iron bracket · loop' },
   { file: 'chimney-smoke', title: 'Chimney smoke', note: 'See-through smoke curling up from a brick chimney and thinning out · loop' },
   { file: 'fireball-explosion', title: 'Fireball explosion', note: 'A flash that swells into a ball of flame, throws sparks and burns out from its edge inward · one-shot' },
@@ -58,6 +60,16 @@ export const FLUID_SLIDERS = {
 };
 export const fluidEffect = source => Object.values(source.effects)[0];
 export const fluidSliders = source => { const effect = fluidEffect(source); return FLUID_SLIDERS[effect.kind !== 'liquid' ? 'gas' : effect.granular ? 'grains' : 'liquid']; };
+// The compiler measures the visible fluid before adding sparks and props. Each box includes its right and bottom pixels.
+export function gasEdgeNote(effect, width, height) {
+  if (effect.kind !== 'gas') return '';
+  const bounds = [0, 0, width - 1, height - 1];
+  const edges = ['left', 'top', 'right', 'bottom'].filter((_, side) =>
+    effect.figures.box.some(box => box && box[side] === bounds[side]));
+  if (!edges.length) return '';
+  return `Gas reaches the ${edges.join(' and ')} ${edges.length === 1 ? 'edge' : 'edges'}. For more margin, lower Strength${edges.includes('top') ? ' or Rise' : ''} or move the emitter inward.`;
+}
+
 const round = value => Math.round(value * 1000) / 1000;
 // The value a range input holds after being set to `value`: clamped to the range and snapped to the nearest step from
 // the minimum (the larger one on a tie), as browsers do, without binary rounding noise.

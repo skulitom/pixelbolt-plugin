@@ -3,7 +3,7 @@
 // top-level examples/*.fluid.json, *.fx.json, *.wave.json, *.crystal.json, *.powder.json, *.bodies.json or *.poses.json source, or a
 // plain recipe whose animations all loop (a coin spin, a flickering ember) and that no source there compiles to. Titles
 // and notes come from the Fluid, Effects and Powder labs' lists where those have one; anything else is described from its own
-// name and animations.
+// name and animations. A shipped scene's stills and normal maps also resolve by exact filename.
 import { readdir, readFile, writeFile, mkdir, rename, rm, stat } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -72,6 +72,25 @@ export async function presetEntries() {
   return entries.map(entry => ({ ...entry, name: count.get(key(entry)) > 1 ? `${entry.base}.${entry.kind}` : entry.base }));
 }
 
+// A scene can name a still or normal map outside the looping preset catalog. Match only
+// top-level files the package actually ships and an asset pass of a shipped scene actually uses.
+async function sceneRecipe(wanted) {
+  const files = (await readdir(PRESET_FOLDER, { withFileTypes: true })).filter(item => item.isFile()).map(item => item.name);
+  const file = files.find(name => name.toLowerCase() === wanted);
+  if (!file) return;
+  for (const name of files.filter(name => SCENE.test(name))) {
+    const scene = await readJSON(name);
+    const usesFile = Object.values(scene?.assets ?? {}).some(asset =>
+      asset === file || [asset?.recipe, asset?.normal, asset?.emissive].includes(file));
+    if (!usesFile) continue;
+    const document = await readJSON(file);
+    if (document?.version === 1 && document.format === undefined && Array.isArray(document.frames)) {
+      return { file, base: file.slice(0, -5), name: file, kind: 'recipe', document };
+    }
+    break;
+  }
+}
+
 // The preset a name means: its name, `<name>.<kind>` or its file name (as the listing gives it, examples/ and all),
 // ignoring case. Names are matched against the folder's own listing, never used as a path.
 export async function findPreset(name, where = 'preset', scenes = false) {
@@ -81,6 +100,10 @@ export async function findPreset(name, where = 'preset', scenes = false) {
   if (scenes) for (const file of await readdir(PRESET_FOLDER)) { const match = SCENE.exec(file); if (match && [match[1], file].some(alias => alias.toLowerCase() === wanted)) return { file, base: match[1], name: match[1], kind: 'scene' }; }
   const found = entries.filter(entry => [entry.name, `${entry.base}.${entry.kind}`, entry.file].some(alias => alias.toLowerCase() === wanted));
   if (found.length === 1) return found[0];
+  if (wanted.endsWith('.json')) {
+    const asset = await sceneRecipe(wanted);
+    if (asset) return asset;
+  }
   const shared = entries.filter(entry => entry.base.toLowerCase() === wanted);
   if (shared.length > 1) throw new PixelError(where, `"${name}" names ${shared.length} presets: use ${shared.map(entry => `"${entry.name}"`).join(' or ')}`);
   const near = entries.filter(entry => entry.name.toLowerCase().includes(wanted) || wanted.includes(entry.base.toLowerCase())).slice(0, 6);
@@ -286,6 +309,13 @@ async function openCache(directory) {
   return { key, cached, save };
 }
 
+const unmeasuredPreset = entry => ({ name: entry.name, kind: entry.kind, file: `examples/${entry.file}`, unmeasured: true });
+
+function presetListing(presets) {
+  const unmeasured = presets.filter(entry => entry.unmeasured).length;
+  return { guide: PRESET_GUIDE, presets, ...(unmeasured && { note: `${unmeasured} presets were listed without measuring them, to keep this call short; pixel_compile one by name to see it.` }) };
+}
+
 // The whole listing. A preset that fails to compile is listed with its error, so one broken file hides nothing else.
 // Measuring compiles every preset; past `budget` milliseconds (a slow machine, a growing folder) the rest are listed by
 // name, kind and file only, so the call stays well inside the MCP server's time limit. With `cache`, a folder, each
@@ -293,8 +323,8 @@ async function openCache(directory) {
 // The cache only ever saves time: when it can't be read or written, the listing measures as it would without it.
 // `concurrency: 1` uses the original in-thread path. Larger values are capped at eight and leave one available core
 // free (at least one); cached facts and a lone miss never need a pool.
-// `only`, a test of an entry, lists just those presets (a shell's `presets --find`, which has no cache to fill).
-export async function listPresets({ budget = 20000, cache, only, concurrency = Math.max(1, Math.min(8, availableParallelism() - 1)) } = {}) {
+// `only`, a test of an entry, lists just those presets (a shell's `presets --find` can use cached entries without replacing the full cache).
+export async function listPresets({ budget = 20000, cache, only, onCatalog, concurrency = Math.max(1, Math.min(8, availableParallelism() - 1)) } = {}) {
   if (!Number.isInteger(concurrency) || concurrency < 1) throw new RangeError('concurrency must be a positive integer');
   concurrency = Math.min(concurrency, Math.max(1, Math.min(8, availableParallelism() - 1)));
   const presets = [], store = cache === undefined ? undefined : await openCache(cache).catch(() => undefined), kept = {};
@@ -305,25 +335,26 @@ export async function listPresets({ budget = 20000, cache, only, concurrency = M
   // explicit serial path keeps its original load/measure order. A non-positive budget uses that path too: at zero,
   // its inclusive clock check can admit the first preset before loading it. Pool preparation would lose that turn.
   // Both paths gather facts and save in preset order.
-  const parallel = concurrency > 1 && budget > 0 ? await parallelSummaries(entries, store, start + budget, concurrency) : null;
-  let unmeasured = 0, added = 0;
+  // MCP records the names and cached facts before any compilation, including on a single-core host.
+  const parallel = budget > 0 && (concurrency > 1 || onCatalog) ? await parallelSummaries(entries, store, start + budget, concurrency, onCatalog) : null;
+  let added = 0;
   for (const [index, entry] of entries.entries()) {
     const measuring = Date.now() - start <= budget;
     try {
       const result = parallel ? parallel[index] : await summarize(entry, store, measuring);
       if (result.error !== undefined) { presets.push({ name: entry.name, kind: entry.kind, file: `examples/${entry.file}`, error: result.error }); continue; }
       const { summary, id, facts, fresh } = result;
-      if (!summary) { presets.push({ name: entry.name, kind: entry.kind, file: `examples/${entry.file}`, unmeasured: true }); unmeasured++; continue; }
+      if (!summary) { presets.push(unmeasuredPreset(entry)); continue; }
       presets.push(summary);
       if (store) { kept[id] = facts; if (fresh) added++; }
     } catch (error) {
-      if (!measuring) { presets.push({ name: entry.name, kind: entry.kind, file: `examples/${entry.file}`, unmeasured: true }); unmeasured++; continue; }
+      if (!measuring) { presets.push(unmeasuredPreset(entry)); continue; }
       presets.push({ name: entry.name, kind: entry.kind, file: `examples/${entry.file}`, error: error.message });
     }
   }
   // Only presets in this listing are kept, so the file never grows past the folder.
   if (store && !only && (added || Object.keys(kept).length !== Object.keys(store.cached).length)) await store.save(kept).catch(() => {});
-  return { guide: PRESET_GUIDE, presets, ...(unmeasured && { note: `${unmeasured} presets were listed without measuring them, to keep this call short; pixel_compile one by name to see it.` }) };
+  return presetListing(presets);
 }
 
 // What pixel_help topic presets and `pixelbolt presets` return unless asked for the full listing: one line per preset,
@@ -392,7 +423,7 @@ export function findListing(listing, query, where = 'find', all = listing.preset
   return { guide: FIND_NOTE, presets: Object.fromEntries(found.map(entry => [entry.name, lines[entry.name]])), ...(also && { also: `Kinds of preset those words also name: ${also}.` }), ...(listing.note && { note: listing.note }) };
 }
 
-async function parallelSummaries(entries, store, deadline, concurrency) {
+async function parallelSummaries(entries, store, deadline, concurrency, onCatalog) {
   const results = new Array(entries.length), jobs = [];
   const summary = (entry, facts) => ({ name: entry.name, kind: entry.kind, file: `examples/${entry.file}`, ...facts });
   for (const [index, entry] of entries.entries()) {
@@ -406,6 +437,7 @@ async function parallelSummaries(entries, store, deadline, concurrency) {
       jobs.push({ index, entry, error: error.message });
     }
   }
+  onCatalog?.(presetListing(entries.map((entry, index) => results[index].summary ?? unmeasuredPreset(entry))));
   const measured = await measurePresets(jobs, { concurrency, deadline }, measurePreset);
   for (const [at, result] of measured.entries()) {
     const { index, entry, id } = jobs[at];

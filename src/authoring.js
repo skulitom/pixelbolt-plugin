@@ -1,5 +1,5 @@
 // Optional authoring compilers. All output is ordinary, editable version-1 recipe data.
-import { PixelError, POSE_SIDE, parseColor, paletteOverride, renderProject, describeStampRecipe, readRows, pictureSheet, fail, isObject, sameWidth } from './core.js';
+import { PixelError, POSE_SIDE, parseColor, paletteOverride, renderProject, describeStampRecipe, readRows, pictureSheet, fail, isObject, sameWidth, sourceVersion } from './core.js';
 import { AUTOTILE_MODES, MODE_MASKS, MODE_BITS, tilePieces, templatePiece } from './autotile.js';
 import { terrainTemplate, mergeTerrain, normalTerrain, readTerrain, templateSeams, seamWarnings, testMapRecipe, layeredTestMapRecipe } from './terrain.js';
 import { slopeTiles, slopeCollision, slopeLegend, SLOPE_MAP } from './slopes.js';
@@ -12,7 +12,9 @@ export function fields(value, keys, path, nullable = []) {
   for (const key of Object.keys(value)) if (!keys.includes(key) || (value[key] === null && !nullable.includes(key))) fail(`${path}.${key}`, 'unknown or null field');
 }
 export function point(value, path, bound = 4096) {
-  if (!Array.isArray(value) || value.length !== 2 || value.some(v => !Number.isInteger(v) || Math.abs(v) > bound)) fail(path, `expected two integer coordinates within ±${bound}`);
+  if (!Array.isArray(value) || value.length !== 2) fail(path, `expected two integer coordinates within ±${bound}`);
+  integer(value[0], `${path}[0]`, -bound, bound);
+  integer(value[1], `${path}[1]`, -bound, bound);
   return value;
 }
 // What the source formats share when they read a number: one within bounds, a whole one, [x, y], and a value or a
@@ -97,21 +99,16 @@ const PROBE = Symbol('pose probe'), WITHIN = Symbol('motion expansion');
 // Expansion compiles poses one at a time, each as the only pose of a source made for it: the rest pose, a generated
 // pose to see what it draws, a probe of a few of its parts. An error from one of those addresses the pose where the
 // author's source has it, as the full compile does (writtenPoses), not as poses.poses[0] of that one-pose source: an
-// authored pose at its own index, and a generated pose, which is named <motion>-<label>, by its motion (the longest
-// motion name its own begins with) and its name.
-function posesWithin(input) {
-  const authored = new Map(input.poses.map((pose, i) => [pose?.name, { path: `poses.poses[${i}]` }]));
-  const motions = Object.keys(input.motions).sort((a, b) => b.length - a.length);
-  return { get(name) {
-    if (authored.has(name)) return authored.get(name);
-    const motion = typeof name === 'string' ? motions.find(key => name.startsWith(`${key}-`)) : undefined;
-    return motion === undefined ? undefined : { path: `poses.motions.${motion} (${name})`, generated: true };
-  } };
-}
+// authored pose at its own index, and a generated pose by the motion that made it.
 export function expandPoses(source) {
-  // Made at the first compile: by then expandMotions has checked that the source has poses and motions to read.
-  let written = null;
-  const compile = probe => one => compilePoses(one, { [WITHIN]: { written: written ??= posesWithin(source), probe } });
+  let authored;
+  const compile = probe => (one, motion) => {
+    // A generated probe or drawing holds one pose. Rest poses and authored replacements retain their source indices.
+    authored ??= new Map(source.poses.map((pose, i) => [pose?.name, { path: `poses.poses[${i}]` }]));
+    const name = one.poses[0].name;
+    const written = motion === undefined ? authored : new Map([[name, { path: `poses.motions.${motion} (${name})`, generated: true }]]);
+    return compilePoses(one, { [WITHIN]: { written, probe } });
+  };
   return expandMotions(source, compile(false), compile(true));
 }
 // Nominal pixels visited while drawing distinct bone and mass shapes in one compile (see rasterizeMass). Real rigs use
@@ -170,7 +167,7 @@ export function compilePoses(source, within) {
   const motions = source?.motions;
   if (motions !== undefined || source?.walkCycles !== undefined) { const input = source; source = expandPoses(source); written = writtenPoses(input, source); }
   fields(source, ['format', 'version', 'name', 'width', 'height', 'palette', 'ramps', 'light', 'innerLines', 'rig', 'motionInfo', 'walkReview', 'parts', 'poses', 'animations', 'sheet'], 'poses');
-  if (source.format !== 'pixelforge-poses' || source.version !== 1) fail('poses', 'expected version-1 pixelforge-poses');
+  sourceVersion(source, 'poses');
   // Before anything is sized by it: the pass that shades inner lines made its arrays from a width nothing had checked.
   for (const side of ['width', 'height']) if (!Number.isInteger(source[side]) || source[side] < 1 || source[side] > POSE_SIDE) fail(`project.${side}`, `${source[side] === undefined ? 'missing; ' : ''}expected an integer from 1 to ${POSE_SIDE}`);
   if (source.light !== undefined && (!Number.isInteger(source.light) || source.light < 0 || source.light > 359)) fail('poses.light', 'expected whole degrees from 0 to 359');
@@ -802,7 +799,7 @@ export function draftViews(source, request, { sheet: drawSheet = true } = {}) {
 // draws the set over a test map holding every tile.
 export function compileAutotile(source) {
   fields(source, ['format', 'version', 'name', 'tile', 'mode', 'palette', 'ramps', 'symbols', 'template', 'terrain', 'ops', 'collision', 'frame', 'variants', 'animation', 'slopes', 'layers', 'preview', 'sheet'], 'autotile');
-  if (source.format !== 'pixelforge-autotile' || source.version !== 1) fail('autotile', 'expected version-1 pixelforge-autotile');
+  sourceVersion(source, 'autotile');
   const tile = source.tile;
   // A template is three tiles tall and a symbol at most 256 rows, so tiles are at most 84 pixels.
   if (!Number.isInteger(tile) || tile < 2 || tile > 84 || tile % 2) fail('autotile.tile', 'expected an even tile size from 2 to 84 (the template is three tiles tall, and a symbol holds at most 256 rows)');
@@ -1246,7 +1243,7 @@ const NORMALS_SIDE = 256;
 export function compileNormals(source) {
   fields(source, ['format', 'version', 'name', 'recipe', 'bevel', 'detail', 'faces', 'axis'], 'normals');
   if (source.axis !== undefined && !['vertical', 'horizontal'].includes(source.axis)) fail('normals.axis', 'expected vertical (a barrel or a pillar standing up) or horizontal (a log lying down); omit it to round each shape like a cushion');
-  if (source.format !== 'pixelforge-normals' || source.version !== 1) fail('normals', 'expected version-1 pixelforge-normals');
+  sourceVersion(source, 'normals');
   const spec = source.recipe;
   if (typeof spec === 'string' || (spec && typeof spec === 'object' && spec.revision !== undefined && spec.version === undefined)) fail('normals.recipe', 'file and revision references are resolved by the CLI and MCP; inline the recipe to compile here');
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) fail('normals.recipe', 'expected the colour recipe, inline or as a file reference');

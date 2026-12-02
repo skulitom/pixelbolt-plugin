@@ -12,7 +12,10 @@
     "name": {
       "type": "string",
       "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-      "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+      "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+      "not": {
+        "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+      }
     },
     "width": {
       "type": "integer",
@@ -64,7 +67,7 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
       },
       "additionalProperties": {
         "$ref": "#/$defs/rows"
@@ -76,7 +79,7 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
       },
       "additionalProperties": {
         "type": "object",
@@ -226,7 +229,7 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
       },
       "additionalProperties": {
         "type": "object",
@@ -407,7 +410,10 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+        "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+        "not": {
+          "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+        }
       },
       "additionalProperties": {
         "type": "object",
@@ -417,7 +423,10 @@
             "items": {
               "type": "string",
               "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-              "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+              "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+              "not": {
+                "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+              }
             },
             "maxItems": 1024,
             "minItems": 1
@@ -512,7 +521,10 @@
         "name": {
           "type": "string",
           "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-          "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+          "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+          "not": {
+            "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+          }
         },
         "duration": {
           "type": "integer",
@@ -529,7 +541,7 @@
         "from": {
           "type": "string",
           "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-          "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+          "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
         },
         "translate": {
           "type": "array",
@@ -577,7 +589,7 @@
           "propertyNames": {
             "type": "string",
             "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-            "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+            "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
           },
           "additionalProperties": {
             "type": "array",
@@ -605,7 +617,7 @@
               "items": {
                 "type": "string",
                 "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-                "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+                "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
               },
               "maxItems": 4,
               "minItems": 4,
@@ -674,7 +686,7 @@
           "propertyNames": {
             "type": "string",
             "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-            "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+            "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
           },
           "additionalProperties": {
             "type": "array",
@@ -748,7 +760,10 @@
         "name": {
           "type": "string",
           "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-          "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+          "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+          "not": {
+            "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+          }
         },
         "group": {
           "type": "string",
@@ -804,7 +819,7 @@
             {
               "type": "string",
               "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-              "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+              "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
             }
           ]
         },
@@ -880,7 +895,7 @@
               "scale": {
                 "type": "string",
                 "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-                "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+                "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
               }
             }
           }
@@ -1294,7 +1309,7 @@
             "symbol": {
               "type": "string",
               "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-              "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+              "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
             },
             "scale": {
               "type": "integer",
@@ -1439,12 +1454,12 @@
             "from": {
               "type": "string",
               "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-              "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+              "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
             },
             "symbol": {
               "type": "string",
               "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-              "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+              "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
             },
             "sx": {
               "type": "integer",
@@ -1542,7 +1557,7 @@
             "symbol": {
               "type": "string",
               "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-              "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+              "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
             },
             "mask": {
               "type": "integer",

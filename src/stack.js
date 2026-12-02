@@ -9,7 +9,7 @@
 // into the part's space and walked there, and the height of a hit is its depth, so parts, the stack and facets cover
 // one another pixel by pixel. An animation keys sockets and poses by frame and is baked for every heading it is given:
 // its frames follow the headings', which keep their indices, so a stack without animations compiles as it always has.
-import { fail, frameFits, frameTotalProblem, isObject, pictureSheet, parseColor, portableName, readRows, renderProject, FRAME_AREA } from './core.js';
+import { fail, frameFits, frameTotalProblem, isObject, pictureSheet, parseColor, portableName, readRows, renderProject, FRAME_AREA, sourceVersion } from './core.js';
 import { boolean, fields, integer, number, point } from './authoring.js';
 import { cosDeg, sinDeg } from './craft.js';
 import { stackGeometry, triple, placed, spun, socketKeys, projectPoint, projectFacets, groundAxes, socketPose, includeRotationBounds, stackFragments, drawFacets } from './stack-facets.js';
@@ -126,7 +126,7 @@ function readTones(source, alpha) {
 
 function readModel(source) {
   fields(source, sourceFields, 'stack');
-  if (source.format !== 'pixelforge-stack' || source.version !== 1) fail('stack', 'expected version-1 pixelforge-stack');
+  sourceVersion(source, 'stack');
   if (!isObject(source.palette)) fail('stack.palette', 'expected a palette of colours');
   // Reuse the recipe's portable-name and palette limits before allocating the volume.
   renderProject({ version: 1, name: source.name, width: 1, height: 1, palette: source.palette, frames: [{ name: 'check' }] });
@@ -425,7 +425,7 @@ function rasterPart(part, view, angle, pose, fragments, alpha, budget) {
   budget.left -= visits;
 }
 
-export function prepareStack(source, { maxPixels = FRAME_AREA } = {}) {
+function prepareStackOutput(source, maxPixels, slicesOnly) {
   const model = readModel(source), { width: w, height: h, levels } = model;
   const organic = stackPaths(source, model.geometry.sockets, model.geometry.facets.length);
   function posedModel(heading, angles, timed) {
@@ -494,21 +494,24 @@ export function prepareStack(source, { maxPixels = FRAME_AREA } = {}) {
     if (!sockets.size && !poses.length) fail(path, 'an animation keys a socket (sockets) or a pose (poses) by frame');
     return { name, count, durations, loop: boolean(clip.loop ?? true, `${path}.loop`), headings: seen, sockets, poses: poses.length ? poses : null };
   });
-  // Every frame in order: the headings, then each animation at each of its headings.
-  const plan = headings.map((heading, i) => ({ name: `heading-${heading}`, duration, heading, angle: angles[i] }));
-  for (const clip of clips) for (const heading of clip.headings) for (let frame = 0; frame < clip.count; frame++) {
-    if (`${clip.name}-${facing(heading)}-${frame}`.length > 64) fail(`stack.animations.${clip.name}`, `its frame ${clip.name}-${facing(heading)}-${frame} has a name longer than 64 characters; shorten the animation's name${directions.has(heading) ? ' or the direction\'s' : ''}`);
-    plan.push({ name: `${clip.name}-${facing(heading)}-${frame}`, duration: clip.durations[frame], heading, angle: cameraAngle(heading), timed: { sockets: clip.sockets, poses: clip.poses, frame } });
+  // Generated frame names end in a numeric index. Distinct prefixes and a valid longest name
+  // therefore cover every frame, including the baked animations a slice sheet leaves out.
+  const variants = [], names = new Set();
+  for (const clip of clips) for (const heading of clip.headings) {
+    const name = `${clip.name}-${facing(heading)}`, last = `${name}-${clip.count - 1}`;
+    if (last.length > 64) fail(`stack.animations.${clip.name}`, `its frame ${last} has a name longer than 64 characters; shorten the animation's name${directions.has(heading) ? " or the direction's" : ''}`);
+    const key = name.toLowerCase();
+    if (names.has(key)) fail('stack.animations', `two animations make the name ${name}-0 (names must be unique ignoring case); rename one of them or a direction`);
+    names.add(key);
+    variants.push({ clip, heading, name });
   }
-  if (plan.length > 256) fail('stack.animations', `${headings.length} headings and ${plan.length - headings.length} frames of animations are ${plan.length} frames; a recipe holds 256, so give an animation fewer headings (its own headings) or frames`);
-  const playing = clips.flatMap(clip => clip.headings.map(heading => `${clip.name}-${facing(heading)}`));
-  for (const names of [plan.map(frame => frame.name), playing]) {
-    const seen = new Set();
-    for (const name of names) {
-      const key = name.toLowerCase();
-      if (seen.has(key)) fail('stack.animations', `two animations make the name ${name} (names must be unique ignoring case); rename one of them or a direction`);
-      seen.add(key);
-    }
+  // A slice sheet uses the source cells and pivot. Only the baked recipe needs the projected headings.
+  if (slicesOnly) return slices();
+  const animated = variants.reduce((sum, { clip }) => sum + clip.count, 0), total = headings.length + animated;
+  if (total > 256) fail('stack.animations', `${headings.length} headings and ${animated} frames of animations are ${total} frames; a recipe holds 256, so give an animation fewer headings (its own headings) or frames`);
+  const plan = headings.map((heading, i) => ({ name: `heading-${heading}`, duration, heading, angle: angles[i] }));
+  for (const { clip, heading, name } of variants) for (let frame = 0; frame < clip.count; frame++) {
+    plan.push({ name: `${name}-${frame}`, duration: clip.durations[frame], heading, angle: cameraAngle(heading), timed: { sockets: clip.sockets, poses: clip.poses, frame } });
   }
   let left = 0, right = 0, bottom = 0, roof = 0;
   const tall = (levels - 1) * spacing + 1;
@@ -766,8 +769,12 @@ export function inspectPoseSheet(project, request, options = {}) {
     sheet:{...sheet,columns:request.headings.length,rows:request.poses.length}};
 }
 
-// A stack's slices as a recipe of stills to stack at run time, in place of its baked headings.
-export const compileStackSlices = source => prepareStack(source).slices();
+export function prepareStack(source, { maxPixels = FRAME_AREA } = {}) {
+  return prepareStackOutput(source, maxPixels, false);
+}
+
+// A stack's slices as a recipe to stack at run time, in place of its baked headings.
+export const compileStackSlices = source => prepareStackOutput(source, FRAME_AREA, true);
 
 export function compileStack(source, options) {
   const stack = prepareStack(source, options);

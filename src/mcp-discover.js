@@ -6,7 +6,7 @@ const PROTOCOL = 'io.modelcontextprotocol/protocolVersion', CAPABILITIES = 'io.m
 const CLIENT = 'io.modelcontextprotocol/clientInfo', SERVER = 'io.modelcontextprotocol/serverInfo', LOG = 'io.modelcontextprotocol/logLevel';
 const VERSION = '2026-07-28';
 const supported = versions => [...versions, VERSION];
-const cacheable = new Set(['server/discover', 'tools/list', 'resources/list', 'resources/templates/list', 'resources/read']);
+const cacheable = new Set(['server/discover', 'tools/list', 'resources/list', 'resources/templates/list', 'resources/read', 'skills/list', 'skills/get']);
 
 
 const string = value => typeof value === 'string', boolean = value => typeof value === 'boolean';
@@ -42,11 +42,14 @@ export function discoverRequest({ method, params }, versions, mime) {
   }
   if (invalid.length) return { error: { code: -32602, message: `request _meta is missing or has malformed required fields: ${invalid.join(', ')}` } };
   const mimeTypes = capabilities.extensions?.['io.modelcontextprotocol/ui']?.mimeTypes;
-  return { ui: Array.isArray(mimeTypes) && mimeTypes.includes(mime) };
+  return { modern: protocol === VERSION, ui: Array.isArray(mimeTypes) && mimeTypes.includes(mime) };
 }
 
-export function discoverResult(versions, ui, instructions) {
-  return { supportedVersions: supported(versions), capabilities: { tools: {}, ...(ui && { resources: {} }) }, instructions };
+export function discoverResult(versions, ui, instructions, skill) {
+  const capabilities = { tools: {} };
+  if (ui || skill) capabilities.resources = {};
+  if (skill) capabilities.extensions = { 'io.modelcontextprotocol/skills': {} };
+  return { supportedVersions: supported(versions), capabilities, instructions };
 }
 
 export function completeResult(method, value, version) {

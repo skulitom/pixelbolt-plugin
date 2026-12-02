@@ -1,7 +1,8 @@
 import { renderProject, buildAtlas, scalePixels, PixelError, isObject, animationFps, namesAnimations, exportsStill, exportAtlas, stillTileSet, largestScale } from './core.js';
 import { encodePNG, encodeAPNG, crc32 } from './png.js';
-import { readFile, readdir, mkdir, writeFile, access, rm, rmdir, stat, realpath } from 'node:fs/promises';
+import { readFile, readdir, mkdir, access, rmdir, stat, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFailure, writeFileGroup } from './write-group.js';
 import { embedRecipe, recipeKind } from './share.js';
 import { spriteFrames, tileSets, canvasTexture, normalsYUp } from './godot.js';
 import { tiledTileset } from './tiled.js';
@@ -143,7 +144,8 @@ export async function createBundle(spec, { normal } = {}) {
   // The sheet is called transparent only when it holds a pixel that is not fully opaque.
   let kind = 'opaque RGBA';
   for (let i = 3; i < atlas.data.length; i += 4) if (atlas.data[i] !== 255) { kind = 'transparent RGBA'; break; }
-  files.set('README.txt', Buffer.from((tiles ? tilesetReadme(project, tiles, still, kind) : still ? stillsReadme(project, kind) : spriteReadme(project, kind)) + lit + notes.map(note => `\nGodot: ${note}\n`).join('')));
+  const phaser = `\nPhaser: in preload(), this.load.atlas('${name}', '${name}.png', '${name}.atlas.json');\nIn create(), this.add.sprite(0, 0, '${name}', '${project.frames[0].name}');\n`;
+  files.set('README.txt', Buffer.from((tiles ? tilesetReadme(project, tiles, still, kind) : still ? stillsReadme(project, kind) : spriteReadme(project, kind)) + phaser + (still ? '' : timingText(project)) + lit + notes.map(note => `\nGodot: ${note}\n`).join('')));
   // A forced export over an earlier export of this recipe removes the frame and animation PNGs that export's atlas
   // lists and this one no longer has. Another recipe's export in the same folder keeps its PNGs, and so does a PNG
   // put in frames/ by hand.
@@ -215,7 +217,7 @@ function godotTiles(spec, project, atlas) {
 // `kind`: the sheet as "transparent RGBA" or "opaque RGBA".
 function spriteReadme(project, kind) {
   const { name } = project, first = Object.keys(project.animations)[0];
-  return `${name} — Pixelbolt export\n\n${name}.png: ${kind} sprite sheet\n${name}.atlas.json: TexturePacker-style frames, named animation sequences and Aseprite-style frame tags\n${name}.tres: Godot 4 SpriteFrames; it finds ${name}.png in its own folder, so keep the two together\n${name}.css: CSS classes with per-frame timing\nframes/: individual PNGs\nanimations/: animated PNGs (APNG)\n${name}.pixel.json: editable source\nplayer.js: dependency-free Canvas player\npreview.html: open directly in a browser, or serve this folder\n\nCanvas: import { SpritePlayer } from './player.js';\nconst player = await SpritePlayer.load(canvas, './${name}.atlas.json');\nplayer.play('${first}');\n\nGodot 4: copy ${name}.png and ${name}.tres into one folder of your project, give an AnimatedSprite2D the Sprite Frames ${name}.tres and play("${first}"). Set the node's Texture Filter to Nearest for crisp pixels.\n\nCSS: <link rel="stylesheet" href="${name}.css">\n<span class="pf-${name} pf-${name}-${first}"></span>\n` + timingText(project);
+  return `${name} — Pixelbolt export\n\n${name}.png: ${kind} sprite sheet\n${name}.atlas.json: TexturePacker-style frames, named animation sequences and Aseprite-style frame tags\n${name}.tres: Godot 4 SpriteFrames; it finds ${name}.png in its own folder, so keep the two together\n${name}.css: CSS classes with per-frame timing\nframes/: individual PNGs\nanimations/: animated PNGs (APNG)\n${name}.pixel.json: editable source\nplayer.js: dependency-free Canvas player\npreview.html: open directly in a browser, or serve this folder\n\nCanvas: import { SpritePlayer } from './player.js';\nconst player = await SpritePlayer.load(canvas, './${name}.atlas.json');\nplayer.play('${first}');\n\nGodot 4: copy ${name}.png and ${name}.tres into one folder of your project, give an AnimatedSprite2D the Sprite Frames ${name}.tres and play("${first}"). Set the node's Texture Filter to Nearest for crisp pixels.\n\nCSS: <link rel="stylesheet" href="${name}.css">\n<span class="pf-${name} pf-${name}-${first}"></span>\n`;
 }
 // Stills play nothing: the README names each file and how Godot shows one still.
 function stillsReadme(project, kind) {
@@ -237,7 +239,7 @@ function tilesetReadme(project, tiles, still, kind) {
     `Godot 4: copy ${name}.png and ${name}.tileset.tres into one folder of your project. Add a TileMapLayer and set its Tile Set to ${name}.tileset.tres.${tiles.terrains.length ? ` In the TileMap panel's Terrains tab, pick ${tiles.terrains[0]} and paint: Godot picks each cell's tile from its neighbours, as Pixelbolt's tilemaps do.${tiles.corner ? ' A corner terrain is drawn where four painted cells meet, so its ground ends half a cell inside what you paint: 3×3 painted cells draw 2×2 cells of ground, centred.' : ''}` : ''}${tiles.layers.length ? ` For the layered terrains, paint bottom-up, each terrain over its own cells and those of every terrain above it: ${tiles.layers[0]} over the whole area, ${tiles.layers.slice(1).map((layer, i) => `then ${layer} over the ${list(tiles.layers.slice(i + 1))}`).join(', ')}. Godot puts a terrain where four cells painted with it meet, so each ends half a cell inside what you paint, and the transitions between terrains appear on their own.` : ''} Set the layer's Texture Filter to Nearest for crisp pixels.${tiles.collision ? ' Bodies collide with the tiles on the physics layer\'s collision layer 1.' : ''}`];
   if (tiles.tiled) lines.push('', `Tiled: in a map of ${project.width * project.sheet.scale}×${project.height * project.sheet.scale} tiles, Map > Add External Tileset and pick ${name}.tsx.${tiles.terrains.length || tiles.layers.length ? ' In the Terrain Sets view pick a terrain set and paint with the Terrain Brush.' : ''}${tiles.sides ? ' A blob or cardinal terrain is painted on the sides and corners between cells, so a lone cell, with its terrain on no side, has no terrain tile: place it by hand.' : ''}${tiles.corner ? ' A corner terrain is painted on the points where four cells meet: a point of Tiled\'s map is a cell of Pixelbolt\'s.' : ''}${tiles.layers.length ? ` The layered terrains ${list(tiles.layers)} are painted on the points where four cells meet, a point of Tiled's map being a cell of Pixelbolt's, and every mix of them has its tile: paint each terrain where its cells are.` : ''}${tiles.collision ? ` Collision shapes are in each tile's collision group (the Tile Collision Editor)${tiles.oneWay ? ', with the bool property oneWay on one-way platforms' : ''}.` : ''}`);
   if (!still) lines.push('', `Animations: give an AnimatedSprite2D the Sprite Frames ${name}.tres and play("${first}").`);
-  return lines.join('\n') + '\n' + (still ? '' : timingText(project));
+  return lines.join('\n') + '\n';
 }
 // README.txt's timing: each animation of two or more frames with its frame count and durations, and its frame rate
 // when every frame lasts the same, since engines and editors ask for frames per second.
@@ -261,14 +263,22 @@ export function describeAnimations(project, spec) {
   if (project.stills || (still && names.length === 1)) return {};
   const facts = key => { const { frames, duration, loop } = project.animations[key], fps = still ? undefined : animationFps(project, key); return { frames: frames.length, duration, loop, ...(fps !== undefined && { fps }) }; };
   const alike = new Map();
-  for (const key of names) { const group = `${key.replace(/\d+(?!.*\d)/, '{n}')} ${JSON.stringify(facts(key))}`; alike.set(group, [...(alike.get(group) ?? []), key]); }
-  const entries = [], told = new Set();
-  for (const key of names) {
-    if (told.has(key)) continue;
-    const group = alike.get(`${key.replace(/\d+(?!.*\d)/, '{n}')} ${JSON.stringify(facts(key))}`);
-    if (group.length < 4) { entries.push([key, facts(key)]); continue; }
-    for (const each of group) told.add(each);
-    entries.push([key.replace(/\d+(?!.*\d)/, '{n}'), { count: group.length, ...facts(key) }]);
+  const summaries = names.map(name => {
+    const label = name.replace(/\d+(?!.*\d)/, '{n}'), summary = facts(name);
+    const id = label + ' ' + JSON.stringify(summary);
+    const group = alike.get(id) ?? { label, count: 0 };
+    group.count++;
+    alike.set(id, group);
+    return { name, summary, group };
+  });
+  const entries = [], grouped = new Map();
+  for (const { name, summary, group } of summaries) {
+    const previous = grouped.get(group.label);
+    if (previous === group) continue;
+    if (group.count >= 4 && !previous) {
+      grouped.set(group.label, group);
+      entries.push([group.label, { count: group.count, ...summary }]);
+    } else entries.push([name, summary]);
   }
   return { animations: Object.fromEntries(entries.slice(0, 16)), ...(entries.length > 16 && { moreAnimations: entries.slice(16).map(([key]) => key) }) };
 }
@@ -459,6 +469,11 @@ export function outputSummary(out, files, listFiles) {
   };
 }
 
+function bundleWriteError(error, target) {
+  const result = error.recovery?.length ? error.recovery.join('. ') : 'No export files were changed.';
+  return Object.assign(new Error(`Could not write ${target}: ${writeFailure(error)}. ${result} Choose a writable export folder.`), { path: target });
+}
+
 // Writes a bundle into `directory`. Without `force`, any existing file stops the export before anything is written.
 // With `force`, existing files are replaced and the earlier export's leftovers are removed after the new files are in
 // place; the returned list of written paths then carries `removed`, the paths it deleted. `inputs` are never written.
@@ -470,28 +485,22 @@ export async function writeBundle(bundle, directory, { force = false, inputs = [
   if (same.length) throw new Error(`The export would replace its own input ${same[0]}. Choose another folder.`);
   // Preflight all output collisions before writing any artifact.
   if (!force) for (const filename of bundle.files.keys()) {
-    try { await access(path.join(root, filename)); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    const target = path.join(root, filename);
+    try { await access(target); }
+    catch (error) { if (error.code === 'ENOENT') continue; throw bundleWriteError(error, target); }
     throw new Error(`Output already exists: ${path.join(root, filename)}. Nothing was written, so that folder holds an earlier export, not this one. Choose a new folder or pass --force.`);
   }
   const stale = force ? await leftovers(bundle, root) : [];
-  if (force) for (const filename of await respelled(bundle, root)) await rm(path.join(root, filename), { force: true });
-  await mkdir(root, { recursive: true });
-  // A file's bytes may be a function that makes them, called as the file is written, in order, so a long sequence is
-  // made a frame at a time. If one fails, the files this export has written so far are removed again (with force they
-  // replaced earlier files, so they stay), and nothing of a half-made export is left in a new folder.
-  const made = [];
+  const previous = new Map((force ? await respelled(bundle, root) : []).map(name => [fileKey(name), path.join(root, name)]));
+  const writes = [...bundle.files].map(([name, data]) => ({ file: path.join(root, name), previous: previous.get(fileKey(name)), data }));
+  for (const name of stale) writes.push({ file: path.join(root, name), remove: true });
+  if (!writes.length) await mkdir(root, { recursive: true });
   try {
-    for (const [filename, data] of bundle.files) {
-      const target = path.join(root, filename);
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, typeof data === 'function' ? await data() : data, { flag: force ? 'w' : 'wx' });
-      made.push(target);
-    }
+    await writeFileGroup(writes, force);
   } catch (error) {
-    if (!force) for (const target of made) await rm(target, { force: true });
-    throw error;
+    if (!error.output) throw error;
+    throw bundleWriteError(error, error.output);
   }
-  for (const filename of stale) await rm(path.join(root, filename), { force: true });
   // A folder that held only leftovers (an earlier scene's assets/2/haze-0.7/) goes with them, deepest first, and so do
   // the folders above it that it leaves empty; rmdir removes only an empty folder, so one holding anything else stays.
   const emptied = new Set();

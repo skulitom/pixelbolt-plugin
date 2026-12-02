@@ -71,24 +71,13 @@ node bin/pixelbolt.js inspect output/sprite-walk/rest.pixel.json --reference out
 
 Each left pose is its right pose mirrored whole, for example `{"name": "walk-left-contact-a", "mirror": "walk-contact-a"}`; with the origin at x = 16, pixel x goes to 31 - x. The left motions declare the generated pose names, so these mirrors replace the poses the templates would make: the left frames are the right frames' exact mirrors, not a second solved gait.
 
-The motion review measures a walk against `rig.rest`, and this rest faces right, so the left walk's review reports `kneeLift: false` (170° against a limit of 45°) though its frames are exact mirrors of a walk that passes. Until the review mirrors the rest itself, review a copy whose rest is mirrored. Save this as `output/sprite-walk/left-review.mjs`:
-
-```js
-import fs from 'node:fs';
-const source = JSON.parse(fs.readFileSync('output/sprite-walk/expanded.poses.json', 'utf8'));
-source.poses.push({ name: 'walk-rest-left', mirror: source.rig.rest });
-source.rig.rest = 'walk-rest-left';
-fs.writeFileSync('output/sprite-walk/review-left.poses.json', JSON.stringify(source), { flag: 'wx' });
-```
+Run the same review on the left walk. It measures knee lift from the rig's rest pose in the facing of each frame:
 
 ```sh
-node bin/pixelbolt.js inspect examples/sprite-walk.poses.json --motion walk-left --out output/sprite-walk/left-original-rest.png
-node bin/pixelbolt.js compile examples/sprite-walk.poses.json --expand --out output/sprite-walk/expanded.poses.json
-node output/sprite-walk/left-review.mjs
-node bin/pixelbolt.js inspect output/sprite-walk/review-left.poses.json --motion walk-left --out output/sprite-walk/left-mirrored-rest.png
+node bin/pixelbolt.js inspect examples/sprite-walk.poses.json --motion walk-left --out output/sprite-walk/left-motion.png
 ```
 
-The copy's review reports a knee lift of 34° and passes all seven checks, and every frame it plays is unchanged. Use it only to review; edit and export the original recipe.
+Both directions pass all seven checks and have a maximum knee lift of 34°.
 
 `--speed` on `inspect --motion` reviews **the same gait** at another travel speed; it doesn't make a new one. Without it the review uses the speed stored with the walk, here 24 px/s (-24 for the left walk). At 32 px/s this walk's feet slide 2.24 px and the slide check fails, as it should:
 
@@ -130,6 +119,6 @@ Add `walkCycles` to the pose source. Each entry generates eight editable poses a
 
 `stride` sets how far each foot reaches from rest in pixels (default 1 for front/back, 2 for a side). `lift` raises the returning foot (default 1), and `bob` raises the body at the passing pose (default 1). `duration` sets milliseconds per frame (default 100). Children attached to a moving part follow it. For an asymmetric character, draw its other profile and declare its own cycle facing `left`.
 
-Inspect the complete character with `pixelbolt inspect actor.poses.json --view walks --out walks.png`. Compare the named steps and coordinates against your standing drawings, including spaces that belong inside equipment and edges where one part passes in front of another.
+Inspect the edited knight with `pixelbolt inspect knight.poses.json --view walks --out walks.png`. Compare the named steps and coordinates against your standing drawings, including spaces that belong inside equipment and edges where one part passes in front of another.
 
-Compile and render with the commands above. `compile --expand` also writes each step as an ordinary pose you can retouch. In Godot, assign the generated `.tres` to an `AnimatedSprite2D` and play the named animation. The [three complete examples, source sprites and animated preview](../showcase/four-way-walk/) show the input drawings and the gait.
+Compile the same source with `pixelbolt compile knight.poses.json --out knight.pixel.json`, then export it with `pixelbolt render knight.pixel.json --out knight-export`. `compile --expand` also writes each step as an ordinary pose you can retouch. In Godot, assign the generated `.tres` to an `AnimatedSprite2D` and play the named animation. The [three complete examples, source sprites and animated preview](../showcase/four-way-walk/) show the input drawings and the gait.

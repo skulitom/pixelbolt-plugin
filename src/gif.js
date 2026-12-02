@@ -287,7 +287,7 @@ export const STILLS_GIF_NOTE = 'gif: none written, since the frames are stills (
 export function animationGIF(project, animation, options = {}) {
   const names = Object.keys(project.animations), name = animation ?? names[0];
   for (const key of Object.keys(options)) if (!['scale', 'background'].includes(key)) throw new PixelError(`gif.${key}`, 'unknown option; use scale or background');
-  if (project.stills) throw new PixelError('gif', stillsHaveNoAnimation('make a GIF of'));
+  if (project.stills || project.stillTiles) throw new PixelError('gif', stillsHaveNoAnimation('make a GIF of', project.stillTiles));
   if (!Object.hasOwn(project.animations, name)) throw new PixelError('gif.animation', `no animation named "${name}"; choose one of: ${names.join(', ')}`);
   const sequence = project.animations[name], scale = options.scale ?? 1;
   const background = gifBackground(options.background, project.palette);

@@ -33,6 +33,7 @@ export function recipeKind(document) {
   if (!isObject(document)) fail('A recipe must be a JSON object.');
   if (document.format === undefined) return 'project';
   if (typeof document.format === 'string' && Object.hasOwn(KINDS, document.format)) return KINDS[document.format];
+  if (document.format === 'pixelforge-stack') fail('The playground reads sprite stacks as compiled recipes. Run pixelbolt compile <stack.json> --out <new.json>, then pixelbolt share <new.json>.');
   return fail(`Recipes with format ${JSON.stringify(String(document.format)).slice(0, 80)} can't be shared or rendered on their own.`);
 }
 

@@ -17,6 +17,9 @@
       "type": "string",
       "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
       "description": "The recipe's name, and its clip's when there are no clips.",
+      "not": {
+        "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+      },
       "maxLength": 60
     },
     "base": {
@@ -985,7 +988,7 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case.",
+        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter.",
         "maxLength": 60
       },
       "additionalProperties": {

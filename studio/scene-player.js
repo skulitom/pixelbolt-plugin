@@ -1,3 +1,4 @@
+// Plays Studio and exported scenes. Controls become usable after the original source and the first frame are ready.
 import { prepareScene, renderScene, sceneImage, withLightSettings, setLightRadius, keysSetRadius } from './scene.js';
 import { reviewPixels } from './core.js';
 const $ = id => document.getElementById(id);
@@ -131,6 +132,10 @@ try {
   };
   document.addEventListener('visibilitychange', () => { last = undefined; });
   playState(); draw();
+  for (const control of document.querySelectorAll('[data-needs-scene]')) control.disabled = false;
   function tick(now) { if (playing && !document.hidden) { time = (time + (last === undefined ? 0 : now - last)) % scene.duration; draw(); } last = now; requestAnimationFrame(tick); }
   requestAnimationFrame(tick);
-} catch (error) { $('error').textContent = error.message; }
+} catch (error) {
+  $('name').textContent = 'Scene unavailable';
+  $('error').textContent = `${error.message}. Reload the page to try again.`;
+}

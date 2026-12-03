@@ -2,6 +2,8 @@
 
 The bundle deliberately keeps the interchange format simple: RGBA PNGs plus JSON frame rectangles, and a Godot 4 SpriteFrames made from them (with a Godot TileSet and a Tiled tileset for an autotile set). By default every frame retains the full canvas and common origin; opt into trimmed packing with `sheet.trim` (below). Frames are never rotated. Use nearest-neighbor filtering and whole-pixel placement for crisp rendering (the bundled `drawFrame` snaps fractional positions to whole pixels for you).
 
+For a CommonJS game or build script, `require('pixelbolt')` loads the installed toolkit and `require('pixelbolt/runtime')` loads the Canvas player. Use Node 20.19+ on 20.x, 22.12+ on 22.x, or 23 and later. On earlier supported Node versions, use `await import('pixelbolt')` in an async function.
+
 ## Phaser
 
 Load the exported sheet with Phaser's [atlas loader and texture manager](https://docs.phaser.io/phaser/concepts/textures):
@@ -101,7 +103,7 @@ const car = await loadSpriteSheet('./car-slices.atlas.json');
 drawStack(context, car, x, y, { heading: degrees, scale: 3, squash: 0.6 });
 ```
 
-`(x, y)` is the stack's pivot on the ground. `heading` is in degrees and turns as the baked frames do. `squash` flattens the ground as a camera looking down at a slant does: 1 looks straight down, and the stack's own squash (in the compile's metadata) gives the baked view. For a baked isometric heading `h`, draw `heading: h + 45` at `squash: 0.5`. Each slice is drawn `rise` pixels above the one below (`scale` unless you set it), once for each of those pixels and once more at its top so the sides are solid, so a stack of 15 slices at scale 3 is 60 `drawImage` calls. `(x, y)` is rounded to a whole pixel, where a baked frame's anchor has the pivot, and at headings 0, 90, 180 and 270 the picture is that heading's baked frame pixel for pixel when `scale` is the stack's `resolution`, `rise` its `resolution` × `spacing` and `squash` its own (a stack with `spacing` above 1 has gaps between its baked slices that a solid rise fills, and a cell flattened thinner than a pixel can't match). At other angles a canvas softens the outer edge of a turned image even with smoothing off, so draw stacks that turn at scale 3 or more.
+`(x, y)` is the stack's pivot on the ground. `heading` is in degrees and turns as the baked frames do. `squash` flattens the ground as a camera looking down at a slant does: 1 looks straight down, and the stack's own squash (in the compile's metadata) gives the baked view. For a baked isometric heading `h`, draw `heading: h + 45` at `squash: 0.5`. Each slice is drawn `rise` pixels above the one below (`scale` unless you set it), once for each of those pixels and once more at its top so the sides are solid, so a stack of 15 slices at scale 3 is 60 `drawImage` calls. `(x, y)` is rounded to a whole pixel, where a baked frame's anchor has the pivot, and at headings 0, 90, 180 and 270 the outline matches the baked frame when `scale` is the stack's `resolution`, `rise` its `resolution` × `spacing` and `squash` its own (a stack with `spacing` above 1 has gaps between its baked slices that a solid rise fills, and a cell flattened thinner than a pixel can't match). Without `ramps` the colours match too. With ramps the slice lighting turns with the stack while the baked lighting stays with the camera, so the same outline can have different tones. At other angles a canvas softens the outer edge of a turned image even with smoothing off, so draw stacks that turn at scale 3 or more.
 
 In Godot, attach the addon's `sprite_stack.gd` to a `Node2D` and give it the imported slice sheet:
 
@@ -213,7 +215,7 @@ The PNGs store straight (unpremultiplied) alpha, which Unity's sprite shaders ex
 
 ## Normal and emissive passes
 
-`pixelbolt scene <scene.json> --out <dir>` exports each lit asset's `color.png`, `normal.png` and `emissive.png` on one shared atlas grid, with `alignment.json` naming the files, and a Godot `sprite_frames.tres`. An asset with a normal pass also gets `normal_y_up.png` and `canvas_texture.tres` (below), and its `sprite_frames.tres` draws through that CanvasTexture; without one, `sprite_frames.tres` plays the colour pass. One sprite needs no scene: `pixelbolt render <recipe> --normal <normal recipe or pixelforge-normals source> --out <dir>` writes `<name>.normal.png`, `<name>.normal_y_up.png` and `<name>.canvas.tres` beside `<name>.png`, and `<name>.tres` draws through the CanvasTexture. A normal recipe on its own renders with `pixelbolt render` like any recipe; a generated pass (`pixelforge-normals`) has exactly the colour recipe's frame rectangles, trimmed or not, so one atlas JSON slices both.
+`pixelbolt scene <scene.json> --out <dir>` exports `color.png` for each asset, with `normal.png` and `emissive.png` when the asset supplies those passes. The PNGs use one shared atlas grid, with `alignment.json` naming the files, and a Godot `sprite_frames.tres`. An asset with a normal pass also gets `normal_y_up.png` and `canvas_texture.tres` (below), and its `sprite_frames.tres` draws through that CanvasTexture; without one, `sprite_frames.tres` plays the colour pass. One sprite needs no scene: `pixelbolt render <recipe> --normal <normal recipe or pixelforge-normals source> --out <dir>` writes `<name>.normal.png`, `<name>.normal_y_up.png` and `<name>.canvas.tres` beside `<name>.png`, and `<name>.tres` draws through the CanvasTexture. A normal recipe on its own renders with `pixelbolt render` like any recipe; a generated pass (`pixelforge-normals`) has exactly the colour recipe's frame rectangles, trimmed or not, so one atlas JSON slices both.
 
 Normal RGB encodes XYZ from −1 to +1 as `(v + 1) × 127.5`, with +X right, +Y down and +Z toward the viewer. That is the "Y−" or DirectX convention, which Unreal also uses. Godot and Unity expect +Y up, or lights above a sprite shade it as if they were below. `normal_y_up.png` is the same pass with the green channel flipped for them:
 
@@ -238,6 +240,50 @@ player.destroy();
 ```
 
 Use an HTTP server for module imports/fetch. The separate `preview.html` and APNGs work directly from disk. APNGs follow the [PNG specification](https://www.w3.org/TR/png-3/) and use full-frame source replacement, preserving transparency without motion trails.
+
+## Build every asset from a manifest
+
+A project with more than one recipe lists them, and what each one makes, in one file beside them: `pixelbolt.build.json`. `pixelbolt build` then renders only what changed and writes only the files whose bytes differ, and `pixelbolt build --check` writes nothing and fails when an output is missing or out of date, so CI catches a recipe changed without its sprites. It takes the place of a script that runs `render` and `gif` for each recipe and copies the results into the game. Every file it writes holds the same bytes as the command it stands for: `render` for a sheet, a bundle or a frame, `gif` for a GIF, and `compile` first for a source or a preset.
+
+```json
+{
+  "pixelbolt": "0.23.0",
+  "entries": [
+    { "name": "hero", "file": "art/hero.pixel.json",
+      "outputs": [
+        { "sheet": "public/sprites" },
+        { "gif": "docs/hero.gif", "scale": 4, "background": "#17191d" }
+      ] },
+    { "name": "logo", "file": "art/logo.pixel.json",
+      "outputs": [
+        { "still": "public/icon-32.png", "frame": "on" },
+        { "still": "public/icon-192.png", "frame": "on", "scale": 6 }
+      ] },
+    { "name": "torch", "preset": "campfire", "compile": { "size": "32x32", "frames": 8 },
+      "outputs": [ { "sheet": "public/fx" } ] },
+    { "name": "smoke", "file": "art/smoke.fluid.json", "outputs": [ { "bundle": "build/smoke" } ] }
+  ]
+}
+```
+
+- **Entries.** Each has a `name` (for `--only` and the record) and one input: `file`, a recipe or any source `pixelbolt compile` reads (poses, autotile, effects, fluid, wave, crystal, powder, bodies, a sprite stack), told apart by its `format`; `preset`, a shipped preset by name; or `module`, a `.mjs` or `.js` file whose default export is a recipe, or a function (it may be async) that returns one, for recipes made in code. A module is run as `node` would run it, by `build` and by `--check` alike, so list only code you trust. `compile` holds `size`, `frames` and `animation` for a source or a preset, as `pixelbolt compile` takes them.
+- **Outputs.** `sheet` names a folder and writes `<recipe name>.png` and `<recipe name>.atlas.json` there, as `render` does (`scale`, `columns`); `bundle` writes render's whole folder (`scale`, `columns`); `gif` names a `.gif` file (`scale`, `background`, `animation`, the first animation when none is given); `still` names a `.png` file and writes one frame as `render` writes it to `frames/<frame>.png` (`frame`, the first when none is given, and `scale`). Every path is relative to the manifest's folder and stays inside it.
+- **What counts as a change.** The recipe, any palette file it names with `$ref` (and the recipe a normals source names), a module's result, the entry's and output's options, and the Pixelbolt version. With nothing changed, a second `pixelbolt build` renders nothing.
+- **Files changed by hand.** `pixelbolt build` never replaces a file it didn't write, or one changed since it wrote it, unless you pass `--force`; it names each file it refused and writes nothing of that output, so a sheet and its atlas never disagree. A file already there with exactly the bytes it would write is taken as it is. It never writes outside the paths the manifest names or over one of its inputs. A file an output no longer makes (a renamed frame's PNG in a bundle) is removed if the build wrote it and nobody changed it since; the reply lists it as `removed`. It never deletes the files of an entry or output you removed from the manifest: it lists that output as `orphaned` and drops it from the record in the first run with nothing refused or failed, so a renamed entry still owns its files.
+- **The record.** What it wrote, with each file's hash, the Pixelbolt version and a fingerprint of the inputs, is kept in `pixelbolt.build.lock.json` beside the manifest. Commit both with the outputs: the record is how a fresh clone and CI know which files are the build's. Text files (the atlas JSON) compare with CRLF and LF as equal, so a Windows checkout is neither stale nor changed by hand.
+- **Starting one.** `pixelbolt build --init` writes a first manifest from the recipes and sources in the folder, found by their contents rather than their names, each with a `sheet` beside it, pinned to the running version. It never replaces an existing manifest. Edit the outputs, then run `pixelbolt build`; pass `--force` once to take over files an earlier script made.
+- **One part of it.** `--only hero,torch` builds those entries, and `--keep <folder>` (inside the manifest's folder) also writes there each entry's recipe, a source compiled (with its shared palette inlined) even when its outputs are current.
+- **The version.** The optional `pixelbolt` field pins the version the art was made with: another version refuses to build and `--check` fails with reason `version`. `--check` also fails when the record says another version built an output, since a new version may draw differently: run `pixelbolt build` with the new version, look at what changed and commit it.
+
+The CI step, with the version the manifest pins:
+
+```yaml
+- uses: actions/setup-node@v4
+  with: { node-version: 22 }
+- run: npx pixelbolt@<version> build --check
+```
+
+`--check` exits 0 when every output is present and as the build would leave it, and 1 otherwise. A file problem names its path in `file`. A changed input or output option marks the whole output group stale, so `output` names the group (for example, `sheet public/sprites`). Run `pixelbolt build` to rebuild it. Only files whose bytes change are rewritten. The reported reasons are `missing`, `stale`, `edited`, `unrecorded` (there, but not written by `pixelbolt build`), `version`, `orphaned` (an output the record holds and the manifest no longer names) or `case` (where the file system ignores letter case, a folder on disk spelt otherwise than the manifest's path, which a case-sensitive checkout would not find: rename one of them).
 
 ## Atlas contract
 
@@ -273,4 +319,4 @@ Stills (a recipe whose `"animations"` is `{}`: icons, UI states, a 9-slice panel
 
 `meta.frameTags` lists Aseprite-style tags for tools that read Aseprite's JSON: `from` and `to` index the atlas's frames in order, and `direction` is `forward`, `reverse` or `pingpong` (forward and back without repeating either end). A tag can only name one run of frames, so an animation that holds, skips or reorders frames, such as the forest spirit's `idle`, has none; `animations` lists every animation in full, with its loop flag.
 
-With `sheet.trim: true`, each `frame` rectangle holds only the visible pixels: `trimmed` is true, `spriteSourceSize` gives the rectangle's offset inside the unchanged `sourceSize`, and the frames/ PNGs stay full-canvas. Two frames that show the same picture (a hold, or one frame moved whole) have the same `frame` rectangle and their own `spriteSourceSize`, as TexturePacker's aliases do, so read each frame's rectangle by name rather than expecting one cell per frame. Recipes with an `anchor` (compiled poses always have one) add `anchor` in exported pixels and `pivot` = anchor ÷ source size, which Phaser's JSON-hash loader reads as a custom pivot. Frames with named `points` (pose markers such as a blade tip or foot contact, or glyph advances) list them in exported pixels. The bundled `player.js` exports `loadSpriteSheet`, `frameAt` and `drawFrame`, which honor all of these, and `nearestHeading`, `headingFrame`, `headingAnimation` and `headingToward` for an atlas with `meta.headings` ([facing and headings](#facing-and-headings)), and `drawStack` for a slice sheet ([stacking at run time](#stacking-at-run-time)). The TexturePacker-style frame layout is intended for existing atlas importers, but engine-specific integration should be checked in your target engine; this repository tests the bundled Canvas runtime and binary exports.
+With `sheet.trim: true`, each `frame` rectangle holds only the visible pixels: `trimmed` is true, `spriteSourceSize` gives the rectangle's offset inside the unchanged `sourceSize`, and the frames/ PNGs stay full-canvas. Two frames that show the same picture (a hold, or one frame moved whole) have the same `frame` rectangle and their own `spriteSourceSize`, as TexturePacker's aliases do, so read each frame's rectangle by name rather than expecting one cell per frame. Recipes with an `anchor` (compiled poses always have one) add `anchorPx` in exported pixels. Both `anchor` and `pivot` give the anchor divided by the untrimmed source size, the normalized origin that Phaser reads. Frames with named `points` (pose markers such as a blade tip or foot contact, or glyph advances) list them in exported pixels. The bundled `player.js` exports `loadSpriteSheet`, `frameAt` and `drawFrame`, which honor all of these, and `nearestHeading`, `headingFrame`, `headingAnimation` and `headingToward` for an atlas with `meta.headings` ([facing and headings](#facing-and-headings)), and `drawStack` for a slice sheet ([stacking at run time](#stacking-at-run-time)). The TexturePacker-style frame layout is intended for existing atlas importers, but engine-specific integration should be checked in your target engine; this repository tests the bundled Canvas runtime and binary exports.

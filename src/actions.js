@@ -14,6 +14,7 @@ import { inspectPoseSheet, compileStackSlices } from './stack.js';
 import { createBundle, describeAnimations } from './export.js';
 import { animationGIF, STILLS_GIF_NOTE } from './gif.js';
 import { readExpect, checkDelivery } from './check.js';
+import { revisionIdFromText } from './revisions.js';
 import { createSequence, createSceneSequence, createBodiesSequence, createPowderSequence, frameGrid } from './sequence.js';
 import { readSize, resizeRecipe, resizeWarning, resizeMargins, keepFrames, keepAnimations } from './resize.js';
 import { tilemapOf } from './autotile.js';
@@ -106,11 +107,11 @@ export function compileAction(document, { preset, slices, frames, animation, siz
 }
 
 // Applies targeted edits or a saved overlay to a resolved recipe, renders before and after, and compares them.
-export function patchAction(base, { changes, overlay } = {}) {
+export function patchAction(base, { changes, overlay, imageWhenUnchanged = false } = {}) {
   const before = renderProject(base);
   const applied = overlay !== undefined ? applyOverlay(base, overlay) : patchRecipe(base, changes);
   const { recipe, edits } = applied, after = renderProject(recipe);
-  const { image, ...report } = compareProjects(before, after);
+  const { image, ...report } = compareProjects(before, after, { imageWhenUnchanged });
   return { recipe, edits, rebased: Boolean(applied.rebased), before, after, image, report, comparison: briefComparison(report) };
 }
 
@@ -150,7 +151,7 @@ export function inspectAction(recipe, { layers, walks = false, poseSheet, motion
 export async function renderAction(sourceRecipe, { scale, columns, normal: normalDocument, animation, gif, gifScalePath, expect: rawExpect, call = 'mcp', checkStillsAnimation = false, previewView = false } = {}) {
   const expect = rawExpect === undefined ? undefined : readExpect(rawExpect, sourceRecipe);
   if (columns !== undefined && sourceRecipe?.sheet?.trim === true) {
-    refuse(call, 'columns', `${optionName(call, 'columns')} lays the sheet out as a grid, and this recipe's sheet.trim packs each frame by its visible bounds, which ignores columns; ${call === 'cli' ? 'patch' : 'pixel_patch'} {"set": "sheet.trim", "value": false} first`);
+    refuse(call, 'columns', `${optionName(call, 'columns')} lays the sheet out as a grid, and this recipe's sheet.trim packs each frame by its visible bounds, which ignores columns; ${call === 'cli' ? 'set sheet.trim to false in the input recipe' : 'pixel_patch {"set": "sheet.trim", "value": false}'} first`);
   }
   const recipeScale = Number.isInteger(sourceRecipe?.sheet?.scale) ? sourceRecipe.sheet.scale : 1;
   const forExport = { ...(scale !== undefined && { scale }), ...(columns !== undefined && { columns: Math.min(columns, 256) }) };
@@ -160,7 +161,7 @@ export async function renderAction(sourceRecipe, { scale, columns, normal: norma
     : sourceRecipe;
   const normal = normalDocument === undefined ? undefined : normalDocument?.format === 'pixelforge-normals' ? COMPILERS['pixelforge-normals'](normalDocument).recipe : normalDocument;
   const bundle = await createBundle(recipe, { normal }).catch(error => { throw columns === undefined ? error : columnsOfCall(error, optionName(call, 'columns')); });
-  if (checkStillsAnimation && animation !== undefined && bundle.project.stills) throw new PixelError('animation', stillsHaveNoAnimation('choose'));
+  if (checkStillsAnimation && animation !== undefined && bundle.still) throw new PixelError('animation', stillsHaveNoAnimation('choose', bundle.project.stillTiles));
   const view = previewView ? inspectProject(bundle.project, { ...(animation !== undefined && { animation }), maxCells: 256 }) : null;
   if (columns !== undefined && columns > bundle.project.frames.length) {
     const count = bundle.project.frames.length;
@@ -170,8 +171,8 @@ export async function renderAction(sourceRecipe, { scale, columns, normal: norma
   }
   const wantsGif = gif !== undefined;
   if (wantsGif && (gif === null || typeof gif !== 'object' || Array.isArray(gif))) throw new PixelError('gif', 'expected an object such as {} or { "scale": 8 }');
-  if (wantsGif && bundle.project.stills) bundle.project.warnings.push(STILLS_GIF_NOTE);
-  if (wantsGif && !bundle.project.stills) {
+  if (wantsGif && bundle.still) bundle.project.warnings.push(bundle.project.stillTiles ? 'gif: none written; ' + stillsHaveNoAnimation('make a GIF of', true) : STILLS_GIF_NOTE);
+  if (wantsGif && !bundle.still) {
     const at = gif.scale ?? 1, played = Object.values(bundle.project.animations).reduce((sum, item) => sum + item.frames.length, 0) * bundle.project.width * bundle.project.height;
     if (Number.isInteger(at) && at >= 1 && at <= 16 && played * at * at > RENDER_GIF_PIXELS) {
       const fits = largestScale(played, RENDER_GIF_PIXELS, at);
@@ -180,15 +181,16 @@ export async function renderAction(sourceRecipe, { scale, columns, normal: norma
       throw new PixelError(pathKey, `the GIFs of every animation at scale ${at} pass the 67,108,864 pixels one render's GIFs hold; ${hint}`);
     }
   }
-  const gifs = wantsGif && !bundle.project.stills ? Object.keys(bundle.project.animations).map(name => animationGIF(bundle.project, name, gif)) : [];
+  const gifs = wantsGif && !bundle.still ? Object.keys(bundle.project.animations).map(name => animationGIF(bundle.project, name, gif)) : [];
   const gifNotes = gifs.flatMap(item => item.notes.map(text => `${item.animation}: ${text}`)).slice(0, 16);
-  const check = checkDelivery(bundle.project, { recipe, gifs: (call === 'mcp' || wantsGif) && !bundle.project.stills ? gifs : undefined, expect, animation, call, scale, recipeScale });
+  const check = checkDelivery(bundle.project, { recipe, gifs: (call === 'mcp' || wantsGif) && !bundle.still ? gifs : undefined, expect, animation, call, scale, recipeScale,
+    getRevision: () => revisionIdFromText(JSON.stringify(recipe)) });
   return { recipe, bundle, view, gifs, gifNotes, check };
 }
 
 // Renders one frame and enlarged review image of a resolved scene document.
-export function sceneViewAction(document, { time = 0, lit = true, density = false, view = 'color', scale, guides } = {}) {
-  const scene = prepareScene(document);
+export function sceneViewAction(document, { time = 0, lit = true, density = false, view = 'color', scale, guides, sourceWarnings } = {}) {
+  const scene = prepareScene(document, { sourceWarnings });
   const frame = renderScene(scene, { time, lit, density, depth: view === 'depth' });
   const resolvedScale = scale ?? Math.max(1, Math.min(8, Math.floor(768 / Math.max(frame.width, frame.height))));
   const image = sceneImage(frame, { mode: view, scale: resolvedScale, ...(guides !== undefined && { guides }) });
@@ -226,11 +228,11 @@ export function importAction(bytes, { name, file, atlas, frame, padding, frames,
 }
 
 // Builds a numbered-PNG video frame sequence for a recipe, source format or scene.
-export function sequenceAction(document, settings, { stream = false, budget, command, animationPath } = {}) {
+export function sequenceAction(document, settings, { stream = false, budget, command, animationPath, sourceWarnings } = {}) {
   const format = document?.format;
   if (format === 'pixelforge-bodies') return createBodiesSequence(document, settings, { ...(stream && { stream }), ...(budget !== undefined && { budget }), ...(command !== undefined && { command }) });
   if (format === 'pixelforge-powder') return createPowderSequence(document, settings, { ...(stream && { stream }), ...(budget !== undefined && { budget }), ...(command !== undefined && { command }) });
-  if (format === 'pixelforge-scene') return createSceneSequence(prepareScene(document), document.name, settings);
+  if (format === 'pixelforge-scene') return createSceneSequence(prepareScene(document, { sourceWarnings }), document.name, settings);
   const compiled = format === 'pixelforge-fx'
     ? compilePreset(document, { animation: settings.animation, ...(animationPath && { animationPath }) }).recipe
     : Object.hasOwn(COMPILERS, format ?? '') ? COMPILERS[format](document).recipe : document;

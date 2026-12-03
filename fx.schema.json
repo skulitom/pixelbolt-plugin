@@ -13,7 +13,10 @@
     "name": {
       "type": "string",
       "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-      "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+      "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+      "not": {
+        "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+      }
     },
     "width": {
       "type": "integer",
@@ -47,7 +50,7 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
       },
       "additionalProperties": {
         "oneOf": [
@@ -129,7 +132,7 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
       },
       "additionalProperties": {
         "type": "object",
@@ -210,7 +213,7 @@
                 "name": {
                   "type": "string",
                   "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-                  "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
                 },
                 "at": {
                   "type": "array",
@@ -642,7 +645,7 @@
                       "items": {
                         "type": "string",
                         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-                        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+                        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
                       },
                       "maxItems": 64,
                       "minItems": 1
@@ -654,7 +657,7 @@
                         "items": {
                           "type": "string",
                           "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-                          "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+                          "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
                         },
                         "maxItems": 64,
                         "minItems": 1
@@ -1001,7 +1004,7 @@
             "propertyNames": {
               "type": "string",
               "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-              "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+              "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
             },
             "additionalProperties": {
               "$ref": "#/$defs/shape-look"
@@ -3040,7 +3043,7 @@
                 "items": {
                   "type": "string",
                   "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-                  "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
                 },
                 "maxItems": 16,
                 "minItems": 1,

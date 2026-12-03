@@ -108,10 +108,10 @@ export function openBrowser(url) {
 // that links a shared file keeps `{ "$ref": … }`. The page draws that recipe with `sharedPalette`, the one file it links
 // as read here (`{ $ref, palette, ramps }`).
 export async function startStudio({ port = STUDIO_PORT, fallback = false, project, source = project, sharedPalette = null, quiet = false } = {}) {
-  const scene = project?.format === 'pixelforge-scene';
-  if (project) {
+  const format = project?.format, scene = format === 'pixelforge-scene';
+  if (project !== undefined) {
     if (scene) prepareScene(project);
-    else renderProject(project.format === 'pixelforge-stack' ? compileStack(project).recipe : project.format === 'pixelforge-poses' ? compilePoses(project).recipe : project.format === 'pixelforge-wave' ? compileWaves(project).recipe : project);
+    else renderProject(format === 'pixelforge-stack' ? compileStack(project).recipe : format === 'pixelforge-poses' ? compilePoses(project).recipe : format === 'pixelforge-wave' ? compileWaves(project).recipe : project);
   }
   const server = http.createServer(async (req, res) => {
     const address = server.address();
@@ -175,8 +175,9 @@ export async function startStudio({ port = STUDIO_PORT, fallback = false, projec
   const anyPort = async () => {
     for (let tries = 0; ; tries++) {
       await listen(0);
-      if (!REFUSED_PORTS.has(server.address().port) || tries === 8) return;
+      if (!REFUSED_PORTS.has(server.address().port)) return;
       await new Promise(resolve => server.close(resolve));
+      if (tries === 8) throw new Error('The available ports were all reserved by browsers. Choose an unused port with --port, for example --port 4748.');
     }
   };
   await (port === 0 ? anyPort() : listen(port).catch(error => { if (!fallback || error.code !== 'EADDRINUSE') throw error; return anyPort(); }));

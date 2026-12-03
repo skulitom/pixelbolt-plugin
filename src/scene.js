@@ -3,11 +3,16 @@
 // the sorted ones; `lift`, and the height of a raised iso cell (`raise`), only draw it higher. What stands on a cell of
 // an iso map is drawn with that cell, right after its tile, and a placement wider than a cell is drawn in pieces, one
 // for each cell it stands on (`pieces` in renderScene), so the ground under a building never covers it.
-import { renderProject, parseColor, animationPosition, tileRepeat, tileReport, rampShifter, reviewPixels, scalePixels, readGuides, drawGuides, CANVAS_SIDE, FRAME_AREA, FRAME_PIXELS, frameFits, frameAreaProblem, fail } from './core.js';
+import { renderProject, parseColor, fillColor, animationPosition, tileRepeat, tileReport, rampShifter, reviewPixels, scalePixels, readGuides, drawGuides, CANVAS_SIDE, FRAME_AREA, FRAME_PIXELS, frameFits, frameAreaProblem, fail, errorAt, sourceVersion } from './core.js';
 import { EASINGS, ease, pixelId, random, nearestColor, patternProblem, ditherThreshold } from './craft.js';
 import { fields, point, number, integer, compileNormals } from './authoring.js';
 import { compileStack } from './stack.js';
 import { expandTilemap, isoLayout } from './autotile.js';
+
+function readAsset(where, read) {
+  try { return read(); }
+  catch (error) { throw errorAt(where, error); }
+}
 
 // A scene is one view: up to SCENE_SIDE pixels a side and SCENE_AREA in all (1024×256, 640×360, 512×512), so a level
 // some sixty tiles long is one picture. It is the size of an animation frame (core.js), and so is each asset at most,
@@ -124,9 +129,9 @@ const paletteMap = (value, path) => {
   return value;
 };
 
-export function prepareScene(source) {
+export function prepareScene(source, { sourceWarnings = [] } = {}) {
   fields(source, ['format', 'version', 'name', 'width', 'height', 'background', 'duration', 'palette', 'cues', 'assets', 'instances', 'lighting', 'haze', 'camera'], 'scene');
-  if (source.format !== 'pixelforge-scene' || source.version !== 1) fail('scene', 'expected version-1 pixelforge-scene');
+  sourceVersion(source, 'scene');
   // A map may be larger than the view: say so where a level's whole size was given as the scene's.
   const larger = 'a tilemap may be larger than the scene, which shows a part of it at a time (move the placement with at, or the view with camera)';
   for (const side of ['width', 'height']) if (Number.isInteger(source[side]) && source[side] > SCENE_SIDE) fail(`scene.${side}`, `expected an integer from 1 to ${SCENE_SIDE}: a scene is one view; ${larger}`);
@@ -189,13 +194,13 @@ export function prepareScene(source) {
   if (!source.assets || Array.isArray(source.assets) || typeof source.assets !== 'object' || Object.keys(source.assets).length > 64) fail('scene.assets', 'expected at most 64 inlined assets');
   // Bake stack assets once, as whole sprites with a ground pivot shared by every heading, and derive any
   // pixelforge-normals passes inline (omitting recipe derives from this asset's own colour recipe).
-  const stackNames = new Set(), compiledWarnings = [];
+  const stackNames = new Set(), compiledWarnings = [...sourceWarnings];
   const assetSpecs = { ...source.assets };
   let stackBudget = FRAME_AREA;
   for (const [id, value] of Object.entries(assetSpecs)) {
     const stack = value?.recipe ?? value;
     if (stack?.format === 'pixelforge-stack') {
-      const { recipe } = compileStack(stack, { maxPixels: stackBudget });
+      const { recipe } = readAsset(`scene.assets.${id}${value.recipe ? '.recipe' : ''}`, () => compileStack(stack, { maxPixels: stackBudget }));
       stackBudget -= recipe.width * recipe.height * recipe.frames.length;
       assetSpecs[id] = value.recipe ? { ...value, recipe } : recipe;
       stackNames.add(id);
@@ -203,7 +208,7 @@ export function prepareScene(source) {
     const entry = assetSpecs[id];
     if (entry?.normal?.format === 'pixelforge-normals') {
       const normalSource = entry.normal.recipe === undefined ? { ...entry.normal, recipe: entry.recipe } : entry.normal;
-      const compiled = compileNormals(normalSource);
+      const compiled = readAsset(`scene.assets.${id}.normal`, () => compileNormals(normalSource));
       assetSpecs[id] = { ...entry, normal: compiled.recipe };
       if (compiled.warnings) compiledWarnings.push(...compiled.warnings.map(message => `${id}.normal: ${message}`));
     }
@@ -250,7 +255,7 @@ export function prepareScene(source) {
         fail(`scene.assets.${id}`, `a scene's assets render at most 4,194,304 pixels in all, every frame of every pass; ${uses}${needs}: ${fewer}`);
       }
       sourceArea += area; used.set(id, (used.get(id) ?? 0) + area);
-      passes[key] = renderProject(spec);
+      passes[key] = readAsset(`scene.assets.${id}.${key}`, () => renderProject(spec));
       warnings.push(...passes[key].warnings.map(message => `${id}.${key}: ${message}`));
     }
     const base = passes.recipe;
@@ -643,7 +648,7 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
     const factor = i < 0 ? [1, 1] : parallaxOf(scene, i);
     return [wholeShare(camera[0] * factor[0]), wholeShare(camera[1] * factor[1])];
   };
-  for (let at = 0; at < data.length; at += 4) data.set(background, at);
+  fillColor(data, background);
   const clipped = new Map();
   // Depth bookkeeping: one entry per drawn placement copy (shade placements darken and own nothing), the entry that
   // drew each pixel last, and pixel counts of placement `front` covering placement `behind`. An entry covers when it

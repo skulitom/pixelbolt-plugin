@@ -13,7 +13,10 @@
     "name": {
       "type": "string",
       "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-      "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+      "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+      "not": {
+        "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+      }
     },
     "width": {
       "type": "integer",
@@ -51,7 +54,7 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
       },
       "additionalProperties": {
         "$ref": "#/$defs/rows"
@@ -76,7 +79,7 @@
       "propertyNames": {
         "type": "string",
         "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-        "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
       },
       "additionalProperties": {
         "type": "object",
@@ -191,7 +194,7 @@
             },
             "maxItems": 2,
             "minItems": 2,
-            "description": "Gas: acceleration [x, y] everywhere."
+            "description": "Gas acceleration [x, y] in simulation cells per frame squared. Default [0, 0]. On a 64-cell board try 0.005 to 0.02 for a breeze."
           },
           "advection": {
             "enum": [
@@ -453,7 +456,7 @@
                 "symbol": {
                   "type": "string",
                   "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-                  "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
                 },
                 "x": {
                   "type": "integer",
@@ -613,7 +616,7 @@
                 "name": {
                   "type": "string",
                   "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-                  "description": "Portable name: do not use Windows device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Frame/animation names must be unique ignoring case."
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
                 },
                 "at": {
                   "type": "array",
@@ -677,7 +680,7 @@
                   "type": "number",
                   "minimum": -16,
                   "maximum": 16,
-                  "description": "Gas: smoke added or held (default 0); negative drains. Liquid: share of each covered cell filled with water, 0–1 (default 1); negative drains that share of the particles there each frame."
+                  "description": "Gas: smoke added or held (default 0); negative drains. Liquid: target fill per cell, 0–1 (default 1). The local target rounds to the nearest quarter cell after coverage and emitter strength. Negative density drains that share of the particles there each frame."
                 },
                 "temperature": {
                   "type": "number",
@@ -700,7 +703,7 @@
                   },
                   "maxItems": 2,
                   "minItems": 2,
-                  "description": "Flow [x, y] in pixels per frame: a rate emitter steers its cells toward it (a jet; [0, 0] holds them still, as a drop gathering at a tip), a burst adds it once."
+                  "description": "Flow [x, y] in pixels per frame: a rate emitter steers its cells toward it (a jet; [0, 0] holds them still, as a drop gathering at a tip), a burst adds it once. A full liquid cell receives the push but gains no water."
                 },
                 "expand": {
                   "type": "number",

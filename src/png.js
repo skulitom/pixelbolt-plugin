@@ -1,3 +1,4 @@
+// Lossless RGBA PNG and full-frame APNG exports. Row filtering and compression must preserve every channel.
 import { deflateSync } from 'node:zlib';
 
 const table = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -30,7 +31,31 @@ function compress(data, width, height) {
   // deflate: over the shipped examples level 6 deflates 4.3 times faster for 8% more PNG bytes, and a full frame total
   // of noise (16 frames of 1024 × 256) 5 times faster for 15% more. Levels 5 and below grow the examples' PNGs by a
   // fifth or more. The level changes the bytes, never the pixels.
-  return deflateSync(scanlines, { level: 6 });
+  const stride = width * 4 + 1;
+  const equalRows = at => scanlines.compare(scanlines, at - stride + 1, at, at + 1, at + stride) === 0;
+  // The icon exports that grew at level 6 have runs of at least five identical rows (5x to 16x
+  // magnification). A shorter run keeps the released encoding used by ordinary sprite sheets.
+  let run = 1;
+  for (let at = stride; at < scanlines.length; at += stride) {
+    if (equalRows(at)) run++;
+    else {
+      if (run < 5) return deflateSync(scanlines, { level: 6 });
+      run = 1;
+    }
+  }
+  if (run < 5) return deflateSync(scanlines, { level: 6 });
+
+  // A small image can cost more in filter bytes than Up saves. Compare both encodings for up to one zlib
+  // history window. A larger scaled image goes through deflate once, with exact repetitions encoded as zeros.
+  const plain = scanlines.length <= 32768 ? deflateSync(scanlines, { level: 6 }) : null;
+  const zero = Buffer.alloc(stride - 1);
+  for (let at = scanlines.length - stride; at > 0; at -= stride) {
+    if (!equalRows(at) || scanlines.compare(zero, 0, zero.length, at + 1, at + stride) === 0) continue;
+    scanlines[at] = 2;
+    scanlines.fill(0, at + 1, at + stride);
+  }
+  const filtered = deflateSync(scanlines, { level: 6 });
+  return plain && plain.length <= filtered.length ? plain : filtered;
 }
 export function encodePNG(data, width, height) {
   return Buffer.concat([signature, header(width, height), chunk('IDAT', compress(data, width, height)), chunk('IEND')]);

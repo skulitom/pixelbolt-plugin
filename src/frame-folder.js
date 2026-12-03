@@ -42,7 +42,7 @@ export function folderGIF(directory, { fps, loops = 0, background, prefix } = {}
   if (fps === undefined) fail('gif.fps', 'a frame rate is required, for example 12, 24, 25 or 30');
   const rate = parseFrameRate(fps, 'gif.fps');
   let names;
-  try { names = readdirSync(directory); } catch (error) { fail('frames', error.code === 'ENOENT' ? `no folder at ${path.resolve(directory)}` : error.code === 'ENOTDIR' ? `${path.resolve(directory)} is a file; name the folder that holds the frames` : error.message); }
+  try { names = readdirSync(directory); } catch (error) { fail('frames', error.code === 'ENOENT' ? `no folder at ${path.resolve(directory)}. Give the folder containing numbered PNG files such as frame_0001.png.` : error.code === 'ENOTDIR' ? `${path.resolve(directory)} is a file; name the folder that holds the frames` : error.message); }
   const found = numberedFrames(names, { prefix });
   const blend = gifBackground(background);
   function* frames() {

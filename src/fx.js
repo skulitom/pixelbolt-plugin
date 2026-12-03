@@ -16,7 +16,7 @@
 // names the loop frames that let it (evenFrames), and loop frames and counts past 256 frames are confirmed by
 // compiling them (trialCompile), ROUTE_TRIALS times at most.
 // Browser-compatible and deterministic: seeded hashing and polynomial trigonometry, no Math.random.
-import { PixelError, parseColor, renderProject, CANVAS_SIDE, FRAME_AREA, frameFits, frameAreaProblem, frameTotalProblem, joinErrors, fail, isObject, sameWidth } from './core.js';
+import { PixelError, parseColor, renderProject, CANVAS_SIDE, FRAME_AREA, frameFits, frameAreaProblem, frameTotalProblem, joinErrors, fail, isObject, sameWidth, sourceVersion } from './core.js';
 import { fields, point, compilePoses, number, integer, range, pair, pick, pickWhole } from './authoring.js';
 import { patternProblem, ditherThreshold, traceLine, random, hash, sinDeg, cosDeg, ease, EASINGS, rotateRows } from './craft.js';
 import { LAYER_DEPTHS, readShapes, renderShapes, holdBands, settleHolds, tween, sample, sequenceFrame, atan2Deg, pathWalker, paletteKey } from './shapes.js';
@@ -678,10 +678,8 @@ function simulate(effect, context) {
     if (count) mark(e, born, q.x + ox, q.y + oy);
   };
   const layered = emitters.some(e => e.behind);
-  // kept: what a one-shot's last frame shows of the sprites it draws (a prop, a stand-in, an animation played frame for
-  // frame), which is not something the effect left behind (the residue review). A release has taken its sprite apart
-  // by then.
-  let counted = null, kept = null;
+  // For the residue review, retain the sprite-only version of a last-frame grid before its particles are added.
+  let counted = null, finalSprites = null;
   const end = total + (loop ? 1 : 0);
   for (let t = 0; t < end; t++) {
     // recording: one of the effect's own frames; the frame after a loop's last is drawn but not counted.
@@ -751,12 +749,6 @@ function simulate(effect, context) {
     // Draw oldest first, with `behind` emitters' particles under everyone else's. Particles partly off the canvas are
     // cropped into grid operations and trails keep only their on-canvas pixels, so nothing clips.
     const sheets = drawing ? emitters.map((e, index) => (e.sprite && (e.sprite.draw || e.pixel) ? sheet(e, index, t) : null)) : null;
-    if (drawing && !loop && t === total - 1) emitters.forEach((e, index) => {
-      if (!e.sprite?.draw || !sheets[index]?.any) return;
-      kept ??= new Uint8Array(width * height);
-      const { chars } = sheets[index];
-      for (let c = 0; c < chars.length; c++) if (chars[c]) kept[c] = 1;
-    });
     // What is left of a solid sprite, before its own pixel particles are drawn into its sheet.
     if (drawing && solids) for (const index of solid) {
       if (!sheets[index]?.any) continue;
@@ -829,9 +821,20 @@ function simulate(effect, context) {
         if (!s?.any) return;
         let x0 = width, y0 = height, x1 = -1, y1 = -1;
         for (let c = 0; c < s.chars.length; c++) if (s.chars[c]) { const x = c % width, y = (c - x) / width; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-        const rows = [];
-        for (let y = y0; y <= y1; y++) { let row = ''; for (let x = x0; x <= x1; x++) { const code = s.chars[y * width + x]; row += code ? String.fromCharCode(code) : '.'; } rows.push(row); }
-        const grid = { op: 'grid', x: x0, y: y0, rows };
+        const gridFrom = chars => {
+          const rows = [];
+          for (let y = y0; y <= y1; y++) {
+            let row = '';
+            for (let x = x0; x <= x1; x++) row += chars[y * width + x] ? String.fromCharCode(chars[y * width + x]) : '.';
+            rows.push(row);
+          }
+          return { op: 'grid', x: x0, y: y0, rows };
+        };
+        const grid = gridFrom(s.chars);
+        if (!loop && t === total - 1 && e.sprite?.draw) {
+          const bare = e.pixel ? sheet(e, index, t) : s;
+          if (bare.any) (finalSprites ??= new Map()).set(grid, bare === s ? grid : gridFrom(bare.chars));
+        }
         props.add(grid);
         if (e.depth === 'between') between[t - first].push(grid);
         else (e.depth === 'back' ? leadingBack : leading)[e.behind].push(grid);
@@ -899,7 +902,7 @@ function simulate(effect, context) {
   if (crowded) overcrowded();
   // The next cycle's first frame, drawn as the recorded ones are, for the seam review only.
   const next = loop ? { output: output.pop(), behind: behind.pop(), back: { output: back.output.pop(), behind: back.behind.pop() }, between: between.pop(), blobs: blobs.pop(), solid: solids ? solids.pop() : null } : null;
-  return { output, behind, back, between, blobs, next, operations, culled, stats, cues, props, solids, kept, released, shareHolds, byFrame };
+  return { output, behind, back, between, blobs, next, operations, culled, stats, cues, props, solids, finalSprites, released, shareHolds, byFrame };
 }
 
 // The frames compile --frames n keeps of an animation of F frames, as resize.js keepFrames thins it: all of them when
@@ -1143,13 +1146,22 @@ function lightFrames(shine, made, after, run, context) {
     for (let c = 0; c < N; c++) if (power[c] > 1) power[c] = 1;
     return { kinds, sides, light: Float32Array.from(spreadLight(memory, power, solid ?? open, shine.reach, shine.depth)) };
   };
-  const reads = made.map((frame, i) => read(frame, run.solids ? run.solids[i] : null)), lit = new Float64Array(N), { ease: share } = shine;
+  const reading = i => read(made[i], run.solids?.[i]), lit = new Float64Array(N), { ease: share } = shine;
+  // A loop can reuse the readings from its settling pass. Cap the saved planes even when --frames thins
+  // only the delivered animation. Beyond the cap the drawing pass reads that frame's operations again.
+  const cached = [], limit = 8 * 1024 * 1024;
+  let cacheBytes = 0;
   const step = light => { for (let c = 0; c < N; c++) lit[c] += ((light ? light[c] : 0) - lit[c]) * share; };
   if (loop) {
     // Once round the cycle from the dark, then scaled to what going round it for ever comes to: every turn leaves
     // (1 − ease) to the power of the frame count of the light it began with.
     let left = 1;
-    for (const { light } of reads) { step(light); left *= 1 - share; }
+    for (let i = 0; i < made.length; i++) {
+      const frame = reading(i), bytes = frame.kinds.byteLength + (frame.sides?.byteLength ?? 0) + (frame.light?.byteLength ?? 0);
+      step(frame.light);
+      left *= 1 - share;
+      if (cacheBytes + bytes <= limit) { cached[i] = frame; cacheBytes += bytes; }
+    }
     for (let c = 0; c < N; c++) lit[c] /= 1 - left;
   }
   const grids = ({ kinds, sides }, light) => {
@@ -1157,13 +1169,15 @@ function lightFrames(shine, made, after, run, context) {
     return whole && sides ? { whole, back: codeGrid(codes, width, height, c => sides[c] < 2), front: codeGrid(codes, width, height, c => sides[c] === 3) } : { whole };
   };
   let first = null;
-  const frames = reads.map((frame, i) => {
+  const frames = made.map((_, i) => {
+    const frame = cached[i] ?? reading(i);
+    if (cached[i]) cached[i] = null;
     step(frame.light);
     if (!i && after) first = Float64Array.from(lit);
     return grids(frame, lit);
   });
   // The frame after a loop's last is read for what its pixels are, and lit as frame 0 is.
-  return { frames, next: after ? grids(read(after, run.next.solid), first) : null, shining };
+  return { frames, next: after ? grids(read(after, run.next.solid), first) : null, shining, cacheBytes };
 }
 
 // Frame durations eased from `from` to `to` milliseconds across the effect: `in` stays quick and slows at the end,
@@ -1364,6 +1378,18 @@ export function frameParts(frames, area) {
   return parts;
 }
 
+// The earliest an effect can end while all authored emitter and layer windows still fit.
+function framesForWindows(effect) {
+  let frames = 1;
+  const include = (start, end) => {
+    if (Number.isInteger(start)) frames = Math.max(frames, start + 1);
+    if (Number.isInteger(end)) frames = Math.max(frames, end);
+  };
+  if (Array.isArray(effect?.emitters)) for (const emitter of effect.emitters) include(emitter?.start, emitter?.end);
+  if (Array.isArray(effect?.layers)) for (const layer of effect.layers) if (Array.isArray(layer?.frames)) include(layer.frames[0], layer.frames[1]);
+  return frames;
+}
+
 // Whether `source` compiles with its effects' frames changed (`change`: [name, frames, new frames]) and `options`
 // (compile --frames, the animations kept), thinning nothing unevenly: true or false, each the answer of one whole
 // compile, or 'field' when the change leaves a field out of range that is read here, before anything is compiled (an
@@ -1372,13 +1398,10 @@ export function frameParts(frames, area) {
 // refusal, and one of evenFrames' trials. A confirmation of a route a refusal names.
 function trialCompile(source, change, options) {
   const effects = { ...source.effects };
-  // A window written [first, end) that `to` frames leave out of range.
-  const past = (to, first, end) => (Number.isInteger(first) && first >= to) || (Number.isInteger(end) && end > to);
   for (const [name, , to] of change) {
     const effect = effects[name];
     if (!isObject(effect)) return false;
-    if (Array.isArray(effect.emitters) && effect.emitters.some(e => isObject(e) && past(to, e.start, e.end))) return 'field';
-    if (Array.isArray(effect.layers) && effect.layers.some(l => isObject(l) && Array.isArray(l.frames) && past(to, l.frames[0], l.frames[1]))) return 'field';
+    if (to < framesForWindows(effect)) return 'field';
     effects[name] = { ...effect, frames: to, ...(Array.isArray(effect.duration) && { duration: Array.from({ length: to }, (_, i) => effect.duration[i % effect.duration.length]) }) };
   }
   try { return !(compileEffects({ ...source, effects }, { ...options, trial: true }).warnings ?? []).some(warning => warning.includes(' unevenly')); }
@@ -1386,7 +1409,7 @@ function trialCompile(source, change, options) {
 }
 
 // With `stats`, the result also has `work`: the pixels its shape layers' painting visited (`painted`), every frame and
-// each loop's seam probe together, to hold the work instead of timing it.
+// each loop's seam probe together, and the most bytes of shine readings held between frames (lightCacheBytes).
 // `frames`: how many frames of each animation the compile keeps (compile --frames, pixel_compile frames; resize.js
 // keepFrames thins them after). The pixels a recipe's frames hold are counted against the frames kept, so an effect
 // made at a screen size may simulate more frames than fit and deliver fewer; the recipe returned still has them all.
@@ -1399,7 +1422,7 @@ function trialCompile(source, change, options) {
 export function compileEffects(source, { stats = false, frames: keep, animation, animationPath = 'animation', trial = false } = {}) {
   if (!Number.isInteger(keep) || keep < 1 || keep > 256) keep = undefined;
   fields(source, ['format', 'version', 'name', 'width', 'height', 'palette', 'symbols', 'anchor', 'effects', 'sheet'], 'fx');
-  if (source.format !== 'pixelforge-fx' || source.version !== 1) fail('fx', 'expected version-1 pixelforge-fx');
+  sourceVersion(source, 'fx');
   if (source.palette !== undefined && !isObject(source.palette)) fail('fx.palette', 'expected a palette object');
   // Symbols taken from a recipe's frame add the colours they use, so the palette and symbols are the effect's own copies.
   const palette = { ...source.palette };
@@ -1455,6 +1478,7 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
   // what can reach it (reaching).
   // simulated: the drawing operations every effect simulates (simulate, LIMITS.simulated), and by each effect (`by`).
   // records: what each effect simulated, by name, for a route a later effect's refusal points at it (`earlier`).
+  let lightCacheBytes = 0;
   const shapeWork = { spent: 0 }, probed = { spent: 0 }, simulated = { spent: 0, by: new Map() }, pointed = new Set(), touching = new Map(), ending = new Map(), records = new Map();
   // totalFrames: the frames the effects counted so far make (at most 256); keptFrames: those delivered with `frames`
   // (the pixels' total is on them); counted: each effect's own frames, how many of the recipe's each makes and whether
@@ -1549,23 +1573,18 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
         // This one's own frames are named, so it is no loop to change there: a loop's are a multiple of the frames kept.
         let own = Math.max(0, Math.floor((256 - sum(others)) / mine));
         const after = [...others, [own, mine, false, base, false]];
-        if (!own) {
-          // The others alone leave this one no room, so they are named, and every effect is shortened together, each in
+        const then = own && (keep || frameTotalProblem(sum(after, keep), width, height)) ? most(after, keep) : null;
+        if (then && effect.loop === true && own > then.n) own -= own % then.n;
+        if (own < framesForWindows(effect)) {
+          // The other effects leave too few frames for this one's timing. Shorten the effects together, each in
           // proportion, but never below one frame past its latest emitter's start (or to before its end), which would
           // leave that field out of range; then the frames kept: keep, each loop a multiple of it so it thins evenly,
           // or, where the pixels need fewer, the count evenFrames names (never a 1- to 3-frame thinning of a long
           // loop). The route is named only once the source compiles at those counts (trialCompile): what the effects
           // simulate and keep alive at them is not known from their frames alone. Otherwise the reply names the
           // effects, their frames and how many must go.
-          const least = (name, n) => {
-            let m = 1;
-            for (const e of Array.isArray(source.effects[name]?.emitters) ? source.effects[name].emitters : []) if (isObject(e)) {
-              if (Number.isInteger(e.start)) m = Math.max(m, e.start + 1);
-              if (Number.isInteger(e.end)) m = Math.max(m, e.end);
-            }
-            return Math.min(n, m);
-          };
-          const at = ratio => all.map(([n, ...rest]) => [Math.max(least(rest[2], n), Math.floor(n * ratio)), ...rest]);
+          const minimum = new Map(all.map(([n, , , name]) => [name, Math.min(n, framesForWindows(source.effects[name]))]));
+          const at = ratio => all.map(([n, ...rest]) => [Math.max(minimum.get(rest[2]), Math.floor(n * ratio)), ...rest]);
           let low = 0, high = 256 / made;
           if (sum(at(high)) <= 256) low = high;
           else for (let step = 0; step < 40; step++) { const mid = (low + high) / 2; if (sum(at(mid)) <= 256) low = mid; else high = mid; }
@@ -1580,16 +1599,16 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
             t = then?.n ?? 0;
             fitted = then ? changed(scaled, then.change) : null;
           }
-          if (fitted && t) fitted = fitted.map(entry => { const need = least(entry[3], source.effects[entry[3]].frames); return entry[4] && entry[0] < need ? [t * Math.ceil(need / t), ...entry.slice(1)] : entry; });
+          if (fitted && t) fitted = fitted.map(entry => { const need = minimum.get(entry[3]); return entry[4] && entry[0] < need ? [t * Math.ceil(need / t), ...entry.slice(1)] : entry; });
           const counts = fitted ? [...new Map(fitted.map(([n, , , name]) => [name, n]))] : [];
           const holds = fitted && !trial && sum(fitted) <= 256 && trialCompile(source, counts.map(([name, n]) => [name, source.effects[name].frames, n]), { frames: t || undefined, animation, animationPath }) === true;
           const named = list => [...new Map(list.map(([n, , , name]) => [name, n]))].map(([name, n]) => { const k = list.filter(entry => entry[3] === name).reduce((total, [, times]) => total + times, 0); return `${name} ${n}${k > 1 ? ` × ${k}` : ''}`; });
           const route = holds ? `: ${and(counts.map(([name, n]) => `${name} ${n}`))} of their own frames fit together${t ? `; then ${countText({ n: t, change: [] }, single, true, 'fits')}` : ''}` : '';
-          fail('fx.effects', `the effects make ${made} frames${aside}; a recipe holds at most 256, so ${made - 256} must go, and the others alone make ${sum(others)} (${named(others).join(', ')}), leaving ${base} none${route}`);
+          const space = others.length ? `, and the others alone make ${sum(others)} (${named(others).join(', ')}), leaving ${base} ` : `, leaving ${base} `;
+          const left = own ? `${own} of its own frames, too few for its timing` : 'none';
+          fail('fx.effects', `the effects make ${made} frames${aside}; a recipe holds at most 256, so ${made - 256} must go${space}${left}${route || (own ? '; shorten the other effects or adjust the timing' : '')}`);
         }
         // With frames given, the count kept is at most that, and divides the loops it thins as any count named does.
-        const then = keep || frameTotalProblem(sum(after, keep), width, height) ? most(after, keep) : null;
-        if (then && effect.loop === true && own > then.n) own -= own % then.n;
         fail('fx.effects', `the effects make ${made} frames${aside}; a recipe holds at most 256${ownRoom(256, sum(others), true, own)}${then ? `; then ${countText(then, single, thins(after, then), 'fits')}` : ''}`);
       }
       const fit = most(all), route = !fit ? '' : keep ? `; ${countText(fit, single, thins(all, fit), 'kept')}` : `; or ${countText(fit, single, thins(all, fit), 'compile')}`;
@@ -1693,7 +1712,10 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
         loopNotes.push(`${path}.layers[${i}]: this ${layer.kind} spans the loop, so ${[...(keys.length ? [`its ${keys.join(' and ')} keys must end where they start`] : []), ...(layer.seams.includes('reveal') ? ['a reveal draws it on again every cycle (leave reveal out)'] : [])].join(', and ')}; otherwise the loop jumps`);
       });
       const list = effect.emitters ?? (layered ? [] : undefined);
-      try { if (!Array.isArray(list) || (!list.length && (!layered || effect.emitters !== undefined)) || list.length > LIMITS.emitters) fail(`${path}.emitters`, `expected 1–${LIMITS.emitters} emitters; leave emitters out for an effect of shape layers only`); }
+      try {
+        if (Array.isArray(list) && list.length > LIMITS.emitters) fail(`${path}.emitters`, `expected 1–${LIMITS.emitters} emitters per effect; split independent groups into named effects, keeping each child with its parent, and draw the animations together`);
+        if (!Array.isArray(list) || (!list.length && (!layered || effect.emitters !== undefined))) fail(`${path}.emitters`, `expected 1–${LIMITS.emitters} emitters; leave emitters out for an effect of shape layers only`);
+      }
       catch (error) { note(error, at => at === `${path}.emitters`); continue effects; }
       const emitters = [];
       list.forEach((emitter, i) => {
@@ -1736,12 +1758,11 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       }
       const empty = () => Array.from({ length: count }, () => []);
       const run = emitters.length ? simulate({ frames: count, loop, seed, emitters, view, solid: shine?.solid }, context)
-        : { output: empty(), behind: empty(), back: { output: empty(), behind: empty() }, between: empty(), blobs: empty(), operations: 0, culled: 0, stats: [], cues: Array.from({ length: count }, () => ({})), props: new WeakSet(), solids: null, kept: null,
+        : { output: empty(), behind: empty(), back: { output: empty(), behind: empty() }, between: empty(), blobs: empty(), operations: 0, culled: 0, stats: [], cues: Array.from({ length: count }, () => ({})), props: new WeakSet(), solids: null, finalSprites: null,
           next: loop ? { output: [], behind: [], back: { output: [], behind: [] }, between: [], blobs: [], solid: null } : null };
       simulated.spent += run.operations;
       simulated.by.set(base, (simulated.by.get(base) ?? 0) + run.operations);
       if (shapes) for (const layer of shapes.layers) if (layer.cue && !Object.hasOwn(run.cues[layer.t0], layer.cue)) run.cues[layer.t0][layer.cue] = [Math.floor(layer.at[0] + 0.5), Math.floor(layer.at[1] + 0.5)];
-      if (!loop) ending.set(name, { stays, kept: run.kept, reach: stays ? [] : reaching(emitters, shapes, count) });
       const spawned = run.stats.reduce((sum, s) => sum + s.spawned, 0);
       if (spawned > LIMITS.spawned) {
         // The release that spawned the most is the one to lower, when it spawned most of them.
@@ -1801,11 +1822,21 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
         if (tape) memory.replay = null;
         return frame;
       });
+      if (!loop) {
+        const end = { stays, reach: stays ? [] : reaching(emitters, shapes, count) };
+        if (run.finalSprites) {
+          // Keep the real drawing order for the whole frame and each part. The stand-in appears only in the whole.
+          const last = made.at(-1), spritesOf = ops => ops.filter(op => run.finalSprites.has(op)).map(op => run.finalSprites.get(op));
+          end.sprites = { whole: spritesOf(last.ops), ...(parts && { back: spritesOf(last.back), front: spritesOf(last.front) }) };
+        }
+        ending.set(name, end);
+      }
       // The frame after a loop's last, for the seam review; it takes its own painting budget and joins no animation.
       let after = null;
       if (loop) { const own = { spent: 0 }; after = opsAt(count, run.next, own); probed.spent += own.spent; }
       // The effect's light is drawn last, over everything it falls on (lightFrames).
       const lights = shine ? lightFrames(shine, made, after, run, { ...context, loop }) : null, lit = (ops, grid) => (grid ? [...ops, grid] : ops);
+      if (lights) lightCacheBytes = Math.max(lightCacheBytes, lights.cacheBytes);
       if (lights && !lights.shining && first) loopNotes.push(`${path}.shine.keys: nothing the effect draws is in ${Object.keys(effect.shine.keys).length === 1 ? 'this colour' : 'these colours'}, so nothing shines: name the palette keys of its brightest pixels`);
       const names = made.map(({ ops, back, front }, i) => {
         const points = Object.keys(run.cues[i]).length ? run.cues[i] : null, light = lights?.frames[i];
@@ -1908,7 +1939,7 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
   const leftover = new Set();
   for (const [name, animation, effect] of reviewed) {
     const of = effect.turn?.of ?? name, length = animation.frames.length;
-    const end = ending.get(effect.part?.of ?? name), kept = end?.kept;
+    const end = ending.get(effect.part?.of ?? name);
     // What the review keeps of the frames as they go by: the first and the last, a loop's largest step from one frame
     // to the next, and for a whole effect (not a part) each frame's light and what it draws on the canvas's edges.
     let first = null, last = null, largest = 0;
@@ -1923,7 +1954,16 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       const count = onEdges(frame);
       for (const side of EDGE_SIDES) if (count[side]) { const e = (edges[side] ??= { pixels: 0, frames: [k, k] }); e.pixels = Math.max(e.pixels, count[side]); e.frames[1] = k; }
     });
-    const residue = () => { let n = 0; for (let i = 3, c = 0; i < last.length; i += 4, c++) if (last[i] && !(kept && kept[c])) n++; return n; };
+    const residue = () => {
+      const ops = end?.sprites?.[effect.part?.side ?? 'whole'];
+      let sprites;
+      if (ops?.length) renderRuns([{ name: 'background', ops }], data => { sprites = data; });
+      let count = 0;
+      for (let i = 0; i < last.length; i += 4) {
+        if (last[i + 3] && (!sprites || last[i] !== sprites[i] || last[i + 1] !== sprites[i + 1] || last[i + 2] !== sprites[i + 2] || last[i + 3] !== sprites[i + 3])) count++;
+      }
+      return count;
+    };
     // A part (what goes behind a character, or in front) is reviewed with its whole effect; it gets its own residue or seam.
     if (effect.part) {
       if (animation.loop === false) effect.residue = residue();
@@ -2020,7 +2060,7 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
     const route = !even ? 'lower' : keep || !thins ? `${fits}, or lower` : `${fits}: it keeps that many of each animation's, evenly spaced, without cutting the effect short; or lower`;
     fail(single ? `fx.effects.${shares[0][0]}` : 'fx.effects', `${what} need about ${delivered.total.toLocaleString('en-US')} drawing operations (${Math.round(delivered.total / delivered.count)} a frame)${by} and a recipe makes at most ${LIMITS.operations.toLocaleString('en-US')}${even ? ', ' : ': '}${route} burst, rate or trail`);
   }
-  return JSON.parse(JSON.stringify({ recipe, metadata, ...(warnings.length && { warnings }), ...(stats && { work: { painted: shapeWork.spent + probed.spent } }) }));
+  return JSON.parse(JSON.stringify({ recipe, metadata, ...(warnings.length && { warnings }), ...(stats && { work: { painted: shapeWork.spent + probed.spent, lightCacheBytes } }) }));
 }
 
 // What can still be drawn on a one-shot's last frame, by how the effect is written: an emitter whose last spawn and

@@ -1,5 +1,5 @@
 // Motion templates lower to editable poses. Kept separate from rasterization and file I/O.
-import { PixelError, fail, paletteOverride } from './core.js';
+import { PixelError, fail, paletteOverride, sourceVersion } from './core.js';
 import { sinDeg, cosDeg, rasterizeMass } from './craft.js';
 
 const id = (value, path) => { if (typeof value !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(value)) fail(path, 'expected a name of at most 64 characters'); return value; };
@@ -162,7 +162,7 @@ function expandWalkCycles(source) {
 // compileRest and probeJoints are supplied by authoring.js so this module has no circular compiler import. probeJoints
 // resolves one pose's joints without assembling or validating a recipe.
 export function expandMotions(input, compileRest, probeJoints) {
-  if (!input || input.format !== 'pixelforge-poses' || input.version !== 1) fail('poses', 'expected version-1 pixelforge-poses');
+  sourceVersion(input, 'poses');
   const source = structuredClone(input);
   if (source.walkCycles !== undefined) expandWalkCycles(source);
   if (source.motions === undefined) return source;
@@ -263,9 +263,11 @@ export function expandMotions(input, compileRest, probeJoints) {
     const hand = subtree(rest.parts.filter(p => p.attach?.part === chain.at(-1)).map(p => p.name));
     return { chain, hand, arm: new Set([...subtree([chain[0]])].filter(name => !hand.has(name))) };
   });
+  // Only generated poses have a motion owner. Rest poses and authored stand-ins keep their authored paths.
+  const generatedBy = new WeakMap();
   // Every pixel each instance of a pose draws, in drawing order, as the compiler draws it.
   const drawing = (pose, visit) => {
-    const { recipe } = compileRest({ ...checkSource, poses: [pose], animations: { check: { frames: [pose.name], loop: false } } });
+    const { recipe } = compileRest({ ...checkSource, poses: [pose], animations: { check: { frames: [pose.name], loop: false } } }, generatedBy.get(pose));
     for (const layer of recipe.frames[0].layers) for (const op of layer.ops) recipe.symbols[op.symbol].forEach((row, y) => {
       for (let x = 0; x < row.length; x++) if (row[x] !== '.' && row[x] !== ' ') visit(`${op.flipX ? op.x + row.length - 1 - x : op.x + x},${op.y + y}`, layer.name);
     });
@@ -299,7 +301,7 @@ export function expandMotions(input, compileRest, probeJoints) {
     for (const start of wanted) for (let name = start; name && !needed.has(name); name = byName.get(name)?.attach?.part) needed.add(name);
     const probe = { name: pose.name, origin: pose.origin, parts: pose.parts.filter(p => needed.has(p.name)) };
     const probeDefinitions = Object.fromEntries([...new Set(probe.parts.map(p => p.part))].map(name => [name, source.parts[name]]));
-    return probeJoints({ ...checkSource, parts: probeDefinitions, poses: [probe], animations: { check: { frames: [pose.name], loop: false } } }).metadata.poses[pose.name].parts;
+    return probeJoints({ ...checkSource, parts: probeDefinitions, poses: [probe], animations: { check: { frames: [pose.name], loop: false } } }, generatedBy.get(pose)).metadata.poses[pose.name].parts;
   };
   // How much of the tail's drawing lies on the rest of the figure, over or under it: a share of the tail's pixels.
   const tailSet = new Set(rig.tail ?? []);
@@ -445,6 +447,7 @@ export function expandMotions(input, compileRest, probeJoints) {
     for (let i = 0; i < count; i++) {
       const pose = structuredClone(rest), label = locomotion ? labels.get(i) ?? `between-${i}` : fixedLabels[template][i];
       pose.name = id(`${name}-${label}`, path); pose.duration = duration;
+      generatedBy.set(pose, name);
       if (motion.palette !== undefined) pose.palette = structuredClone(motion.palette);
       pose.origin = [...(rest.origin ?? [0, 0])]; pose.contacts = []; pose.markers = [...(rest.markers ?? [])];
       const parts = new Map(pose.parts.map(p => [p.name, p])), torso = parts.get(rig.body), angle = Math.round(i * 360 / count) + (template === 'idle' && count === 2 ? 90 : 0);

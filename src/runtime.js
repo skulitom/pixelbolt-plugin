@@ -29,7 +29,9 @@ export function frameAt(atlas, animation, time) {
 }
 // What an atlas lists by heading (meta.headings, from a recipe's `headings`): its frames, or one animation.
 function byHeading(atlas, animation) {
-  const lookup = atlas.meta?.headings, listed = animation === undefined ? lookup?.frames : lookup?.animations?.[animation];
+  const lookup = atlas.meta?.headings;
+  const listed = animation === undefined ? lookup?.frames
+    : lookup?.animations && Object.hasOwn(lookup.animations, animation) && lookup.animations[animation];
   if (!listed) throw new Error(animation === undefined ? 'This atlas lists no frames by heading' : `This atlas lists no headings for the animation: ${animation}`);
   return listed;
 }

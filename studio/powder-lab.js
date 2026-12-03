@@ -170,9 +170,9 @@ const playState = () => playButton(playing, 'simulation');
 // While a scene opens, replays or bakes, everything that would change the scene waits; a replay has its own Stop.
 function setBusy(value) {
   busy = value;
-  for (const id of ['play', 'step', 'restart', 'link', 'gif', 'recipe', 'powder-source']) $(id).disabled = value;
+  for (const id of ['play', 'step', 'restart', 'link', 'gif', 'recipe', 'powder-source']) $(id).disabled = value || !live;
   for (const button of $('scenes').querySelectorAll('button')) button.disabled = value;
-  if (!value) for (const id of ['gif', 'recipe']) $(id).disabled = !scene?.file;
+  if (!value && live) for (const id of ['gif', 'recipe']) $(id).disabled = !scene.file;
 }
 function commands() {
   if (!scene) return;
@@ -194,8 +194,9 @@ async function open(entry, { link = null, problem = null } = {}) {
       loaded = await response.json();
     }
     if (mine !== version) return;
-    scene = entry; source = loaded; table = materialsOf(source); baked = null;
-    live = createLivePowder(source, { record: true }); image = new ImageData(live.width, live.height);
+    // A failed replacement leaves Restart, downloads and recorded strokes attached to the last usable grid.
+    const next = createLivePowder(loaded, { record: true }), nextImage = new ImageData(next.width, next.height);
+    scene = entry; source = loaded; table = materialsOf(loaded); baked = null; live = next; image = nextImage;
     canvas.width = live.width; canvas.height = live.height;
     pointer = last = hover = null; waiting = []; clock = null; statusAt = -Infinity; toldFull = false;
     $('name').textContent = entry.title; $('size').textContent = `${live.width} × ${live.height} px`;
@@ -220,8 +221,12 @@ async function open(entry, { link = null, problem = null } = {}) {
     draw(); showStatus();
     // Shown after the scene has opened, which hides the last error.
     if (trouble) failed(trouble);
-  } catch (error) { if (mine === version) failed(error); }
-  finally { if (mine === version) setBusy(false); }
+  } catch (error) {
+    if (mine === version) {
+      failed(error);
+      if (live) showStatus(); else $('status').textContent = 'Choose a scene to try again.';
+    }
+  } finally { if (mine === version) setBusy(false); }
 }
 // Queues a link's strokes made on the frame the replay ended, which wait for the next step as they did for the sender.
 function queueStrokes(strokes, at) {

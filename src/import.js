@@ -33,9 +33,13 @@ export function decodePNG(bytes) {
     if (type === 'IHDR') {
       if (header || length !== 13) fail('invalid IHDR');
       const width = data.readUInt32BE(0), height = data.readUInt32BE(4), depth = data[8], kind = COLOR_TYPES[data[9]];
-      // As large as any PNG Pixelbolt writes (png.js holds each to 16,777,216 pixels): a 1024-pixel frame at scale 16
-      // is 16384 a side, so an export's frames/ and sheet read back.
-      if (!width || !height || width > 16384 || height > 16384 || width * height > 16777216) fail('PNG dimensions exceed 16384 per side or 16,777,216 pixels');
+      // A single 1024-pixel frame at scale 16 fits this side limit. A full strip can be wider.
+      if (!width || !height) fail('PNG width and height must be positive; export the image with both dimensions at least one pixel');
+      if (width * height > 16777216) fail(`the ${width}×${height} PNG exceeds 16,777,216 pixels; split it into smaller images before importing`);
+      if (width > 16384 || height > 16384) {
+        const layout = width > 16384 ? 'fewer columns' : 'more columns';
+        fail(`the ${width}×${height} PNG exceeds the import limit of 16,384 pixels per side; re-export a sprite sheet with ${layout} or split the image before importing`);
+      }
       if (!kind || !kind[2].includes(depth) || data[10] || data[11] || data[12] > 1) fail('invalid IHDR: unknown colour type, bit depth, compression, filter or interlace method');
       if (depth === 16) fail(`16-bit ${kind[0]} PNG is unsupported: Pixelbolt keeps 8 bits per channel and does not round colours; export 8 bits per channel`);
       if (data[12]) fail('interlaced PNG is unsupported; save it without interlacing');
@@ -179,6 +183,9 @@ function atlasAnimations(atlas, frames, name, renamed) {
   }
   const tags = atlas?.meta?.frameTags, loop = atlas?.meta?.pixelfx?.loop !== false;
   if (tags !== undefined && !Array.isArray(tags)) fail('atlas.meta.frameTags: expected an array of frame tags');
+  // Pixelbolt omits both playback tables only for an export of stills. External untagged atlases
+  // retain their ordinary flipbook; their absent fields make no declaration about playback.
+  if (tags === undefined && nativeAtlas(atlas)) return {};
   if (!tags?.length) return loop ? undefined : { [name]: { frames: frames.map(frame => frame.name), loop: false } };
   tags.forEach((tag, i) => { if (typeof tag?.name !== 'string') fail(`atlas.meta.frameTags[${i}].name: expected the animation's name`); });
   const names = importNames(tags.map(tag => tag.name));
@@ -193,6 +200,51 @@ function atlasAnimations(atlas, frames, name, renamed) {
     if (direction === 'reverse' || direction === 'pingpong_reverse') sequence.reverse();
     return [names[i], { frames: sequence, ...(direction.startsWith('pingpong') && { direction: 'pingpong' }), loop }];
   }));
+}
+
+// Pixelbolt exchanges named points and collision corners in atlas pixels. The importer only
+// takes scale-one atlases, so those coordinates translate directly to a recipe pair.
+const nativeAtlas = atlas => atlas?.meta?.app === 'Pixelbolt' && atlas.meta.version === '1';
+function nativeFrameData(entry, where) {
+  const pair = (p, path) => {
+    if (!isObject(p) || !Number.isInteger(p.x) || !Number.isInteger(p.y)) fail(path + ': expected a point with integer x and y');
+    return [p.x, p.y];
+  };
+  const result = {};
+  if (entry.anchorPx !== undefined) result.anchor = pair(entry.anchorPx, where + '.anchorPx');
+  if (entry.points !== undefined) {
+    if (!isObject(entry.points)) fail(where + '.points: expected named points');
+    result.points = Object.fromEntries(Object.entries(entry.points).map(([key, p]) => [key, pair(p, where + '.points.' + key)]));
+  }
+  if (entry.tile !== undefined) {
+    if (!isObject(entry.tile)) fail(where + '.tile: expected tile properties');
+    const tile = structuredClone(entry.tile);
+    if (tile.collision !== undefined) {
+      if (!Array.isArray(tile.collision)) fail(where + '.tile.collision: expected a list of polygons');
+      tile.collision = tile.collision.map((polygon, i) => {
+        const at = where + '.tile.collision[' + i + ']';
+        if (!Array.isArray(polygon)) fail(at + ': expected a list of points');
+        return polygon.map((p, j) => pair(p, at + '[' + j + ']'));
+      });
+    }
+    result.tile = tile;
+  }
+  return result;
+}
+
+function nativeHeadings(atlas, frames, animations) {
+  const headings = structuredClone(atlas.meta.headings);
+  if (!isObject(headings)) return headings;
+  const rename = (byHeading, names) => {
+    if (isObject(byHeading)) for (const [degree, ref] of Object.entries(byHeading)) byHeading[degree] = names.get(ref) ?? ref;
+  };
+  rename(headings.frames, frames);
+  if (isObject(headings.animations) && isObject(atlas.animations)) {
+    const keys = Object.keys(atlas.animations), imported = Object.keys(animations);
+    const names = new Map(keys.map((key, i) => [key, imported[i]]));
+    for (const directions of Object.values(headings.animations)) rename(directions, names);
+  }
+  return headings;
 }
 
 export function importPNG(bytes, { name = 'imported', atlas, frame, padding, frames: count } = {}) {
@@ -229,8 +281,8 @@ export function importPNG(bytes, { name = 'imported', atlas, frame, padding, fra
       if (color !== '#00000000') pixels.push({ x, y, color });
     }
     const p = entry.anchorPx;
-    const anchor = p && [p.x, p.y].every((n, axis) => Number.isInteger(n) && n >= 0 && n <= [width, height][axis]) ? [p.x, p.y] : undefined;
-    return { name: names[i], duration: entry.duration ?? 100, ...(anchor && { anchor }), pixels };
+    const anchor = !nativeAtlas(atlas) && p && [p.x, p.y].every((n, axis) => Number.isInteger(n) && n >= 0 && n <= [width, height][axis]) ? [p.x, p.y] : undefined;
+    return { name: names[i], duration: entry.duration ?? 100, ...(anchor && { anchor }), ...(nativeAtlas(atlas) && nativeFrameData(entry, 'atlas.frames.' + entries[i][0])), pixels };
   });
   // Typical pixel art should return as compact, palette-editable grids, not thousands of literal overrides.
   // ASCII keys first, then single-code-unit Latin letters, up to the 256-colour palette limit.
@@ -267,6 +319,7 @@ export function importPNG(bytes, { name = 'imported', atlas, frame, padding, fra
   const animations = atlasAnimations(atlas, frames, name, renamed), pivot = atlas?.meta?.pixelfx?.pivot, grid = frame !== undefined && atlas.grid;
   const anchor = Array.isArray(pivot) && pivot.length === 2 && [pivot[0], pivot[1]].every((v, i) => Number.isInteger(v) && v >= 0 && v <= [width, height][i]) ? pivot : undefined;
   const recipe = { version: 1, name, width, height, ...(compact && { palette: Object.fromEntries([...colors].map(([color, key]) => [key, color])) }), frames, ...(animations && { animations }), ...(anchor && { anchor }) };
+  if (nativeAtlas(atlas) && atlas.meta.headings !== undefined) recipe.headings = nativeHeadings(atlas, renamed, animations);
   renderProject(recipe);
   // How many cells `frames` can keep: a recipe's 256 frames, and fewer where frames this size pass the frame total.
   const most = Math.min(256, Math.floor(FRAME_AREA / (width * height)));

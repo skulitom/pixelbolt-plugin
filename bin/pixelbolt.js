@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-import { mkdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { prepareStack } from '../src/stack.js';
+import { build } from '../src/build.js';
+import { writeFailure, writeFileGroup } from '../src/write-group.js';
+import { linkPalette, LINKED_SOURCES } from '../src/resolve.js';
 import { expandPoses } from '../src/authoring.js';
 import { PixelError, isObject, meant, frameTotalProblem } from '../src/core.js';
 import { briefCheck } from '../src/check.js';
@@ -21,7 +24,12 @@ process.stdout.on('error', error => {
 
 const HELP = `Pixelbolt — text to pixels, without dependencies
 
+  pixelbolt version                        Print the package version (also --version)
   pixelbolt init [file.json]               Create an editable example
+  pixelbolt build [folder | pixelbolt.build.json] [--check] [--only a,b] [--force] [--keep folder]
+                                           Rebuild what changed among the outputs a project's manifest lists;
+                                           --check writes nothing and exits 1 when one is missing or out of date
+  pixelbolt build --init [folder]          Write a first manifest from the folder's recipes and sources
   pixelbolt help [topic] [section]         One reference, as MCP pixel_help gives it: quickstart, guide, workflow,
                                            craft, schema, example, presets, preset <name>, stack, poses, scenes, autotile,
                                            fx, fluid, wave, crystal, powder, bodies or normals. guide, workflow and craft list
@@ -100,7 +108,7 @@ const HELP = `Pixelbolt — text to pixels, without dependencies
                                            terrain description; --preview draws every tile over a test map
   pixelbolt scene <scene.json> --out dir   Export a bounded scene review and aligned material passes
   pixelbolt scene <scene.json> --image view.png [--time ms] [--view color|grayscale|depth] [--scale 1-16]
-                    [--guides json]        One enlarged view at one time; depth lists who covers whom
+                    [--guides json]        One enlarged view at --time whole milliseconds (0 by default); depth lists who covers whom
   pixelbolt overlay <recipe.json> --changes edits.json --out fixes.json [--selections regions.json]
   pixelbolt import <image.png> --out recipe.json [--atlas atlas.json | --frame 24x24 [--padding 1] [--frames N]] [--name imported]
                                            A sprite sheet becomes its frames by its atlas, or by the size of one frame;
@@ -110,18 +118,20 @@ const HELP = `Pixelbolt — text to pixels, without dependencies
   pixelbolt preview [file.json] [--port N] [--open]
                                            Studio for a recipe or scene; sources open as their compiled recipe.
                                            Port 4747, or a free one when it is in use; --open starts your browser
-  pixelbolt mcp [--out directory] [--root directory] [--time-limit seconds]  Run the MCP server over stdio
+  pixelbolt mcp [--out directory] [--root directory] [--time-limit seconds] [--no-skill]  Run the MCP server over stdio, optionally without its pixel art skill
   pixelbolt schema                         Print the JSON Schema
   pixelbolt skill install [--project | --dir folder] [--force]
                                            Install the pixel art skill on its own, with no checkout or MCP server:
                                            into ~/.claude/skills (Claude Code), ./.claude/skills with --project, or
                                            a skills folder you name; its commands run npx -y pixelbolt@<this version>
 
-Options: --force allows overwriting exported files, and removes an earlier export's frames the new one no longer has. No command writes over a file it reads, however the path is spelled (patch may save over the recipe it edits). '-' reads JSON from stdin, for one input a call. An option is given once; a list goes in one value, separated by commas.
+Options: '-' reads JSON from stdin, for one input a call. An option is given once; a list goes in one value, separated by commas.
+--force allows overwriting exported files, and removes an earlier export's frames the new one no longer has. No command writes over a file it reads, however the path is spelled (patch may save over the recipe it edits).
 --embed-recipe on render or scene embeds the resolved recipe in exported PNGs (not scene asset passes).
 render and scene reply with their folder once and the files in it to deliver, with frames/<frame name>.png standing
 for each frame (and, past 16, animations/<animation name>.png for each animation) and without what the preview page
-runs on (its scripts, README.txt); --list-files lists every file. compile, autotile and import save their metadata only with --metadata <new.json>.
+runs on (its scripts, README.txt); --list-files lists every file.
+compile, autotile and import save their metadata only with --metadata <new.json>.
 Palette references ({"$ref": "palette.json"}), scene asset files and a normals source's recipe resolve from the
 input file's folder.
 Inspect: --frames a,b or --animation name (one or the other) picks cells (* and ? in a name match frames: --frames 'flash-*');
@@ -151,7 +161,8 @@ totals and the three frames with the most to clean up, their findings, and the r
 lists every frame).
 --guides '{"horizon":40,"vanish":[[64,40]],"iso":{"tile":[32,16]}}' (or a file) draws perspective guides over the
 enlarged sheet; scene --image takes the same.
---motion name --speed px/s reviews contacts, ground, pose spread, loop seam and gait, and draws the limb arcs.
+--motion name reviews contacts, ground, pose spread, loop seam and gait, and draws the limb arcs.
+It uses the animation's stored travel speed. --speed px/s reviews the same gait at a different speed.
 Input may be a pose source, or a compiled recipe with --metadata meta.json. --ground row overrides the
 metadata's ground. With a cutout walk, --track mask.json follows a part's standing pixels through occlusions.
 --max-cells 1-256 samples long sequences with explicit omission metadata; evenly spaced samples can alias with a
@@ -162,27 +173,31 @@ Patch: --changes holds a list applied in order: {"set": "palette.c", "value": "#
 {"grid": "frames[rest]", "value": {"x": 3, "y": 4, "rows": ["kk.", ".k."]}}, and recolor, move and cleanup on regions.
 Patch accepts correction overlays as --changes; a changed base fails with a fingerprint conflict.
 A cleanup change ({"cleanup": "frames[run-2]", "value": {"corners": true, "strays": true}}) previews
-proposed fixes for doubled corners and stray pixels; --diagnostics counts both per frame.
-GIF keeps exact colours (at most 256 per frame, never quantized), 1-bit transparency unless --background blends
-onto a colour, and 10 ms timing steps; the result's notes list what changed. Default scale: 1, the frames' own size.
+proposed fixes for doubled corners and stray pixels. Use inspect --diagnostics to count both per frame.
+GIF keeps up to 256 exact colours per frame with 1-bit transparency and 10 ms timing steps. Use gif --background
+to blend onto a colour. The notes list what changed. Default scale: 1, the frames' own size.
 gif-frames reads the folder's numbered PNGs in number order, one GIF frame each, by the same rules; frames whose
 colours differ get colour tables of their own. --loops is the number of plays (0, the default, loops for ever).
+Build reads pixelbolt.build.json and records the files it wrote in pixelbolt.build.lock.json. Commit both files.
+Files changed by hand stay in place unless you pass --force. A module entry runs as Node runs it.
+Run pixelbolt build --check in CI to check the outputs without writing them.
 Sequence writes one PNG per video frame with alpha, plus sequence.json and a README with the ffmpeg command for a
 .mov. --size is 720p, 1080p, 1440p, 4k, vertical, square or WIDTHxHEIGHT; the sprite is enlarged by a whole number
 (the largest that fits, or --scale; --fit cover takes the smallest that covers the canvas and crops the rest) and
 placed by --align (top-left ... bottom-right) and --offset. A scene's margins take its background colour. --step 2
-animates on twos. Rates such as 23.976 and 29.97 are exact (24000/1001, 30000/1001). A pixelforge-bodies source is
+animates on twos for recipes, compiled sources and powder. Omit --animation and --step for a scene, and omit --step for rigid bodies. Rates such as 23.976 and 29.97 are exact (24000/1001, 30000/1001). A pixelforge-bodies source is
 stepped frame after frame (--animation names the effect), so a match may run past a recipe's 256 frames, and its
 bodies are drawn at the video's pixels: a picture that turns keeps every pixel. A pixelforge-powder source is stepped
 the same way (--animation names the clip): a clip may run to 18000 frames, on a grid up to 1024 pixels a side.
-Command results except help and the preview server are JSON. Errors exit with code 1.
+Command results except help, version and the preview server are JSON. Errors exit with code 1.
 Checkout: node bin/pixelbolt.js <command>. Portable build folder: .\\pixelbolt (Windows) or ./pixelbolt (macOS/Linux).
 `;
 
 // The options each command takes: the one place an option is listed. One named in FLAGS takes no value; every other
 // takes the argument after it.
-const FLAGS = new Set(['force', 'grid', 'native', 'diagnostics', 'palette', 'open', 'expand', 'embed-recipe', 'embedded', 'project', 'list-files', 'full', 'gif', 'look', 'slices']);
+const FLAGS = new Set(['force', 'grid', 'native', 'diagnostics', 'palette', 'open', 'expand', 'embed-recipe', 'embedded', 'project', 'list-files', 'full', 'gif', 'look', 'slices', 'check', 'init', 'no-skill']);
 const OPTIONS = {
+  build: ['check', 'force', 'only', 'keep', 'init'],
   init: ['force'],
   validate: ['fps'],
   inspect: ['pin', 'rotate', 'pose-sheet', 'frames', 'animation', 'region', 'grid', 'scale', 'background', 'out', 'force', 'view', 'native', 'diagnostics', 'full', 'max-cells', 'step', 'offset', 'every', 'layers', 'reference', 'beside', 'palette', 'guides', 'motion', 'speed', 'ground', 'metadata', 'track', 'stack', 'under'],
@@ -192,8 +207,9 @@ const OPTIONS = {
   'gif-frames': ['out', 'fps', 'loops', 'background', 'prefix', 'force'],
   sequence: ['out', 'fps', 'animation', 'size', 'scale', 'fit', 'align', 'offset', 'background', 'loops', 'seconds', 'step', 'force'],
   preview: ['port', 'open'],
-  mcp: ['out', 'root', 'time-limit'],
+  mcp: ['out', 'root', 'time-limit', 'no-skill'],
   schema: [],
+  version: [],
   compile: ['out', 'metadata', 'preview', 'force', 'expand', 'preset', 'draft-views', 'size', 'frames', 'animation', 'slices'],
   autotile: ['out', 'metadata', 'preview', 'force'],
   scene: ['out', 'force', 'image', 'time', 'view', 'scale', 'guides', 'list-files', 'embed-recipe'],
@@ -207,7 +223,7 @@ const KNOWN = new Set(Object.values(OPTIONS).flat());
 // The options whose one value is a list separated by commas, each with the commands that read it so (null: every
 // command that takes it). --frames names frames for inspect and is a count for compile, gif and import; --animation is
 // several names only for compile.
-const LIST_OPTIONS = { frames: ['inspect'], layers: null, 'draft-views': null, beside: null, stack: null, animation: ['compile'] };
+const LIST_OPTIONS = { frames: ['inspect'], layers: null, 'draft-views': null, beside: null, stack: null, animation: ['compile'], only: ['build'] };
 const takesList = (key, command) => Object.hasOwn(LIST_OPTIONS, key) && (LIST_OPTIONS[key]?.includes(command) ?? true);
 // Whether args[i] is an option that takes a value: one that is known and no flag.
 const takesValue = arg => arg.startsWith('--') && KNOWN.has(arg.slice(2)) && !FLAGS.has(arg.slice(2));
@@ -223,11 +239,15 @@ function asksForHelp(args) {
   return false;
 }
 // The notes under the usage list, by the words each starts with, and the commands each is about (null: every one).
-const NOTES = [['Options:', null], ['--embed-recipe on render', ['render', 'scene']], ['render and scene reply', ['render', 'scene', 'compile', 'autotile', 'import']],
+const NOTES = [['Options:', null], ['--force allows', Object.keys(OPTIONS).filter(command => OPTIONS[command].includes('force'))],
+['--embed-recipe on render', ['render', 'scene']], ['render and scene reply', ['render', 'scene']], ['compile, autotile and import save', ['compile', 'autotile', 'import']],
 ['Palette references', null], ['Inspect:', ['inspect']], ['Patch accepts', ['patch']], ['GIF keeps', ['gif', 'render']], ['gif-frames reads', ['gif-frames']],
-['Sequence writes', ['sequence']], ['Command results', null], ['Patch: --changes', ['patch']]];
-// One command's help: its usage lines and the notes about it. The whole help is 11 KB, which every `<command> --help`
-// used to print; a name that is no command gets all of it.
+['Sequence writes', ['sequence']], ['Command results', null], ['Patch: --changes', ['patch']], ['Build reads', ['build']]];
+function unknownCommand(command) {
+  const guess = meant(command, Object.keys(OPTIONS));
+  return new Error(`Unknown command: ${command}. ${guess ? 'Run pixelbolt ' + guess + ' --help.' : 'Run pixelbolt help.'}`);
+}
+// A recognized command's help contains its usage lines and the notes that apply to it.
 function commandHelp(command) {
   const lines = HELP.split('\n'), notesAt = lines.findIndex(line => line.startsWith('Options:')), usage = [], notes = [];
   let mine = false, about = null;
@@ -235,27 +255,32 @@ function commandHelp(command) {
     if (line.startsWith('  pixelbolt ')) mine = line.startsWith(`  pixelbolt ${command} `) || line.trimEnd() === `  pixelbolt ${command}`;
     if (mine && line.trim()) usage.push(line);
   }
-  if (!usage.length) return HELP;
+  if (!usage.length) throw unknownCommand(command);
   for (const line of lines.slice(notesAt)) {
     const start = NOTES.find(([words]) => line.startsWith(words));
     if (start) about = start[1];
     if (line.trim() && (about === null || about.includes(command))) notes.push(line);
   }
-  return [lines[0], '', ...usage, '', ...notes, 'pixelbolt help lists every command.', ''].join('\n');
+  return [lines[0], '', ...usage, '', ...notes, 'Read types and defaults with pixelbolt help guide "Option reference".', 'pixelbolt help lists every command.', ''].join('\n');
 }
 // An option a command does not take, with the one of its own it most likely meant (--frame for --frames).
+const usageFor = command => Object.hasOwn(OPTIONS, command) ? `Run pixelbolt ${command} --help for its usage.` : 'Run pixelbolt help to list commands.';
 const optionMiss = (key, command) => { const guess = meant(key, Object.hasOwn(OPTIONS, command ?? '') ? OPTIONS[command] : [...KNOWN]); return guess === undefined ? '' : `; did you mean --${guess}?`; };
 function parseArgs(args, command) {
   const positional = [], options = {};
   for (let i = 0; i < args.length; i++) {
     const key = args[i].startsWith('--') ? args[i].slice(2) : null;
+    if (key === null && /^-[^-]/.test(args[i])) {
+      const flag = args[i] === '-f' && Object.hasOwn(OPTIONS, command) && OPTIONS[command].includes('force') ? ' Use --force to replace existing output.' : '';
+      throw new Error(`Unknown option: ${args[i]}.${flag} To name a file, give its path such as ./${args[i]}. ${usageFor(command)}`);
+    }
     if (key === null) positional.push(args[i]);
     // A flag given twice says the same thing once more, so it is taken; a value given twice is refused, since keeping
     // either one would drop the other without a word.
     else if (FLAGS.has(key)) options[key] = true;
-    else if (!KNOWN.has(key)) throw new Error(`Unknown option: ${args[i]}${optionMiss(key, command)}`);
+    else if (!KNOWN.has(key)) throw new Error(`Unknown option: ${args[i]}${optionMiss(key, command) || `. ${usageFor(command)}`}`);
     else {
-      if (!valueFollows(args, i)) throw new Error(`--${key} requires a value`);
+      if (!valueFollows(args, i)) throw new Error(`--${key} requires a value. ${usageFor(command)}`);
       const value = args[++i];
       if (Object.hasOwn(options, key)) throw new Error(`--${key} is given twice (${options[key]} and ${value}); give it once${takesList(key, command) ? `, with the whole list in one value: --${key} ${options[key]},${value}` : ''}`);
       options[key] = value;
@@ -300,18 +325,29 @@ function takeStdin(input) {
 }
 const STDIN_OPTIONS = { inspect: ['reference', 'metadata', 'guides', 'track', 'pose-sheet', 'under', 'beside'], patch: ['changes'], overlay: ['changes', 'selections'], render: ['expect', 'normal'], scene: ['guides'], import: ['atlas', 'cutout'] };
 const strictNumber = value => (typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN);
-async function readProject(file, input) {
+// Report input paths in the caller's working directory, including option files and imported PNGs.
+async function readInput(file, encoding) {
+  try { return await readFile(file, encoding); }
+  catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+    throw Object.assign(new Error(`Input ${JSON.stringify(file)} could not be found. Give the path to an existing file. Relative paths start in the working directory ${process.cwd()}.`), { path: path.resolve(file) });
+  }
+}
+async function readProject(file, input, expected = 'valid JSON for this option') {
   if (!file) throw new Error('Provide a project JSON filename or - for stdin');
   let source;
   if (file === '-') { takeStdin(input); const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); source = Buffer.concat(chunks).toString('utf8'); }
-  else source = await readFile(file, 'utf8');
+  else source = await readInput(file, 'utf8');
   try { return JSON.parse(source.replace(/^﻿/, '')); } catch (error) {
-    throw new Error(`${file === '-' ? 'stdin' : file} is not JSON (${source.startsWith('\u0089PNG') || source.startsWith('\ufffdPNG') ? 'it is a PNG image: import turns one into a recipe' : error.message}); expected a recipe or source file`);
+    const from = file === '-' ? 'stdin' : file;
+    const problem = source.startsWith('\u0089PNG') || source.startsWith('\ufffdPNG') ? 'it is a PNG image: import turns one into a recipe' : error.message;
+    const label = input === INPUT_FILE ? from : `${input} (${from})`;
+    throw new Error(`${label} is not JSON (${problem}). Provide ${expected}.`);
   }
 }
 // Reads a document and inlines its references relative to its own folder (stdin: the working directory).
 async function readResolved(file, input = INPUT_FILE) {
-  const original = await readProject(file, input), baseDir = file === '-' ? process.cwd() : path.dirname(path.resolve(file));
+  const original = await readProject(file, input, 'a JSON recipe or source file'), baseDir = file === '-' ? process.cwd() : path.dirname(path.resolve(file));
   const resolution = await resolveReferences(original, { baseDir, compilers: COMPILERS });
   return { file, original, document: resolution.document, resolution, baseDir };
 }
@@ -321,17 +357,6 @@ const inputsOf = input => [...(input.file === '-' ? [] : [path.resolve(input.fil
 // 16, animations/<animation name>.png for each animation) unless --list-files: the reply counts them in frames and
 // animations.
 const bundleFiles = (directory, files, options) => { const { files: listed, removed, sheet, atlas } = outputSummary(directory, files, options['list-files'] === true); return { directory: shown(directory), ...(sheet && { sheet, atlas }), files: listed, ...(removed && { removed }) }; };
-// The documents whose shared-palette link carries over to the recipe they are or compile to (a normal source's recipe
-// and a scene's assets do not): every kind src/resolve.js resolves a palette for but powder, whose source has no
-// palette to link (its colours are its materials', and the compiler refuses a `palette` field).
-const LINKED_SOURCES = ['stack', 'poses', 'autotile', 'fx', 'fluid', 'wave', 'crystal', 'bodies', 'project'];
-// Compiled output keeps a shared-palette link, rewritten relative to where the output is written.
-function linkPalette(recipe, input, outFile) {
-  const link = input.resolution.palettes.find(entry => LINKED_SOURCES.includes(entry.where));
-  if (!link) return recipe;
-  const shared = path.resolve(input.baseDir, link.reference), reference = path.relative(path.dirname(path.resolve(outFile)), shared).split(path.sep).join('/');
-  return restorePaletteReference({ palette: { $ref: reference } }, recipe, { palettes: [{ ...link, where: 'project' }] });
-}
 function inspectOptions({ frames, animation, region, grid, scale, background, view, native, diagnostics, 'max-cells': maxCells, step, offset, every, stack }) {
   if (stack !== undefined && !stack.split(',').every(group => group.split('+').every(Boolean))) throw new Error('--stack expects groups of frame names: body+plate,body+fin (frames joined by +, cells by commas)');
   for (const [key, value] of [['step', step], ['offset', offset], ['every', every]]) if (value !== undefined && !/^\d+$/.test(value)) throw new Error(`--${key} expects a whole number`);
@@ -347,12 +372,18 @@ const underOf = value => {
 };
 // The file a JSON option names, when its value is not the JSON itself.
 const optionFile = value => (value === undefined || String(value).trimStart().startsWith('{') ? undefined : value);
-async function readUnder(value, layerOptions) {
+async function readUnder(value) {
   const { file, frameName } = underOf(value);
-  const { document } = await readResolved(file, '--under'), other = renderProject(Object.hasOwn(COMPILERS, document?.format ?? '') ? COMPILERS[document.format](document).recipe : document, layerOptions);
+  const { document } = await readResolved(file, '--under'), other = renderProject(Object.hasOwn(COMPILERS, document?.format ?? '') ? COMPILERS[document.format](document).recipe : document);
   const frame = frameName === undefined ? other.frames[0] : other.frames.find(f => f.name === frameName);
   if (!frame) throw new Error(`--under ${file} has no frame ${JSON.stringify(frameName)}; its frames: ${other.frames.slice(0, 12).map(f => f.name).join(', ')}${other.frames.length > 12 ? ` and ${other.frames.length - 12} more` : ''}`);
   return { width: other.width, height: other.height, data: frame.data };
+}
+// Recipes and sources may be given a project-specific extension such as Godot's .pixelbolt.
+function sourceOutput(file) {
+  if (/\.(?:png|apng|gif|jpe?g|webp|bmp|tiff?|ico|avif|svg)$/i.test(file)) {
+    throw new Error(`${file} names an image. Save the source as .json or .pixelbolt. For a sprite image, run pixelbolt render on a recipe.`);
+  }
 }
 // A folder output named like a file (scene.png) is a mix-up that would make a folder of that name: name what to use.
 function folderOut(command, out, instead) {
@@ -360,26 +391,22 @@ function folderOut(command, out, instead) {
 }
 // The named files a command reads (stdin aside), so its outputs can be kept off them.
 const filesRead = (...files) => files.filter(file => file !== undefined && file !== '-').map(file => path.resolve(file));
-// Why a file could not be written, in a few words.
-const WRITE_FAILURES = { EACCES: 'permission was denied', EPERM: 'permission was denied', EROFS: 'the disk is read-only', ENOSPC: 'the disk is full', EISDIR: 'a folder has that name', ENOTDIR: 'a folder in its path is a file', EEXIST: 'something of that name appeared while this ran', ENAMETOOLONG: 'the name is too long', ENOENT: 'this system cannot make that path (a name too long, a character it does not allow or a drive that is not there)', EINVAL: 'the name has a character this system does not allow', EBUSY: 'the file is in use by another program' };
-const writeFailure = error => WRITE_FAILURES[error.code] ?? error.code ?? error.message;
-// What stands in the way of writing `target`, in words, and the folders that would be made for it (deepest first).
+// A target that already exists or has a file where one of its parent folders should be.
 async function outputPath(target) {
-  const own = await stat(target).catch(() => null), folders = [];
-  if (own?.isDirectory()) return { blocked: 'a folder has that name', folders };
+  const own = await stat(target).catch(() => null);
+  if (own?.isDirectory()) return { blocked: 'a folder has that name' };
   for (let folder = path.dirname(target); ; folder = path.dirname(folder)) {
     const found = await stat(folder).catch(error => (error.code === 'ENOENT' || error.code === 'ENOTDIR' ? null : error));
-    if (found === null && path.dirname(folder) !== folder) { folders.push(folder); continue; }
+    if (found === null && path.dirname(folder) !== folder) continue;
     // A folder that can't be looked at (no permission) is left for the write to report.
-    return { exists: own !== null, was: own, folders, ...(found?.isDirectory?.() === false && { blocked: `${folder} is a file, not a folder` }) };
+    return { exists: own !== null, ...(found?.isDirectory?.() === false && { blocked: `${folder} is a file, not a folder` }) };
   }
 }
 // Checks every target before writing any, so a refused overwrite leaves nothing half-written: no two outputs are one
 // file, none is a file the command read, each one's folder can be made (nothing in its path is a file) and, without
 // --force, none exists. `inputs` are the files the command read: even --force never writes over one, however the path
-// is spelled (links, short names, letter case). Each target is [file, bytes, the option that names it]. If a write still
-// fails, the files and folders this call made are removed again, as writeBundle removes a failed export's; a file
-// replaced under --force can't be put back, so the error says which ones now hold this run's bytes.
+// is spelled (links, short names, letter case). Each target is [file, bytes, the option that names it].
+// Stage and publish the outputs as one group so a failed replacement preserves the earlier files.
 async function writeOutputs(targets, force, inputs = []) {
   const entries = Object.entries(targets).map(([label, [file, data, option]]) => [label, path.resolve(file), data, option]);
   // Windows and macOS file systems ignore case by default, so Hero.json and hero.json are one file there.
@@ -396,27 +423,17 @@ async function writeOutputs(targets, force, inputs = []) {
   const paths = new Map();
   for (const [, target, , option] of entries) {
     const found = await outputPath(target);
-    if (found.blocked) throw new Error(`${option} cannot be written to ${target}: ${found.blocked}. No files were written.`);
+    if (found.blocked) throw new Error(`${option} cannot be written to ${target}: ${found.blocked}. No files were written. Choose another path in a writable folder.`);
     paths.set(target, found);
   }
   // Said outright, since an agent that misses the refusal opens the old file and takes it for this run's.
   if (!force) for (const [, target] of entries) if (paths.get(target).exists) throw new Error(`Output already exists: ${target}. Nothing was written, so that file is an earlier run's, not this one's. Choose a new file or pass --force.`);
-  const made = [], replaced = [];
-  for (const [, target, data, option] of entries) {
-    try {
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, data, { flag: force ? 'w' : 'wx' });
-      (paths.get(target).exists ? replaced : made).push(target);
-    } catch (error) {
-      // The failed file may be half-written: it goes too, unless it was there before this call or is someone else's.
-      const { exists, was } = paths.get(target), undone = [...made, ...(exists || error.code === 'EEXIST' ? [] : [target])];
-      for (const file of undone) await rm(file, { force: true }).catch(() => { });
-      // rmdir removes only an empty folder, so a folder that already held something, or now does, stays.
-      for (const folder of [...new Set(entries.flatMap(([, file]) => paths.get(file)?.folders ?? []))].sort((a, b) => b.length - a.length)) await rmdir(folder).catch(() => { });
-      // An earlier file under this name that the failed write got as far as changing.
-      const cut = exists && await stat(target).then(now => now.size !== was.size || now.mtimeMs !== was.mtimeMs, () => true);
-      throw new Error(`${option} could not be written to ${target}: ${writeFailure(error)}. ${made.length ? `The ${made.length === 1 ? 'file' : 'files'} this call had written before it (${made.join(', ')}) ${made.length === 1 ? 'was' : 'were'} removed again` : 'No new files were written'}${replaced.length ? `; ${replaced.join(', ')} had already been replaced under --force and now ${replaced.length === 1 ? 'holds' : 'hold'} this run's bytes` : ''}${cut ? `; ${target} was there before and is left incomplete` : ''}.${replaced.length || cut ? '' : ' Nothing of this call is left on disk.'}`);
-    }
+  try {
+    await writeFileGroup(entries.map(([, file, data]) => ({ file, data })), force);
+  } catch (error) {
+    const target = error.output, option = entries.find(([, file]) => file === target)?.[3] ?? 'Output';
+    const result = error.recovery?.length ? error.recovery.join('. ') : 'No output files were changed.';
+    throw new Error(`${option} could not be written to ${target}: ${writeFailure(error)}. ${result} Choose a writable destination with a valid filename.`);
   }
   return Object.fromEntries(entries.map(([label, target]) => [label, shown(target)]));
 }
@@ -438,7 +455,7 @@ function rowsJSON(value, indent = '', key) {
   }
   return [open, lines.map(line => inner + line).join(',\n'), indent + close].join('\n');
 }
-const print = value => console.log(rowsJSON(value));
+const print = (value, stream = process.stdout) => stream.write(rowsJSON(value) + '\n');
 // What a contact sheet that was evenly sampled shows, for a reply that names the sheet (a GIF's --sheet, render's
 // look.png): {[key]: "12 of the 64 frames, ..."}, or nothing when it shows every frame.
 const sheetShows = (key, view) => view?.sampling ? { [key]: `${view.sampling.shown} of the ${view.sampling.total} frames, ${view.sampling.method}` } : {};
@@ -467,18 +484,20 @@ async function holdsScene(file) {
   try { return JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, '')).format === 'pixelforge-scene'; } catch { return false; }
 }
 async function presetsText(name, full, find, out, force) {
+  const listingOptions = { budget: Infinity, cache: path.resolve('output', '.presets') };
   if (out !== undefined && (name === undefined || find !== undefined)) throw new Error('--out saves one preset\'s source: pixelbolt presets <name> --out <new.json>');
   if (find !== undefined) {
     if (name !== undefined || full) throw new Error('--find goes on its own: pixelbolt presets --find "water splash" lists the presets those words match');
     // Names are known without compiling anything, so a name match measures only the presets it lists.
     const every = await presetEntries(), named = new Set(namedLike(every, presetWords(find, '--find')).map(entry => entry.name));
-    return rowsJSON(findListing(await listPresets({ budget: Infinity, ...(named.size && { only: entry => named.has(entry.name) }) }), find, '--find', every));
+    return rowsJSON(findListing(await listPresets({ ...listingOptions, ...(named.size && { only: entry => named.has(entry.name) }) }), find, '--find', every));
   }
-  if (name === undefined) { const listing = await listPresets({ budget: Infinity }); return rowsJSON(full ? listing : briefListing(listing)); }
+  if (name === undefined) { const listing = await listPresets(listingOptions); return rowsJSON(full ? listing : briefListing(listing)); }
   if (full) throw new Error('--full goes with the listing (pixelbolt presets --full); pixelbolt presets <name> prints one preset\'s source');
   const entry = await findPreset(name, 'name', true), { source, inlined } = await loadPreset(entry);
   // Saved, the source is the file alone, ready to edit: printed, it sits inside this reply and takes a script to lift out.
   if (out !== undefined) {
+    sourceOutput(out);
     const written = await writeOutputs({ source: [out, formatJSON(source), '--out'] }, force);
     return rowsJSON({ name: entry.name, ...written, ...(inlined.length && { inlined }), next: entry.kind === 'scene' ? presetNext(entry, true) : entry.kind === 'recipe' ? `Edit ${shown(path.resolve(out))}, then validate, inspect or render it.` : `Edit ${shown(path.resolve(out))}, then pixelbolt compile ${shown(path.resolve(out))} --out <new recipe.json>.` });
   }
@@ -504,7 +523,8 @@ async function helpTopic([asked, ...words]) {
   return helpText(topic, name, 'cli');
 }
 try {
-  const [command = 'help', ...rest] = process.argv.slice(2);
+  const [asked = 'help', ...rest] = process.argv.slice(2);
+  const command = asked === '--version' ? 'version' : asked;
   // `<command> --help` shows that command's lines of the help and the notes about it (the quick start points agents
   // there for options); `help` alone shows all of it. An option's value is never that request, so `--name -h` names
   // something -h and `--find -h` looks for it.
@@ -515,10 +535,14 @@ try {
     const { positional, options } = parseArgs(rest, command);
     // presets --find water splash: the words after the first belong to the search, quoted or not.
     if (command === 'presets' && typeof options.find === 'string' && positional.length) options.find = [options.find, ...positional.splice(0)].join(' ');
-    if (positional.length > 1 && command !== 'validate') throw new Error('Too many positional arguments');
-    if (!Object.hasOwn(OPTIONS, command)) throw new Error(`Unknown command: ${command}. Run pixelbolt help.`);
+    if (positional.length > 1 && command !== 'validate') throw new Error(`Too many positional arguments for ${command}: ${positional.map(value => JSON.stringify(value)).join(' ')}. Quote a path that contains spaces. ${usageFor(command)}`);
+    if (!Object.hasOwn(OPTIONS, command)) throw unknownCommand(command);
     for (const key of Object.keys(options)) if (!OPTIONS[command].includes(key)) throw new Error(`--${key} is not supported by ${command}${optionMiss(key, command)}`);
-    if (['schema', 'mcp'].includes(command) && positional.length) throw new Error(`${command} does not accept a filename`);
+    if (['schema', 'mcp', 'version'].includes(command) && positional.length) throw new Error(`${command} does not accept a filename`);
+    const printOnly = ['inspect', 'patch', 'presets'].includes(command) || (command === 'compile' && (options.expand || options['draft-views'] !== undefined));
+    if (options.force && printOnly && !options.out && !options.image && !options.preview) {
+      throw new Error('--force needs a file to replace. Give an output with --out, or omit --force to print the result.');
+    }
     // Two inputs named - are refused before anything is read or made (import's file is a PNG, never stdin).
     const stdinUses = [];
     if (positional[0] === '-' && command !== 'import') stdinUses.push(INPUT_FILE);
@@ -538,16 +562,23 @@ try {
       const entry = await findPreset(options.preset);
       positional[0] = path.join(PRESET_FOLDER, entry.file); options.preset = entry.name;
     }
-    if (command === 'init') {
+    if (command === 'build') {
+      // The counts of compiles and renders are for tests; `rendered` names the entries a reply needs.
+      const { stats, manifest, record, ...result } = await build(positional[0], options);
+      print({ ok: result.ok, ...(manifest && { manifest: shown(manifest) }), ...result, ...(record && { record: shown(record) }) }, result.ok ? process.stdout : process.stderr);
+      if (!result.ok) process.exitCode = 1;
+    } else if (command === 'init') {
       const file = positional[0] ?? 'sprite.pixel.json';
-      try {
-        await writeFile(file, await readFile(new URL('../examples/forest-spirit.json', import.meta.url)), { flag: options.force ? 'w' : 'wx' });
-      } catch (error) {
-        if (error.code === 'EEXIST') throw new Error(`Output already exists: ${path.resolve(file)}. Choose a new file or pass --force.`);
-        throw error;
+      sourceOutput(file);
+      const target = path.resolve(file), data = await readFile(new URL('../examples/forest-spirit.json', import.meta.url));
+      try { await writeFileGroup([{ file: target, data }], options.force); }
+      catch (error) {
+        if (error.code === 'EEXIST') throw new Error(`Output already exists: ${target}. Choose a new file or pass --force.`);
+        throw Object.assign(new Error(`Cannot create the example at ${target}: ${writeFailure(error)}. Choose a writable folder.`), { path: target });
       }
       print({ ok: true, file });
-    } else if (command === 'schema') process.stdout.write(await readFile(new URL('../schema.json', import.meta.url), 'utf8'));
+    } else if (command === 'version') process.stdout.write((await engineVersion()) + '\n');
+    else if (command === 'schema') process.stdout.write(await readFile(new URL('../schema.json', import.meta.url), 'utf8'));
     else if (command === 'presets') {
       console.log(await presetsText(positional[0], options.full === true, options.find, options.out, options.force));
     } else if (command === 'skill') {
@@ -559,7 +590,7 @@ try {
       // A tool call that runs longer is stopped and answered with an error; the default is 50 seconds.
       const limit = options['time-limit'] === undefined ? undefined : Number(options['time-limit']);
       if (limit !== undefined && !(limit >= 1 && limit <= 3600)) throw new Error('--time-limit must be 1 to 3600 seconds');
-      await startMCP({ directory: options.out, ...(options.root !== undefined && { root: path.resolve(options.root) }), ...(limit !== undefined && { timeLimit: limit * 1000 }) });
+      await startMCP({ directory: options.out, skill: !options['no-skill'], ...(options.root !== undefined && { root: path.resolve(options.root) }), ...(limit !== undefined && { timeLimit: limit * 1000 }) });
     } else if (command === 'preview') {
       const { startStudio, openBrowser, STUDIO_PORT } = await import('../src/server.js');
       const port = options.port === undefined ? STUDIO_PORT : strictNumber(options.port);
@@ -613,7 +644,7 @@ try {
       if (!options.out || !/\.json$/i.test(options.out)) throw new Error('import requires --out <new.json>');
       if (!positional[0] || positional[0] === '-') throw new Error('import requires a PNG filename');
       for (const key of ['name', 'atlas', 'frame', 'padding', 'frames', 'metadata', 'cutout']) if (options[key] !== undefined) throw new Error(`--${key} cannot be combined with --embedded`);
-      const embedded = await readEmbeddedRecipe(await readFile(positional[0]));
+      const embedded = await readEmbeddedRecipe(await readInput(positional[0]));
       if (!embedded) throw new Error('This PNG carries no Pixelbolt recipe; drop --embedded to import its pixels.');
       const { version, kind, recipe } = embedded;
       print({ ok: true, ...await writeOutputs({ recipe: [options.out, formatJSON(recipe), '--out'] }, options.force, filesRead(positional[0])), embedded: { version, kind } });
@@ -641,10 +672,10 @@ try {
       } else if (command === 'overlay') {
         if (!options.changes) throw new Error('overlay requires --changes <edits.json>');
         input = await readResolved(positional[0]);
-        value = createOverlay(input.document, await readProject(options.changes, '--changes'), options.selections ? await readProject(options.selections, '--selections') : {});
+        value = createOverlay(input.document, await readProject(options.changes, '--changes', 'a JSON list of edits'), options.selections ? await readProject(options.selections, '--selections') : {});
       } else {
         if (!positional[0] || positional[0] === '-') throw new Error('import requires a PNG filename');
-        const imported = importAction(await readFile(positional[0]), {
+        const imported = importAction(await readInput(positional[0]), {
           name: options.name,
           file: positional[0],
           atlas: options.atlas ? await readProject(options.atlas, '--atlas') : undefined,
@@ -675,18 +706,19 @@ try {
       print({ ok: true, ...written, ...made, ...(margins && { margins }), ...(kept && { kept }), ...(tilemap && { tilemap }), ...(warnings && { warnings }), ...(notes && { notes }), ...((unsaved || (preview && !options.preview)) && { hint: [unsaved && `The metadata (what review tools read: pose contacts, joints, loop seams, tile masks) was not saved; pass --metadata <new.json> to keep it.`, preview && !options.preview && 'Pass --preview <new.png> to see every tile in a test map.'].filter(Boolean).join(' ') }), ...(input && referenced(input)) });
     } else if (command === 'scene' && options.image !== undefined) {
       // One image at one time, as MCP pixel_scene returns it: color, grayscale or depth, with optional guides.
+      if (options['list-files']) throw new Error('--list-files lists a scene bundle; use --out for a bundle or omit --list-files with --image');
       if (options.out !== undefined || options['embed-recipe']) throw new Error('scene --image writes one image; export a bundle with --out instead');
       if (!/\.png$/i.test(options.image)) throw new Error('scene --image must name a .png file');
       for (const [key, value] of [['time', options.time], ['scale', options.scale]]) if (value !== undefined && !/^\d+$/.test(value)) throw new Error(`--${key} expects a whole number`);
       const input = await readResolved(positional[0]), time = Number(options.time ?? 0), mode = options.view ?? 'color';
-      const { image, summary: viewSummary } = sceneViewAction(input.document, { time, view: mode, ...(options.scale !== undefined && { scale: Number(options.scale) }), ...(options.guides !== undefined && { guides: await readGuidesOption(options.guides) }) });
+      const { image, summary: viewSummary } = sceneViewAction(input.document, { time, view: mode, sourceWarnings: input.resolution.warnings, ...(options.scale !== undefined && { scale: Number(options.scale) }), ...(options.guides !== undefined && { guides: await readGuidesOption(options.guides) }) });
       const written = await writeOutputs({ image: [options.image, encodePNG(image.data, image.width, image.height), '--image'] }, options.force, [...inputsOf(input), ...filesRead(options.guides?.trimStart().startsWith('{') ? undefined : options.guides)]);
       print({ ok: true, ...viewSummary, view: mode, ...(image.guides && { guides: image.guides }), ...written, ...referenced(input) });
     } else if (command === 'scene') {
       if (!options.out) throw new Error('scene requires --out <directory>, or --image <file.png> for one view');
       folderOut('scene', options.out, 'for one image of the scene use --image <file.png>; --out writes a bundle folder');
       for (const key of ['time', 'view', 'scale', 'guides']) if (options[key] !== undefined) throw new Error(`--${key} goes with --image, which writes one view of the scene`);
-      const input = await readResolved(positional[0]), bundle = await createSceneBundle(input.document);
+      const input = await readResolved(positional[0]), bundle = await createSceneBundle(input.document, { sourceWarnings: input.resolution.warnings });
       if (options['embed-recipe']) await embedBundleRecipe(bundle, input.document, await engineVersion());
       const files = await writeBundle(bundle, options.out, { force: options.force, inputs: inputsOf(input) });
       print({ ok: true, ...bundleFiles(path.resolve(options.out), files, options), warnings: bundle.warnings, ...referenced(input) });
@@ -737,7 +769,7 @@ try {
         const { document } = await readResolved(file, '--beside');
         beside.push({ file, name: path.basename(file), recipe: Object.hasOwn(COMPILERS, document?.format ?? '') ? COMPILERS[document.format](document).recipe : document });
       }
-      const drawnWith = { ...(options.guides !== undefined && { guides: await readGuidesOption(options.guides) }), ...(options.under !== undefined && { under: await readUnder(options.under, layerOptions) }) };
+      const drawnWith = { ...(options.guides !== undefined && { guides: await readGuidesOption(options.guides) }), ...(options.under !== undefined && { under: await readUnder(options.under) }) };
       const metadata = compiled?.metadata ?? (options.metadata ? await readProject(options.metadata, '--metadata') : undefined);
       const referenceDoc = options.reference ? (await readResolved(options.reference, '--reference')).document : undefined;
       const reference = referenceDoc === undefined ? undefined : Object.hasOwn(COMPILERS, referenceDoc?.format ?? '') ? COMPILERS[referenceDoc.format](referenceDoc).recipe : referenceDoc;
@@ -773,9 +805,10 @@ try {
       if (!options.changes) throw new Error('patch requires --changes <file.json|->');
       if (options.out && !/\.json$/i.test(options.out)) throw new Error('patch --out must name a .json file');
       if (options.image && !/\.png$/i.test(options.image)) throw new Error('patch --image must name a .png file');
-      const input = await readResolved(positional[0]), base = input.document, changes = await readProject(options.changes, '--changes');
-      const applied = patchAction(base, changes?.format === 'pixelforge-overlay' ? { overlay: changes } : { changes: Array.isArray(changes) ? changes : changes?.changes });
+      const input = await readResolved(positional[0]), base = input.document, changes = await readProject(options.changes, '--changes', 'a JSON list of edits, an object with a changes list, or a correction overlay');
+      const applied = patchAction(base, { ...(changes?.format === 'pixelforge-overlay' ? { overlay: changes } : { changes: Array.isArray(changes) ? changes : changes?.changes }), imageWhenUnchanged: Boolean(options.image) });
       const { recipe, edits, after, image, comparison } = applied;
+      if (options.image && !image) throw new PixelError('--image', `${comparison.imageNote ?? 'Before and after have different canvas sizes.'} Omit --image to save the recipe, or inspect each size separately.`);
       // A recipe that referenced a shared palette keeps that reference; only new or changed entries stay local.
       const saved = restorePaletteReference(input.original, recipe, input.resolution);
       const written = await writeOutputs({
@@ -792,7 +825,7 @@ try {
       const numeric = key => options[key] === undefined ? {} : { [key]: strictNumber(options[key]) }, text = key => options[key] === undefined ? {} : { [key]: options[key] };
       const settings = { ...text('fps'), ...text('animation'), ...text('size'), ...numeric('scale'), ...text('fit'), ...text('align'), ...(options.offset !== undefined && { offset: options.offset.split(',').map(strictNumber) }), ...text('background'), ...numeric('loops'), ...numeric('seconds'), ...numeric('step') };
       // A match or a clip is simulated, drawn and written a frame at a time, so its length isn't bounded by memory.
-      const sequence = sequenceAction(input.document, settings, { stream: true, animationPath: '--animation' });
+      const sequence = sequenceAction(input.document, settings, { stream: true, animationPath: '--animation', sourceWarnings: input.resolution.warnings });
       const files = await writeBundle(sequence, options.out, { force: options.force, inputs: inputsOf(input) }), { timing, figures, ...info } = sequence.info;
       // A match's every-frame figures stay in sequence.json; the reply carries their summary, after where the files went.
       print({ ok: true, ...info, directory: shown(path.resolve(options.out)), files: files.length, ...(files.removed && { removed: files.removed }), ...referenced(input), ...(figures && { figures: figuresSummary(figures) }) });
@@ -806,7 +839,7 @@ try {
       const input = gifInput ?? await readResolved(positional[0]), { data, sheet: view, ...gif } = sceneGIF(prepareScene(input.document), { ...(options.fps !== undefined && { fps: options.fps }), ...(options.scale !== undefined && { scale: Number(options.scale) }), ...(options.background !== undefined && { background: options.background }), sheet: options.sheet !== undefined });
       // --sheet: the frames as the GIF holds them, as a recipe's gif --sheet draws them; a long scene's evenly sampled.
       const written = await writeOutputs({ file: [options.out, data, '--out'], ...(view && { sheet: [options.sheet, encodePNG(view.sheet.data, view.sheet.width, view.sheet.height), '--sheet'] }) }, options.force, inputsOf(input));
-      print({ ok: true, name: input.document.name, width: gif.width, height: gif.height, frames: gif.frames, fps: gif.fps.label, duration: gif.duration, colors: gif.colors, bytes: data.length, ...written, ...sheetShows('sheetShows', view), ...(gif.notes.length && { notes: gif.notes }), ...referenced(input) });
+      print({ ok: true, name: input.document.name, width: gif.width, height: gif.height, frames: gif.frames, fps: gif.fps.label, duration: gif.duration, colors: gif.colors, bytes: data.length, ...written, ...sheetShows('sheetShows', view), ...(gif.notes.length && { notes: gif.notes }), ...(input.resolution.warnings && { warnings: input.resolution.warnings }), ...referenced(input) });
     } else if (command === 'gif') {
       if (options.fps !== undefined) throw new Error('--fps goes with a scene\'s GIF; a recipe\'s frames carry their own durations');
       if (!options.out || !/\.gif$/i.test(options.out)) throw new Error('gif requires --out <new.gif>');
@@ -881,7 +914,7 @@ try {
           results.push({ file: shown(path.resolve(file)), ok: false, ...errorReply(error) });
         }
       }
-      print({ ok: allOk, files: results });
+      print({ ok: allOk, files: results }, allOk ? process.stdout : process.stderr);
       if (!allOk) process.exitCode = 1;
     } else {
       const input = await readResolved(positional[0]);
@@ -922,5 +955,5 @@ try {
     }
   }
 } catch (error) {
-  console.error(rowsJSON({ ok: false, ...errorReply(error) })); process.exitCode = 1;
+  print({ ok: false, ...errorReply(error) }, process.stderr); process.exitCode = 1;
 }

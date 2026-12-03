@@ -4,7 +4,7 @@ Create a small, editable JSON recipe; validate it; render it; inspect the PNG pr
 
 For visual quality decisions, regional corrections, pose compilation, scenes, material passes and PNG interchange, follow the [art workflow](art-workflow.md). These are supported extensions around version-1 recipes, not permission prompts or aesthetic guarantees.
 
-For looping interference and portal interiors, see [baked wave effects](wave-effects.md). `pixel_compile` accepts `pixelforge-wave` sources, and `pixel_help` topic `wave` returns their schema. The studio preserves the editable source while exports contain ordinary sprite frames.
+For looping interference and portal interiors, see [baked wave effects](wave-effects.md). `pixel_compile` accepts `pixelforge-wave` sources, and `pixel_help` with `topic: "wave"` and `name: "all"` returns the JSON schema. The topic alone gives an outline. The studio preserves the editable source while exports contain ordinary sprite frames.
 
 ## Project
 
@@ -24,7 +24,7 @@ Required: `version: 1`, `name`, `width`, `height`, `frames`.
 - `headings`: optional. Says which frames and animations show the subject at which heading, in whole degrees from 0 to 359, for something drawn facing several ways: `{"frames": {"0": "south", "90": "west"}, "animations": {"walk": {"0": "walk-south", "90": "walk-west"}}, "toward": {"0": [0, 1], "90": [-1, 0]}}`. `frames` gives the frame that stands at each heading, `animations` the animation that plays a name at each, and `toward` the direction on screen the subject faces there (`[x, y]`, y down). Give `frames`, `animations` or both. The atlas carries it as `meta.headings`, and a game picks the nearest heading from it ([game integration](game-integration.md#facing-and-headings)). A compiled sprite stack has it already.
 - `sheet`: `{columns, padding, scale, trim}`. Defaults: up to 8 columns, 0 padding, scale 1, untrimmed. Padding surrounds **each** cell on every side, so the distance between adjacent contents is twice the padding. Padding and dimensions are multiplied by the integer scale. Scale 1–16; columns 1–256; padding 0–16. Atlas area must be at most 16,777,216 pixels. `trim: true` packs each frame by its visible bounds (deterministic shelf packing; `columns` is ignored); atlas entries report `trimmed: true` with `spriteSourceSize` offsets inside the unchanged `sourceSize`. Frames whose visible pictures are the same share one rectangle of the sheet, each with its own name, duration and offset: a hold made with `from`, or a frame moved whole with `translate`, costs no sheet space. The default grid keeps a cell per frame, since grid importers find a frame by its position. Individual frame PNGs and APNGs stay full-canvas, and the CSS export switches between `frames/*.png` instead of sliding an atlas background.
 
-Use `node bin/pixelbolt.js schema` for the complete JSON Schema. Unknown fields are errors so misspelled instructions do not disappear silently. Omit optional fields to use defaults; null is not accepted.
+Use `node bin/pixelbolt.js schema` for the complete JSON Schema. The schema checks field shapes and ranges. Validation also resolves names against the same document, including animation frames, pose parts and scene assets, and checks combined pixel budgets. Unknown fields are errors so misspelled instructions do not disappear silently. Omit optional fields to use defaults; null is not accepted.
 
 In the portable Pixelbolt Studio build, run `.\pixelbolt` on Windows or `./pixelbolt` elsewhere from the build folder instead of `node bin/pixelbolt.js`.
 
@@ -159,11 +159,11 @@ Look at every frame before exporting. Inspection renders its images in memory; t
 - **Palette-key grids** (`grid: true`, CLI `--grid`): each distinct selected frame read back in the recipe's grid format. A pixel whose exact RGBA matches a single-character palette key shows that key; `.` is fully transparent. Any other color, whether a multi-character palette name, a literal hex color or a semi-transparent blend, gets a legend symbol: a digit, letter or punctuation mark that is not a palette key. Symbols belong to the recipe, not the request: multi-character palette names come first, in palette order, then other colors in the order frames use them. Every readback of the same recipe therefore agrees, and each response lists only the symbols it uses. `?` counts any colors left once the symbols run out. Grids are limited to 16,384 pixels in total. MCP prints them with x/y rulers; the CLI returns JSON `rows` that start at the region's top-left corner.
 - **Region** (`region: {x, y, w, h}`, CLI `--region x,y,w,h`): crops every cell and grid to a canvas rectangle. Smaller regions are shown larger, so you can compare a face across a blink or read the pixels around a joint without printing the whole canvas. A small region of a few frames is enlarged by itself, each cell up to 256 pixels within a sheet of 1024 (a 64-pixel region of 4 frames at scale 4, of 64 frames at scale 1); otherwise pass `scale` (CLI `--scale`).
 - **Patterns and strides**: in `frames`, `*` matches any run of characters and `?` one character, so `"flash-*"` (CLI `--frames 'flash-*'`) selects every matching frame in project order. `step: n` with optional `offset: k` (CLI `--step n --offset k`) keeps every nth cell of the selection, frames or animation positions, from position k (counting from 0). Use it for long cycles with a repeating structure: in a strobe that alternates A and B frames, `step: 2` shows only the A frames and `step: 2, offset: 1` only the B frames, where `maxCells`'s evenly spaced samples would alias between them. The stride applies before `maxCells`; `sampling` reports `step`, `offset`, the original positions and the method.
-- **Pacing**: with an `animation`, `every: 100` (CLI `--every 100`, 10–60000 ms) draws one cell per 100 ms of playback instead of one per frame, so a frame fills as many cells as it is held: a long hold is a run of equal cells and a quick step a single one, at most 256 cells. Cells by time are never sampled: when `every` makes more than 256, more than `maxCells` or more than one sheet holds (big frames hold fewer, and fewer still with `beside`), it is refused with the smallest `every` that fits (`choose every 29 or more`). With `beside`, the refusal names the sheet refused at the `every` asked and one `every` the whole stack holds (`choose every 31`), not always the smallest. A frame shorter than `every` can fall between two cells. The reply's `timing.entries` (also with `diagnostics`) give each step's `start`, `duration` and `changed`, the pixels that differ from the step before: 0 is a hold, and a count far above its neighbours is a jump. `every` takes no `step` or `offset`.
+- **Pacing**: with an `animation`, `every: 100` (CLI `--every 100`, 10–60000 ms) draws one cell per 100 ms of playback instead of one per frame, so a frame fills as many cells as it is held: a long hold is a run of equal cells and a quick step a single one, at most 256 cells. The 256-tick limit applies first. An explicit `maxCells` selects evenly spaced cells from those ticks, including both endpoints when at least two cells are shown. If the time samples exceed the sheet's capacity, the refusal gives a larger `every` or a change to the region or scale. With `beside` at automatic scale, the refusal names the limiting sheet and one interval that fits the whole stack (`choose every 31`). A frame shorter than `every` can fall between two cells. The reply's `timing.entries` (also with `diagnostics`) give each step's `start`, `duration` and `changed`, the pixels that differ from the step before: 0 is a hold, and a count far above its neighbours is a jump. `every` takes no `step` or `offset`.
 
-- **Art review**: `view: "silhouette"|"grayscale"|"onion"|"tile"` (default `color`), `native: true`, `diagnostics: true`, and `maxCells: 1..256`. Onion requires an animation and shows pink previous/cyan next neighbors by playback position. Tile repeats each selected frame 3×3 and adds `tiles`: per-axis `doubledRows`/`doubledColumns` (a line on both opposite edges that doubles when repeated), `wrapSteps` versus `interiorMaxSteps` (large value steps across the wrap versus across the busiest interior boundary) and a `suspicious` flag. A stroke that merely touches one edge is not flagged; the image is the evidence. Native adds a second 1× image, or, when the sheet is already 1×, replies `native: "same as sheet"`. Diagnostics are advisory and include timing evidence and per-frame `corners`/`strays` counts (pixels a `cleanup` change would alter); sampled previews report original positions and omissions. For off-palette colours, `palette` lists directly painted colours and `alpha-blend` lists results of translucent drawing or layer opacity. Each gives a count of distinct colours and up to 32 sample coordinates per frame. The same RGBA can appear under both when two pixels have different origins. Exact grids always use source colors. CLI flags: `--view`, `--native`, `--diagnostics`, `--max-cells`.
+- **Art review**: `view: "silhouette"|"grayscale"|"onion"|"tile"` (default `color`), `native: true`, `diagnostics: true`, and `maxCells: 1..256`. Onion requires an animation and shows pink previous/cyan next neighbors by playback position. Tile repeats each selected frame 3×3 and adds `tiles`: per-axis `doubledRows`/`doubledColumns` (a line on both opposite edges that doubles when repeated), `wrapSteps` versus `interiorMaxSteps` (large value steps across the wrap versus across the busiest interior boundary) and a `suspicious` flag. A stroke that merely touches one edge is not flagged; the image is the evidence. Native adds a second 1× image, or, when the sheet is already 1×, replies `native: "same as sheet"`. Diagnostics are advisory and include timing evidence and per-frame `corners`/`strays` counts (pixels a `cleanup` change would alter); sampled previews report original positions and omissions. `frames` selects the cells in the preview. Diagnostics cover the whole project, including frames outside that selection. For off-palette colours, `palette` lists directly painted colours and `alpha-blend` lists results of translucent drawing or layer opacity. Each gives a count of distinct colours and up to 32 sample coordinates per frame. The same RGBA can appear under both when two pixels have different origins. Exact grids always use source colors. CLI flags: `--view`, `--native`, `--diagnostics`, `--max-cells`.
 - **Guides** (`guides: {horizon, vanish, iso}`, CLI `--guides '<json>'`): a horizon row, rays from up to three vanishing points and an isometric diamond grid drawn over the enlarged sheet (not the native one), to check receding edges and 2:1 lines; see [depth and perspective](art-workflow.md#depth-and-perspective). Not with `view: "tile"`.
-- **Laid over one another** (P-167): `stack: [["body"], ["body", "plate", "fin"]]` (CLI `--stack body,body+plate+fin`) draws each group of frames in one cell, the first at the bottom, as a game stacks separate frames (armour over a body, a light over a lamp); the cells are named `body+plate+fin` and take the other options as frames do. It replaces `frames` and `animation`. CLI `--under ground.json:tile` lays that frame of another recipe (its first frame without `:name`) under every cell, repeated from the top left: a sprite seen on the ground it will lie on. Not with `grid` or `diagnostics`, which read the recipe's own pixels.
+- **Laid over one another** (P-167): `stack: [["body"], ["body", "plate", "fin"]]` (CLI `--stack body,body+plate+fin`) draws each group of frames in one cell, the first at the bottom, as a game stacks separate frames (armour over a body, a light over a lamp); the cells are named `body+plate+fin` and take the other options as frames do. It replaces `frames` and `animation`. Sampling selects cells before composition. Distinct composite pictures may cover 16,777,216 source pixels in total. `grid` and `diagnostics` need the whole stack for their colour names and measurements, so split a larger stack into smaller sets. CLI `--under ground.json:tile` lays that frame of another recipe (its first frame without `:name`) under every cell, repeated from the top left: a sprite seen on the ground it will lie on. Not with `grid` or `diagnostics`, which read the recipe's own pixels.
 - **Isolation/comparison**: `layers: ["body"]` isolates named layers (excluding unassigned canvas ops/corrections), and `reference: "revision-id"` compares to a saved recipe. CLI: `--layers body` and `--reference previous.json`. `palette: true` (CLI `--palette`) adds each palette key with its colour, its pixels over every frame and the layers or pose parts it colours, the keys of a ramp together dark to light: which keys to change for a colour variant (pixels are told apart by colour, so keys that share one are counted under the first, and `same` names them; `layers` lists every layer by name, for a `frames[*].layers[<name>].palette` patch). `beside: ["revision-id", ...]` (CLI `--beside blue.json,green.json`, up to eight) draws the same view of those recipes under this one in the one image, each under its name (the file's, or the revision's), for variants such as team colours; the reply's `stack` says where each starts. See the [detailed semantics](art-workflow.md#inspection-options).
 - **Parts** (`view: "parts"`, CLI `--view parts`): every pixel in one flat colour for the layer that drew it last, with the names in a legend beside the cells and in the reply as `parts` (`name`, `color`, `pixels` shown). A compiled pose names each layer after its part, so a pose source (`source`, or the `.poses.json` on the CLI) or its compiled recipe shows which part drew a stray pixel or lies on top where limbs cross, without bisecting with `layers`. Frame `ops` show as `frame.ops`, an opaque background as `background` and an unnamed layer as `layers[i]`. A final `pixels` correction over a drawn pixel keeps that pixel's part (a pose's inner lines recolour its outline); one on empty canvas shows as `frame.pixels`. With `grid: true` the grids hold one character per part and the legend names them. In JavaScript, render with `renderProject(recipe, { owners: true })` before `inspectProject`.
 
@@ -187,7 +187,7 @@ Change a recipe with small edits instead of rewriting it. Over MCP, send the ful
 
 Regional actions accept an optional matching `mask` (`x` selects, `.` preserves). Canvas actions accept `scope: "frame"` or `"inherited"` (default); frame scope records compensating literal-color corrections on affected dependents and reports them. Named selections and guarded rebuilds use [overlay sidecars](art-workflow.md#rebuild-safe-overlays).
 
-`cleanup` reads the rendered frame and writes ordinary `pixels` corrections, named by palette key where one matches. `corners` removes the corner pixel of an L-shaped step in a one-pixel line (a "double"), giving it the colour outside the step; filled areas and right-angle corners whose arms are longer than one pixel are left alone. `strays` gives a pixel the colour all eight of its neighbours share: noise in a fill, pinholes and isolated specks. An empty pixel closed in by drawn ones of several colours is a pinhole too, and takes the colour most of them have; so do the two cells of a hole that touch only at a corner. At least one must be `true`. Optional `x, y, w, h` and `mask` limit where pixels may change, and `colors` limits which original colours may change. The edit reports `corners` and `strays` counts, and the comparison lists every pixel, so check it: eyes, sparks and deliberate corners are legitimate. `inspect --diagnostics` counts, per frame, how many pixels each option would change. They are counts rather than findings because most L-steps and specks in finished, hand-drawn art are deliberate; they matter most for rotated, rewritten, compiled or imported frames.
+`cleanup` reads the rendered frame and writes ordinary `pixels` corrections, named by palette key where one matches. `corners` removes the corner pixel of an L-shaped step in a one-pixel line (a "double"), giving it the colour outside the step; filled areas and right-angle corners whose arms are longer than one pixel are left alone. `strays` gives a pixel the colour all eight of its neighbours share: noise in a fill, pinholes and isolated specks. An empty pixel closed in by drawn ones of several colours is a pinhole too, and takes the colour most of them have; so do the two cells of a hole that touch only at a corner. At least one must be `true`. Optional `x, y, w, h` and `mask` limit where pixels may change, and `colors` limits which original colours may change. The edit reports `corners` and `strays` counts. Check the comparison’s bounding box with `--grid --region x,y,w,h` when inspecting the saved recipe: eyes, sparks and deliberate corners are legitimate. `inspect --diagnostics` counts, per frame, how many pixels each option would change. They are counts rather than findings because most L-steps and specks in finished, hand-drawn art are deliberate; they matter most for rotated, rewritten, compiled or imported frames.
 
 Paths use the same form as error paths, with an optional `project.` prefix: `frames[3].duration`, `palette.k`, `symbols.mossling[9]`, `sheet.padding`. In a list, `[name]` selects the item whose `name`, or string value, matches, and `[-]` is the end: `frames[blink].layers[body].ops[2].x2`, `animations.idle.frames[-]`. Quote unusual keys: `palette["dark.green"]`. Intermediate fields must exist, except that an insert can create the list it inserts into, and a `set` starts a missing top-level `sheet`, `palette`, `symbols` or `animations`, one level deep only (`sheet.columns` on a recipe without a sheet); `set` may add the final object field. Frame `ops` draw before the frame's layers. Use `paint` to correct the visible result directly; use `set` or `insert` inside layer `ops` when changing how that layer is drawn.
 
@@ -196,12 +196,10 @@ Paths use the same form as error paths, with an optional `project.` prefix: `fra
 A patch is atomic: if any change fails, or the result does not validate, the source and earlier revisions stay unchanged and no result revision is saved. MCP saves successful base and result revisions; the CLI saves only the outputs requested by flags. Patching reports:
 
 - `edits`: each change with its resolved index path (`at`) and the value it replaced (`before`), or `created`. Paint edits report the number of submitted pixels; the comparison below reports their visible effects.
-- `frames.changed`: every frame whose pixels differ, including frames that inherit from an edited frame, with a pixel count and bounding box. Up to 16 changed pixels are listed with canvas coordinates and palette-key characters (`from`, `to`); larger changes are summarized as color transitions. When more than eight frames changed (a palette change touches every frame), a reply gives one summary instead of a list: `count`, the `frames` by name, the `pixels` and `box` over all of them, the commonest `transitions` summed and the three frames that changed `most`. `unchanged`, `added`, `removed` and `durations` complete the picture, and `animations` lists changed sequences and loop settings.
-- A before/after PNG (MCP) with one row per changed, added or removed frame: before on the left, after on the right; where two frames side by side would pass 4096px (a still over 2048 wide), before is above after and `imageNote` says so. It is cropped to the changed area plus 2 pixels when no frames were added or removed.
+- `frames.changed`: every frame whose pixels differ, including frames that inherit from an edited frame, with a pixel count and bounding box. Up to 16 changed pixels can be listed with canvas coordinates and palette-key characters (`from`, `to`). Larger edits give counts for the most common colour transitions. A one-to-one recolour of four or more pixels also gives transitions. When more than eight frames change, or several frames have identical transition lists, the reply combines them: `count`, the `frames` by name, the `pixels` and `box` over all of them, the commonest `transitions` summed and, when the changes differ, the three frames that changed `most`. `unchanged`, `added`, `removed` and `durations` complete the picture, and `animations` lists changed sequences and loop settings.
+- A timing-only edit gives the old and new milliseconds in `frames.durations`. When the canvas dimensions match and a visual comparison fits, MCP also returns a before/after PNG for changed, added or removed frames. Each row shows before on the left and after on the right. If two frames would exceed 4096px side by side, before goes above after and `imageNote` describes the layout. For pixel edits on existing frames, the comparison is cropped to the changed area plus 2 pixels.
 
-CLI: `node bin/pixelbolt.js patch sprite.json --changes fix.json` previews the report. `--changes -` reads the changes from stdin as a JSON list. Add `--out sprite-v2.json` to save the patched recipe and `--image diff.png` for the before/after image; existing files are kept unless you pass `--force`.
-
-## Characters and motion review
+CLI: `node bin/pixelbolt.js patch sprite.json --changes fix.json` previews the report. `--changes -` reads the changes from stdin as a JSON list. Add `--out sprite-v2.json` to save the patched recipe and `--image diff.png` for the before/after image. A timing-only edit shows the affected frames with their old and new durations in the reply. If no pixels or durations change, the image shows the first frame. A resize needs separate inspections. Existing files are kept unless you pass `--force`.
 
 ## Cutout walks from a PNG
 
@@ -223,15 +221,17 @@ Run `pixelbolt inspect hero.poses.json --view walks --out walks.png` to review e
 
 For an `underpaint-gap`, `symbol` and `localPixel` locate the closed cut in the drawing behind the moving cover. Sample the surrounding material there. For an `exposed-shaft`, use those same fields to inspect the upper foot drawing at full extension. For a `moving-edge` or `carried-island`, `pixel` follows the foot and `peerPixel` follows the adjacent drawing. Compare those two positions before transferring ink. A `foreground-crossing` records which part actually covered the other, even when their colours match. `standing-opening` and `standing-gap` show negative space that already existed. Inspect any remaining `new-opening` in the composite. A gap between two striding legs can be part of a sound gait.
 
-Review each facing with `pixelbolt inspect hero.poses.json --motion walk-right --out review.png` or `pixel_inspect` with `{"revision":"<sourceRevision>","view":"motion","animation":"walk-right"}`. The eight-frame strip accompanies a list of clipped frames, newly separated pixel groups compared with the standing pose (including diagonal contact), the minimum number of visible foot pixels that share an edge with the rest of the character, and the maximum travel of each planted foot. A foot touching by a corner alone has zero edge contact. If the other foot covers the joint, the review hides it for a second measurement and lists the frame under `occluded` when the connection is intact. `weak` lists frames that still need a look. Pass your game's signed `speed` in pixels per second to measure slide along the facing axis. A side-by-side check reports whether the opposing clip is an exact reflection. Inspect the artwork when a costume or weapon should look different from the other side.
+Review each facing with `pixelbolt inspect hero.poses.json --motion walk-right --out right-review.png` or `pixel_inspect` with `{"revision":"<sourceRevision>","view":"motion","animation":"walk-right"}`. The eight-frame strip accompanies a list of clipped frames, newly separated pixel groups compared with the standing pose (including diagonal contact), the minimum number of visible foot pixels that share an edge with the rest of the character, and the maximum travel of each planted foot. A foot touching by a corner alone has zero edge contact. If the other foot covers the joint, the review hides it for a second measurement and lists the frame under `occluded` when the connection is intact. `weak` lists frames that still need a look. Pass your game's signed `speed` in pixels per second to measure slide along the facing axis. A side-by-side check reports whether the opposing clip is an exact reflection. Inspect the artwork when a costume or weapon should look different from the other side.
 
 ### When a boot crosses a carried prop
 
 A motion review can report attached feet while a few rim pixels travel with the wrong part. Inspect the standing PNG enlarged, including outlines that share the boot's colour. Select the **visible pixels of the prop** in that drawing. A rectangle may include transparency. Use several narrow rectangles to follow an irregular rim. In a cutout, the part carrying the prop is usually `body` or a named arm instance such as `armA`.
 
-Save a mask like `{"part":"body","pivot":[13,30],"rects":[[6,23,2,3],[5,26,3,1]]}` as `track.json`, using your own coordinates. Run `pixelbolt inspect hero.poses.json --motion walk-left --track track.json --out review.png`. MCP accepts the same object as `track` on `pixel_inspect` with the source revision, `view:"motion"` and `animation:"walk-left"`. The optional `pivot` is the ground point of the original drawing. It aligns the source rectangles with the padded standing pose. Omit it for rectangles read directly from the pose canvas.
+For the bundled sprite, save `{"part":"body","pivot":[16,32],"rects":[[15,5,2,2]]}` as `track.json`. It selects four body pixels that stay visible through the walk. For another drawing, use its pivot and rectangles. Run `pixelbolt inspect hero.poses.json --motion walk-left --track track.json --out left-review.png`. MCP accepts the same object as `track` on `pixel_inspect` with the source revision, `view:"motion"` and `animation:"walk-left"`. The optional `pivot` is the ground point of the original drawing. It aligns the source rectangles with the padded standing pose. Omit it for rectangles read directly from the pose canvas.
 
 Read `motion.cutout.track.wrong` for row runs with an unexpected standing owner. For each disputed pixel in `edgesToReview`, compare the neighbour coordinates on both layers. `ownerNeighbor` and `partNeighbor` identify adjacent pixels of a different colour on the current and proposed owner. A `null` means that side gives no direct colour evidence. Isolate that layer with `inspect --layers <owner> --frames <stand> --grid` before changing the cut. Follow both outlines to where they separate during the step. A dark corner that closes the boot over its coloured toe can legitimately cover a lantern at rest. Leave the visible contour with the foreground boot and, if needed, paint the concealed rim on the prop's editable part. A passing probe verifies the pixels you chose. To repair an import, put the confirmed rectangles in the facing's `keepWith` map, for example `"keepWith":{"body":[[5,26,3,1]]}`. A lantern carried by a moving arm belongs under that arm's name. Reimport and rerun the same probe. Each step reports how many correctly assigned pixels are visible and which layers cover the others. Temporary coverage by a passing boot can be correct. Pixels reported as `lost` need inspection. Tracking follows the same rigid drawing through translations and horizontal mirrors. For a generated mirror, use coordinates from its original standing drawing. For redrawn parts, examine `--view parts --grid` and the rendered art.
+
+## Characters and motion review
 
 For a four-direction top-down walk made of drawn pixel parts, start with `pixelbolt presets four-way-knight --out knight.poses.json` (MCP: `pixel_help` with `topic: "preset"` and `name: "four-way-knight"`). Its `walkCycles` entries pair each facing's standing pose with two feet and optional arms. The compiler generates eight steps per facing that export as Godot SpriteFrames. [Draw the views and tune the stride](animate-your-sprite.md#four-direction-walks-from-drawn-parts).
 
@@ -264,6 +264,8 @@ The tools describe `project` only briefly; the server checks every recipe and na
 Large `pixel_render` previews are automatically sampled to stay inside inspection bounds; all animation frames are still exported. The response explicitly includes `preview.sampling` and a `playback` HTML path when rendering. Use `pixel_inspect` with a narrower selection for omitted detail. Contact sheets are static, even when arranged in playback order.
 
 ## Presets
+
+Full CLI preset listings reuse measurements in `output/.presets` when the project already has an `output` directory. Name searches can read that cache. Listing presets in a fresh project leaves the folder empty.
 
 Topic `presets` lists the shipped presets read from the package's `examples/` folder: every `*.fluid.json`, `*.fx.json`, `*.stack.json`, `*.wave.json`, `*.crystal.json`, `*.powder.json`, `*.bodies.json`, `*.poses.json` and `*.autotile.json` source and each plain recipe whose animations all loop (the coin spin, the ember) and that no source there compiles to, each as one line under its name: kind, size, frames (and in how many animations, when more than one), loop or one-shot (or both), colours and what it is for. With `"full": true` (`pixelbolt presets --full`) each is an object instead, with its `name`, `kind`, `file`, `size`, `frames`, `plays`, `colors`, `for` and every animation's frames. It compiles every preset to measure them, so the first listing takes 10–20 seconds (over MCP, past 20 seconds it lists the rest without measuring them, marked `unmeasured` in full, with a `note`; `pixelbolt presets` measures them all). Once the export directory exists, the MCP server keeps those measurements in its `.presets` folder, one file for the engine's exact code, so later listings read them instead of compiling (past the 20 seconds too) and a changed preset or engine is measured again; `pixelbolt presets` measures afresh each time. Topic `preset` with `name` returns one preset's source with any file it names inlined, ready to edit and send to `pixel_compile` as `source` (a plain recipe preset is already a recipe: send it as `project`). A name is the file name without `.json` and its format word (`smoke-puff`, `fire-spells`, `hero`); when two presets would share one, both are named with their kind (`torch.fluid`). The CLI's `pixelbolt presets [name]` prints the same.
 
@@ -380,7 +382,7 @@ For a crisp beam or gem, add a `facets` entry such as `{"color":"g","points":[[0
 
 Define a named origin with `"sockets":{"grab":{"at":[20,8,16],"keys":[{"heading":0},{"heading":180,"offset":[0,0,6]},{"heading":360}]}}`. Give a face `"socket":"grab"` to draw it in those local coordinates. A vertex can override the attachment with `{"socket":"head","at":[0,0,1]}`, so the ends of a cable can follow different parts. A socket's optional `axis` is x, y or z (default z). Each key supplies a heading in increasing order and optionally an offset and an angle in degrees, both defaulting to zero. Offsets and unwrapped angles interpolate linearly; the first and last poses hold outside the keyed range. Include matching poses at 0° and 360° for a continuous loop. Studio's **Show attachment** marks a socket in the animated preview. Each exported atlas frame includes its projected sockets as named pixel points. Open **Lodekeeper** to see the reel and glass grab work through a turn.
 
-Agents can inspect a full sweep in one call. Pass a stack as `source` to `pixel_inspect` with `"rotate":{"socket":"spindle","heading":0,"degrees":[0,90,180,270]}`. The contact sheet shows one pose per offset. Pass the returned `sourceRevision` as `revision` to try another sweep without resending the source. Compiling a stack with sockets also returns this source ID. The ordinary `revision` holds the baked pixels for further inspection or export. In the CLI, `inspect rover.stack.json --rotate spindle,0,0,90,180,270 --out sweep.png` renders the same sheet.
+Agents can inspect a full sweep in one call. Pass a stack as `source` to `pixel_inspect` with `"rotate":{"socket":"axle","heading":0,"degrees":[0,90,180,270]}`. The contact sheet shows one pose per offset. Pass the returned `sourceRevision` as `revision` to try another sweep without resending the source. Compiling a stack with sockets also returns this source ID. The ordinary `revision` holds the baked pixels for further inspection or export. In the CLI, `inspect examples/lodekeeper-faceted.stack.json --rotate axle,0,0,90,180,270 --out sweep.png` renders the same sheet.
 
 In Studio, pick a heading and choose **Lock camera** to inspect a single rotating part. Select a socket and drag **Rotate by**, or use the arrow keys for one-degree steps. Zero shows the authored pose at that heading. The camera, socket origins and other parts stay fixed. The preview fits one whole revolution, including faces with individually attached vertices. **Unlock camera** or Escape returns to the paused heading. The source, timeline and exports retain the authored motion. The same inspection is available as `pixelbolt inspect examples/lodekeeper-faceted.stack.json --rotate axle,90,45 --scale 1 --out axle.png` (socket, camera heading, added degrees).
 
@@ -423,7 +425,7 @@ With `draftViews` (`{"boot": [30, 330]}`, at most 16 angles a part and 32 drafts
 
 A normals source derives a lighting normal pass from a colour recipe given inline, as a file inside the root or as `{"revision": id}`, rounding each shape, except that `faces` gives the pixels of chosen palette keys one flat direction each (a box's top and front); see [generated normal passes](art-workflow.md#generated-normal-passes).
 
-`pixel_scene` renders a `pixelforge-scene` manifest at a time and returns the image with placements and warnings (`view: "depth"` tints placements far to near, draws each sorted one's ground line and lists who covers whom; `guides` as for inspection); assets may be inline recipes, files inside the server root or `{"revision": id}`, `export: true` writes a replayable scene bundle, and `gif: {}` (with `scale` 1–16, `fps`, default 25, and `background`, an opaque hex to blend onto) writes the whole scene as one looping GIF, through its `duration` once: `pixelbolt gif <scene.json> --out <new.gif> [--scale 4] [--fps 25] [--background "#14213d"] [--sheet <frames.png>]` in a shell. A duration that is not a whole number of frames gets a note naming one that is. With no `fps`, when 25 holds some placement's frames for uneven numbers of GIF frames, a note names a rate from 8 to 25 that holds each for a whole number (fps 20 for frames of 100 ms, which 25 shows for 120 and 80 ms by turns); the default stays 25.
+`pixel_scene` renders a `pixelforge-scene` manifest at `time` (`--time` for a CLI image), in nonnegative whole milliseconds from the start. It defaults to 0 and can span multiple loops. The tool returns the image with placements and warnings (`view: "depth"` tints placements far to near, draws each sorted one's ground line and lists who covers whom; `guides` as for inspection); assets may be inline recipes, files inside the server root or `{"revision": id}`, `export: true` writes a replayable scene bundle, and `gif: {}` (with `scale` 1–16, `fps`, default 25, and `background`, an opaque hex to blend onto) writes the whole scene as one looping GIF, through its `duration` once: `pixelbolt gif <scene.json> --out <new.gif> [--scale 4] [--fps 25] [--background "#14213d"] [--sheet <frames.png>]` in a shell. A duration that is not a whole number of frames gets a note naming one that is. With no `fps`, when 25 holds some placement's frames for uneven numbers of GIF frames, a note names a rate from 8 to 25 that holds each for a whole number (fps 20 for frames of 100 ms, which 25 shows for 120 and 80 ms by turns); the default stays 25.
 
 `pixel_import` turns a base64 PNG (`data`) or a file inside the root (`path`) into a lossless recipe revision.
 
@@ -459,7 +461,7 @@ For sharing where only GIF animates, `pixelbolt gif <recipe> --out <new.gif> [--
 
 Before making frames for video, `pixelbolt validate <recipe> --fps 30` (MCP `pixel_validate` with `"fps": 30`) adds `frameGrid`: the frames whose durations are not whole video frames (with how many frames they are), and for each animation the positions a sequence would lengthen, shorten or never show, the pass length in video frames, whether a loop `closes` on the grid and `loopsThatFit` when it does not. It predicts exactly what `sequence` writes without writing anything.
 
-For a video editor, `pixelbolt sequence <recipe|source|scene> --out <new folder> --fps 30 --size 1080p` (or `"sequence": { "fps": 30, "size": "1080p" }` on MCP `pixel_render` and `pixel_scene`) writes one PNG per video frame with straight alpha, enlarged by a whole number and placed with `align` and `offset`. Without `scale` the enlargement is the largest that fits `size` (1 without a `size`); `background`, a palette name or opaque hex colour, replaces the alpha; `seconds` sets the clip's length instead of `loops`; and on `pixel_render`, `animation` picks the animation (by default the previewed one, or the first) and `step: 2` holds each sampled pose for two video frames, animating on twos. `fit: "cover"` (with a `size`) takes the smallest whole enlargement that covers the canvas and crops the overhang; `placement.visible` in the result is the `[x, y, width, height]` of the source that stays in view, so keep the action inside it. A video frame shows the pose active when the frame starts, so durations that are whole multiples of the frame time (33.333 ms at 30, 41.667 ms at 24) survive unchanged: prefer 100, 200 or 500 ms at 30 fps and 125 or 250 ms at 24 fps. Read `notes` for poses that changed length, poses shorter than a frame that are never shown, and whether the loop closes on the frame grid; `loops` can make it close. Author a scene at 192×108 or 240×135 to fill 1080p exactly; any other scene gets margins in its own background colour (when that is opaque), or fills the canvas with `fit: "cover"`. A `pixelforge-bodies` match and a `pixelforge-powder` clip are stepped frame after frame instead of compiled (`pixelbolt sequence <source>`, or `sequence` on `pixel_compile`), so they may run past a recipe's 256 frames. The result includes the ffmpeg command for an alpha `.mov`; Pixelbolt does not encode video.
+For a video editor, `pixelbolt sequence <recipe|source|scene> --out <new folder> --fps 30 --size 1080p` (or `"sequence": { "fps": 30, "size": "1080p" }` on MCP `pixel_render` and `pixel_scene`) writes one PNG per video frame with straight alpha, enlarged by a whole number and placed with `align` and `offset`. Without `scale` the enlargement is the largest that fits `size` (1 without a `size`); `background`, a palette name or opaque hex colour, replaces the alpha; `seconds` sets the clip's length instead of `loops`; and on `pixel_render`, `animation` picks the animation (by default the previewed one, or the first) and `step: 2` holds each sampled pose for two video frames, animating on twos. `fit: "cover"` (with a `size`) takes the smallest whole enlargement that covers the canvas and crops the overhang; `placement.visible` in the result is the `[x, y, width, height]` of the source that stays in view, so keep the action inside it. A video frame shows the pose active when the frame starts, so durations that are whole multiples of the frame time (33.333 ms at 30, 41.667 ms at 24) survive unchanged: prefer 100, 200 or 500 ms at 30 fps and 125 or 250 ms at 24 fps. Read `notes` for poses that changed length, poses shorter than a frame that are never shown, and whether the loop closes on the frame grid; `loops` can make it close. Author a scene at 192×108 or 240×135 to fill 1080p exactly; any other scene gets margins in its own background colour (when that is opaque), or fills the canvas with `fit: "cover"`. A `pixelforge-bodies` match and a `pixelforge-powder` clip are stepped frame after frame instead of compiled (`pixelbolt sequence <source> --out <new folder> --fps 30`, or `sequence` on `pixel_compile`), so they may run past a recipe's 256 frames. The result includes the ffmpeg command for an alpha `.mov`; Pixelbolt does not encode video.
 
 ## Saved names
 
@@ -468,6 +470,338 @@ To deliver files at the names the user asked for, pass `pixel_render` a `saveAs`
 ## The inline viewer
 
 Clients that negotiate MCP Apps (`io.modelcontextprotocol/ui`, with MIME type `text/html;profile=mcp-app`) also get an inline player from `ui://pixelbolt/viewer` for inspect, patch, compile, render, scene and import. Its data lives only in `_meta["io.github.skulitom/pixelbolt"].preview`: version 1, native `width`/`height`, suggested integer `scale`, `frames` (`name`, `duration` in milliseconds, base64 `png`), `animations` (`name`, zero-based frame indices in expanded playback order, `loop`) and `truncated` (omitted frames). An optional `animation` selects the initial sequence. The preview keeps a prefix of at most 240 frames and 4 MiB of base64; exports stay complete. Render adds at most 64 absolute `files` paths of at most 1,024 characters each (key exports, saveAs targets and GIFs first), with `filesOmitted` counting any paths left out, `verdict` (`passed`, `failed`, or `not-checked`) and `shareLink` when requested. The viewer uses no network; its playground button asks the host to open the link. Clients without the extension keep their existing static contact sheets; exported APNGs and `preview.html` play animations in either case.
+
+## Option reference
+
+Find a command’s switches and the corresponding tool fields below. Each table gives the types and what happens when a value is omitted. CLI flags take no value. CLI lists use commas. MCP accepts the listed JSON types and can decode serialized object or array inputs. A dash marks a field specific to one interface. Recipe, source, guide-overlay and cutout documents have their own authoring references.
+
+The `schema`, `share` and `version` commands have no command-specific switches. Every command accepts `--help` or `-h`.
+
+### Build options
+
+Shell `build`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--check` | flag | — | — | Write changed outputs. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| `--only` | name list | — | — | Build every manifest entry. |
+| `--keep` | directory | — | — | Keep only the manifest outputs and lock. |
+| `--init` | flag | — | — | Build from the existing manifest. |
+
+### Initialization options
+
+Shell `init`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--force` | flag | — | — | Refuse to replace existing files. |
+
+### Validation options
+
+Shell `validate` · MCP `pixel_validate`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| — | — | `project` | object | Supply a project or reuse a revision. |
+| — | — | `revision` | string | Use the supplied project. |
+| `--fps` | rate | `fps` | number or string | Skip video timing checks. |
+
+### Inspection options
+
+Shell `inspect` · MCP `pixel_inspect`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| — | — | `project` | object | Supply a project or reuse a revision. |
+| — | — | `revision` | string | Use the supplied project. |
+| — | — | `source` | object | Use the project or revision. A pose or stack source can supply a specialized view. |
+| `--pin` | face,u,row,heading | — | — | No pinned side cell. |
+| `--rotate` | socket,heading,angles | `rotate` | object | No socket rotation study. |
+| `--pose-sheet` | JSON or file | `poseSheet` | object | No pose matrix. |
+| `--frames` | name list | `frames` | array of string (1–1024 items) | Show all frames unless an animation or stack selects them. |
+| `--animation` | name | `animation` | string | Use the frame selection. |
+| `--region` | x,y,w,h | `region` | object | Use the full canvas. |
+| `--grid` | flag | `grid` | boolean | `false` |
+| `--scale` | integer | `scale` | integer (1–16) | Fit the contact sheet to the cells and available space. |
+| `--background` | color | `background` | string | `"checker"` |
+| `--out` | PNG path | — | — | Print the inspection report. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| `--view` | name | `view` | color, silhouette, grayscale, onion, tile, parts, motion, walks | `"color"` |
+| `--native` | flag | `native` | boolean | `false` |
+| `--diagnostics` | flag | `diagnostics` | boolean | `false` |
+| `--full` | flag | — | — | Summarize longer diagnostic reports. |
+| `--max-cells` | integer | `maxCells` | integer (1–256) | Fit as many cells as the sheet holds. |
+| `--step` | integer | `step` | integer (1–1024) | `1` |
+| `--offset` | integer | `offset` | integer (0–2047) | `0` |
+| `--every` | milliseconds | `every` | integer (10–60000) | Show frames at their own durations. |
+| `--layers` | name list | `layers` | array of string (1–64 items) | Use every layer. |
+| `--reference` | recipe path | `reference` | string | No before-and-after comparison. MCP takes a revision ID. |
+| `--beside` | path list | `beside` | array of string (1–8 items) | No comparison rows. MCP takes revision IDs. |
+| `--palette` | flag | `palette` | boolean | `false` |
+| `--guides` | JSON or file | `guides` | object | No perspective guides. |
+| `--motion` | name | — | — | Use the ordinary inspection view. For MCP motion review, set view and animation. |
+| `--speed` | number | `speed` | number (-4096–4096) | Use the motion’s stored travel speed. |
+| `--ground` | integer | `ground` | integer (0–1023) | Use the ground row in the motion metadata. |
+| `--metadata` | JSON file | `metadata` | object | Use the source metadata when available. |
+| `--track` | JSON file | `track` | object | No cutout ownership report. |
+| `--stack` | frame-group list | `stack` | array of array of string | No composited frame groups. |
+| `--under` | recipe path and optional frame | — | — | No tiled backdrop. |
+| — | — | `poseSheet.poses` | required array of string (1–16 items) | Required for a pose matrix. |
+| — | — | `poseSheet.headings` | required array of integer (0–359) (1–16 items) | Required for a pose matrix. |
+| — | — | `poseSheet.focus` | string | Show the complete pose. |
+| — | — | `poseSheet.size` | integer (8–256) | `64` with a focus path. |
+| — | — | `poseSheet.phase` | integer (0–359) | `0` |
+| — | — | `rotate.socket` | required string | Required for a socket study. |
+| — | — | `rotate.heading` | required integer (0–359) | Required for a socket study. |
+| — | — | `rotate.degrees` | required number (0–360) or array of number (0–360) (1–256 items) | Required for a socket study. |
+| — | — | `region.x` | required integer (0–4095) | Required for a crop. |
+| — | — | `region.y` | required integer (0–4095) | Required for a crop. |
+| — | — | `region.w` | required integer (1–4096) | Required for a crop. |
+| — | — | `region.h` | required integer (1–4096) | Required for a crop. |
+
+### Patch options
+
+Shell `patch` · MCP `pixel_patch`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| — | — | `project` | object | Supply a project or reuse a revision. |
+| — | — | `revision` | string | Use the supplied project. |
+| `--changes` | JSON file | `changes` | array of object (1–1024 items) | Required unless using an MCP overlay. The CLI also accepts an overlay file. |
+| `--out` | JSON path | — | — | Preview the patch. |
+| `--image` | PNG path | — | — | No diff file. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| — | — | `overlay` | object | Apply the changes list. |
+| — | — | `changes[].set` | string | Use another edit verb. |
+| — | — | `changes[].insert` | string | Use another edit verb. |
+| — | — | `changes[].remove` | string | Use another edit verb. |
+| — | — | `changes[].paint` | string | Use another edit verb. |
+| — | — | `changes[].grid` | string | Use another edit verb. |
+| — | — | `changes[].move` | string | Use another edit verb. |
+| — | — | `changes[].recolor` | string | Use another edit verb. |
+| — | — | `changes[].cleanup` | string | Use another edit verb. |
+| — | — | `changes[].scope` | frame, inherited | `"inherited"` |
+| — | — | `changes[].value` | any | Required for verbs that take a value. |
+
+### Sprite export options
+
+Shell `render` · MCP `pixel_render`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| — | — | `project` | object | Supply a project or reuse a revision. |
+| — | — | `revision` | string | Use the supplied project. |
+| `--out` | directory | — | — | Required for a CLI bundle. MCP creates a new export directory. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| `--expect` | JSON or file | `expect` | object | Skip requested-delivery checks. |
+| `--animation` | name | `animation` | string | Review the default selection and export every animation. |
+| `--list-files` | flag | `listFiles` | boolean | `false` |
+| `--embed-recipe` | flag | `embedRecipe` | boolean | `false` |
+| `--gif` | flag | `gif` | object | No GIFs unless a GIF copy is requested. |
+| `--gif-scale` | integer | `gif.scale` | integer (1–16) | `1` |
+| — | — | `gif.background` | string | Keep one-bit GIF transparency. |
+| `--look` | flag | — | — | No look.png in the CLI bundle. |
+| `--scale` | integer | `scale` | integer (1–16) | Use the recipe’s sheet scale. |
+| `--columns` | integer | `columns` | integer (1–256) | Use the recipe’s sheet column setting or automatic packing. |
+| `--normal` | JSON file | `normal` | object | No normal pass. |
+| — | — | `sequence` | object | No numbered video frames. |
+| — | — | `share` | boolean | `false` |
+| — | — | `saveAs` | map of string | No additional copies. |
+| — | — | `overwrite` | boolean | `false` when copying to saveAs. |
+| — | — | `expect.width` | integer (≥1) | Skip the frame width check. |
+| — | — | `expect.height` | integer (≥1) | Skip the frame height check. |
+| — | — | `expect.frames` | integer (≥1) or map of integer (≥1) | Skip the animation frame count check. |
+| — | — | `expect.colors` | integer (≥1) | Skip the maximum color count check. |
+| — | — | `expect.transparent` | boolean | Skip the transparency check. |
+| — | — | `expect.loop` | boolean | Skip the looping check. |
+| — | — | `expect.gifScale` | integer (1–16) | Skip the GIF magnification check. |
+| — | — | `expect.sheet` | object | Skip the atlas dimensions and layout checks. |
+| — | — | `expect.sheet.width` | integer (≥1) | Skip the sheet width check. |
+| — | — | `expect.sheet.height` | integer (≥1) | Skip the sheet height check. |
+| — | — | `expect.sheet.columns` | integer (≥1) | Skip the column count check. |
+| — | — | `expect.sheet.rows` | integer (≥1) | Skip the row count check. |
+
+### GIF options
+
+Shell `gif`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--out` | GIF path | — | — | Required. |
+| `--animation` | name | — | — | Use the first animation. |
+| `--scale` | integer | — | — | 1 |
+| `--background` | color | — | — | Keep one-bit GIF transparency. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| `--preset` | name | — | — | Read the input file. |
+| `--size` | WxH | — | — | Keep the source canvas. |
+| `--frames` | integer | — | — | Keep all animation frames. |
+| `--sheet` | PNG path | — | — | No contact sheet. |
+| `--fps` | rate | — | — | `25` for a scene. |
+
+### Frame folder GIF options
+
+Shell `gif-frames`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--out` | GIF path | — | — | Required. |
+| `--fps` | rate | — | — | Required. |
+| `--loops` | integer | — | — | 0 |
+| `--background` | color | — | — | Keep one-bit GIF transparency. |
+| `--prefix` | filename prefix | — | — | Select the folder’s numbered series. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+
+### Frame sequence options
+
+Shell `sequence` · MCP `pixel_render`
+
+The same sequence fields apply inside pixel_compile for bodies and powder, and inside pixel_scene. Scenes omit animation and step. Rigid bodies omit step.
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--out` | directory | — | — | Required for the CLI. MCP writes inside its export folder. |
+| `--fps` | rate | `sequence.fps` | required number or string | Required. |
+| `--animation` | name | `sequence.animation` | string | Use the previewed animation or the first available. |
+| `--size` | video size | `sequence.size` | string | Use the sprite at the selected scale. |
+| `--scale` | integer | `sequence.scale` | integer (1–256) | Fit a whole-number scale to the requested canvas, or use 1. |
+| `--fit` | name | `sequence.fit` | contain, cover | `"contain"` |
+| `--align` | name | `sequence.align` | top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right | `"center"` |
+| `--offset` | x,y | `sequence.offset` | array of integer (2 items) | `[0,0]` |
+| `--background` | color | `sequence.background` | string | Transparent for sprites. Scene margins use the scene background. |
+| `--loops` | integer | `sequence.loops` | integer (1–1000) | `1` |
+| `--seconds` | number | `sequence.seconds` | number (>0, ≤3600) | Play the requested number of passes. |
+| `--step` | integer | `sequence.step` | integer (1–60) | `1` |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+
+### Preview server options
+
+Shell `preview`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--port` | integer | — | — | Try 4747, then an available port. |
+| `--open` | flag | — | — | false |
+
+### MCP server options
+
+Shell `mcp`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--out` | directory | — | — | output |
+| `--root` | directory | — | — | Current working directory. |
+| `--time-limit` | seconds | — | — | 50 |
+| `--no-skill` | flag | — | — | Expose the bundled pixel art skill. |
+
+### Compilation options
+
+Shell `compile` · MCP `pixel_compile`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--out` | JSON path | — | — | Required for a compiled recipe. Draft and expanded-source modes can print instead. |
+| `--metadata` | JSON path | `metadata` | boolean | `false` for MCP. The CLI writes no metadata file. |
+| `--preview` | PNG path | — | — | No separate preview image. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| `--expand` | flag | — | — | Compile a recipe. |
+| `--preset` | name | `preset` | string | Read the supplied source. |
+| `--draft-views` | part and angles list | `draftViews` | map of array of integer (0–359) (≤16 items) | No draft views. |
+| `--size` | WxH | `size` | string | Keep the source canvas. |
+| `--frames` | integer | `frames` | integer (1–256) | Keep all animation frames. |
+| `--animation` | name list | `animation` | string or array of string | Keep all animations. |
+| `--slices` | flag | `slices` | boolean | `false`. Bake the stack headings. |
+| — | — | `source` | object | Supply a source or a named preset. |
+| — | — | `sequence` | object | Compile a recipe. For bodies or powder, use the frame sequence options to stream video frames. |
+
+### Autotile options
+
+Shell `autotile`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--out` | JSON path | — | — | Required. |
+| `--metadata` | JSON path | — | — | No separate mask metadata file. |
+| `--preview` | PNG path | — | — | No test-map PNG. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+
+### Scene options
+
+Shell `scene` · MCP `pixel_scene`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--out` | directory | — | — | Choose a bundle directory or an image path in the CLI. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| `--image` | PNG path | — | — | Use the CLI bundle mode. MCP returns a preview. |
+| `--time` | milliseconds | `time` | integer (≥0) | `0` |
+| `--view` | name | `view` | color, grayscale, depth | `"color"` |
+| `--scale` | integer | `scale` | integer (1–16) | Fit the preview to 768 pixels on its longest side, up to 8×. |
+| `--guides` | JSON or file | `guides` | object | No perspective guides. |
+| `--list-files` | flag | — | — | List key files in the export. |
+| `--embed-recipe` | flag | — | — | No embedded scene document. |
+| — | — | `scene` | required object | Required. |
+| — | — | `lit` | boolean | `true` |
+| — | — | `density` | boolean | `false` |
+| — | — | `export` | boolean | `false` |
+| — | — | `gif` | object | No animated GIF. |
+| — | — | `gif.scale` | integer (1–16) | `1` |
+| — | — | `gif.fps` | number or string | `25` for a scene. |
+| — | — | `gif.background` | string | Keep one-bit GIF transparency. |
+| — | — | `sequence` | object | No numbered frames. Use the frame sequence options for a video export. |
+
+### Overlay options
+
+Shell `overlay`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--changes` | JSON file | — | — | Required. |
+| `--selections` | JSON file | — | — | No named selections. |
+| `--out` | JSON path | — | — | Required. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+
+### PNG import options
+
+Shell `import` · MCP `pixel_import`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--out` | JSON path | — | — | Required for the CLI. MCP saves a revision. |
+| `--name` | name | `name` | string | Use the input filename when available, or the importer’s name for raw bytes. |
+| `--atlas` | JSON file | `atlas` | object | Use frame dimensions if supplied, otherwise import one still. |
+| `--frame` | WxH | `frame` | string | Import the supplied atlas or one still. |
+| `--padding` | integer | `padding` | integer (0–64) | Detect padding when slicing by frame size. |
+| `--frames` | integer | `frames` | integer (1–256) | Use the importer’s automatic cell count. |
+| `--metadata` | JSON path | — | — | No separate cutout metadata file. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| `--embedded` | flag | — | — | Import the visible pixels. |
+| `--cutout` | JSON file | `cutout` | object | Import a recipe without a pose source. |
+| — | — | `data` | string | Supply a PNG path or base64 PNG bytes. |
+| — | — | `path` | string | Read the supplied base64 PNG. |
+
+### Preset and help options
+
+Shell `presets` · MCP `pixel_help`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--full` | flag | `full` | boolean | `false`. Show the short listing. |
+| `--find` | search words | `find` | string | List all presets. |
+| `--out` | JSON path | — | — | Print the source of a named preset. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
+| — | — | `topic` | guide, workflow, craft, schema, example, stack, poses, scenes, autotile, fx, fluid, wave, crystal, powder, bodies, normals, presets, preset | Read the quick start. |
+| — | — | `name` | string | Use the guide or schema outline, or supply the required preset name. |
+
+### Skill installation options
+
+Shell `skill`
+
+| CLI option | Shell value | MCP field | JSON value | When omitted |
+|---|---|---|---|---|
+| `--project` | flag | — | — | Use the user’s skills folder. |
+| `--dir` | directory | — | — | Use the selected user or project skills folder. |
+| `--force` | flag | — | — | Refuse to replace existing files. |
 
 ## Limits
 

@@ -1,14 +1,15 @@
 // Node-side install of the pixel art skill on its own: a folder an agent loads skills from (Claude Code's
 // ~/.claude/skills, or a project's .claude/skills) gets SKILL.md with every command run through npx at this
 // package's version, and the guides, schemas and examples it names copied beside it. No checkout, no MCP server.
-import { createHash, randomBytes } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { writeFailure, writeFileGroup } from './write-group.js';
+import { lstat, readFile, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SKILL_SOURCE = 'skills/pixelbolt-pixel-art/SKILL.md';
+export const SKILL_SOURCE = 'skills/pixelbolt-pixel-art/SKILL.md';
 export const SKILL_NAME = 'pixelbolt-pixel-art';
 export const SKILL_MANIFEST = '.pixelbolt-skill.json';
 // The agent-facing guides the skill and the quick start cite; a test fails when the skill names one not listed here.
@@ -29,7 +30,7 @@ async function filesUnder(folder) {
 
 // Relative Markdown links keep working when their target is copied; any other file in the repository becomes a link
 // to it on GitHub at this version's tag.
-function relink(text, from, to, copied, version) {
+export function relink(text, from, to, copied, version) {
   return text.replace(/\]\(([^)\s]+)\)/g, (link, target) => {
     if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) return link;
     const [file, anchor = ''] = target.split(/(?=#)/);
@@ -43,15 +44,18 @@ function relink(text, from, to, copied, version) {
 }
 // Checkout commands and bare `pixelbolt <command>` mentions both run through npx at this version; a contributor
 // script (node scripts/...) is not in the copy, so it says where one is.
-const runThrough = (text, command) => text.replace(/node bin\/pixel(?:bolt|forge)\.js/g, command).replace(/(`|^)pixelbolt (?=[a-z])/gm, `$1${command} `)
+export const runThrough = (text, command) => text.replace(/node bin\/pixel(?:bolt|forge)\.js/g, command).replace(/(`|^)pixelbolt (?=[a-z])/gm, `$1${command} `)
   .replace(/`node (scripts\/[^`]+)`(?! in a clone of)/g, `\`node $1\` in a clone of [Pixelbolt](${REPOSITORY})`);
 
-// The skill as shipped assumes the package two directories above it. Its standalone copy says where things are.
-function standaloneSkill(text, version) {
+const installedIntro = version => {
   const command = skillCommand(version);
+  return `This copy of the skill was installed on its own by \`pixelbolt skill install\` from Pixelbolt ${version}, with no checkout and no MCP server. Run every command as written below, through \`${command}\` (Node.js 20 or newer; npm downloads the package on first use), or through \`pixelbolt\` when Pixelbolt ${version} is installed globally. The guides, schemas and examples it names are copied beside this file, so \`docs/\`, \`schema.json\`, the \`*.schema.json\` files and \`examples/\` mean this skill's directory (\`${command} schema\` also prints the recipe schema). Commands run in the user's project, where those paths don't exist: copy an example into the project before editing or compiling it, together with the files it names (a scene's assets, a normals source's recipe, a shared palette), or pass its absolute path. Where the text below names an MCP tool, the command line does the same: \`pixel_validate\` is \`validate\`, \`pixel_inspect\` is \`inspect\`, \`pixel_patch\` is \`patch\`, \`pixel_render\` is \`render\` (for GIFs, \`gif\`, whose \`--scale\` is \`gif.scale\`), \`pixel_compile\` is \`compile <source> --out <recipe.json>\` (\`compile --preset <name> --out <recipe.json>\` for a preset), \`pixel_scene\` is \`scene\` and \`pixel_import\` is \`import\`, each run as above. A revision is the recipe file you saved, and \`pixel_help\` and its topics are the copied \`docs/agent-quick-start.md\`, \`docs/agent-guide.md\` (guide), \`docs/art-workflow.md\` (workflow), \`docs/agent-craft.md\` (craft) and the schema files; its \`presets\` and \`preset\` topics are \`presets\` and \`presets <name>\`, run as above. If Pixelbolt's MCP tools are configured as well, you may use them as described below.`;
+};
+// The skill as shipped assumes the package two directories above it. Its standalone copy says where things are: in
+// the installed copy's words, or in the MCP server's, which ships no files beside it (mcp-skills.js).
+export function standaloneSkill(text, version, intro = installedIntro(version)) {
   const end = text.startsWith('---') ? text.indexOf('\n---', 3) + 4 : 0;
   const head = text.slice(0, end), paragraphs = text.slice(end).split(/\n{2,}/);
-  const intro = `This copy of the skill was installed on its own by \`pixelbolt skill install\` from Pixelbolt ${version}, with no checkout and no MCP server. Run every command as written below, through \`${command}\` (Node.js 20 or newer; npm downloads the package on first use), or through \`pixelbolt\` when Pixelbolt ${version} is installed globally. The guides, schemas and examples it names are copied beside this file, so \`docs/\`, \`schema.json\`, the \`*.schema.json\` files and \`examples/\` mean this skill's directory (\`${command} schema\` also prints the recipe schema). Commands run in the user's project, where those paths don't exist: copy an example into the project before editing or compiling it, together with the files it names (a scene's assets, a normals source's recipe, a shared palette), or pass its absolute path. Where the text below names an MCP tool, the command line does the same: \`pixel_validate\` is \`validate\`, \`pixel_inspect\` is \`inspect\`, \`pixel_patch\` is \`patch\`, \`pixel_render\` is \`render\` (for GIFs, \`gif\`, whose \`--scale\` is \`gif.scale\`), \`pixel_compile\` is \`compile <source> --out <recipe.json>\` (\`compile --preset <name> --out <recipe.json>\` for a preset), \`pixel_scene\` is \`scene\` and \`pixel_import\` is \`import\`, each run as above. A revision is the recipe file you saved, and \`pixel_help\` and its topics are the copied \`docs/agent-quick-start.md\`, \`docs/agent-guide.md\` (guide), \`docs/art-workflow.md\` (workflow), \`docs/agent-craft.md\` (craft) and the schema files; its \`presets\` and \`preset\` topics are \`presets\` and \`presets <name>\`, run as above. If Pixelbolt's MCP tools are configured as well, you may use them as described below.`;
   const body = [];
   for (const paragraph of paragraphs) {
     // The plugin's server, the portable build and the SKILL.md-only copy (`npx skills add`) don't apply to this copy.
@@ -123,7 +127,7 @@ async function changedSince(folder, manifest, hashes) {
   }
   return { changed: changed.sort(), missing, kept: changed.filter(file => !shipped.has(file.toLowerCase())).sort() };
 }
-// Temporary files an interrupted write left beside one of the skill's files (see replaceFile).
+// Recognize temporary files from earlier versions that replaced each installed file separately.
 const leftover = (file, ours) => { const match = /^(.+)\.[0-9a-f]{12}\.tmp$/.exec(file); return match !== null && ours.has(match[1]); };
 // Every file under a folder, or null when it holds anything but folders and files (a link).
 async function filesIn(folder, prefix = '') {
@@ -136,13 +140,6 @@ async function filesIn(folder, prefix = '') {
 }
 // Each folder on the way to these files, inside the skill folder.
 const foldersOf = files => [...new Set(files.flatMap(file => file.split('/').slice(0, -1).map((part, i, parts) => parts.slice(0, i + 1).join('/'))))].sort();
-// Writes beside the target and renames it into place, so a link or a second name for the old file is never written
-// through.
-async function replaceFile(target, data) {
-  const temporary = `${target}.${randomBytes(6).toString('hex')}.tmp`;
-  await writeFile(temporary, data, { flag: 'wx' });
-  try { await rename(temporary, target); } catch (error) { await rm(temporary, { force: true }); throw error; }
-}
 
 export function skillsFolder({ dir, project, cwd = process.cwd(), home = os.homedir() } = {}) {
   if (dir !== undefined && project) throw new Error('Choose one of --project and --dir');
@@ -150,7 +147,16 @@ export function skillsFolder({ dir, project, cwd = process.cwd(), home = os.home
 }
 
 export async function installSkill({ version, force = false, ...where }) {
-  const folder = path.join(skillsFolder(where), SKILL_NAME), files = await skillFiles(version), list = [...files.keys()].sort();
+  const folder = path.join(skillsFolder(where), SKILL_NAME), files = await skillFiles(version);
+  try { return await installFiles(folder, files, version, force); }
+  catch (error) {
+    if (!error.code) throw error;
+    const target = error.output ?? error.path ?? folder;
+    throw Object.assign(new Error(`Cannot install the skill at ${target}: ${writeFailure(error)}. Choose a writable skills folder with --dir.`), { path: target });
+  }
+}
+async function installFiles(folder, files, version, force) {
+  const list = [...files.keys()].sort();
   const usage = 'Pass --force to replace it, or --dir to install somewhere else; nothing was written.';
   const stats = await lstatOrNull(folder);
   // lstat: a link is never a folder here, whatever it points at.
@@ -193,18 +199,13 @@ export async function installSkill({ version, force = false, ...where }) {
   // From a checkout, npx fetches the released version of the same number, which lacks the checkout's later changes.
   if (await lstatOrNull(path.join(ROOT, '.git'))) result.warning = `Installed from a Pixelbolt checkout: the copy runs ${command} from npm, which may lack this checkout's unreleased changes. For a released copy, run npx -y pixelbolt@latest skill install.`;
   if (same) return { status: 'unchanged', ...result };
-  await mkdir(folder, { recursive: true });
-  for (const file of list) {
-    const target = path.join(folder, ...file.split('/'));
-    await mkdir(path.dirname(target), { recursive: true });
-    await replaceFile(target, files.get(file));
-  }
-  const removed = [];
-  for (const file of stale) {
-    const target = path.join(folder, ...file.split('/'));
-    if (await lstatOrNull(target)) { await rm(target, { force: true }); removed.push(file); }
-  }
-  await replaceFile(path.join(folder, SKILL_MANIFEST), JSON.stringify({ installedBy: 'pixelbolt skill install', version, command, files: hashes }, null, 2) + '\n');
-  for (const file of leftovers) await rm(path.join(folder, ...file.split('/')), { force: true });
+    const target = file => path.join(folder, ...file.split('/')), removed = [];
+  // Replace installed entries by name, including an edited link. Its destination belongs to its owner.
+  const writes = list.map(file => ({ file: target(file), data: files.get(file), replaceLink: true }));
+  for (const file of stale) if (await lstatOrNull(target(file))) removed.push(file);
+  for (const file of [...removed, ...leftovers]) writes.push({ file: target(file), remove: true });
+  writes.push({ file: target(SKILL_MANIFEST), replaceLink: true,
+    data: JSON.stringify({ installedBy: 'pixelbolt skill install', version, command, files: hashes }, null, 2) + '\n' });
+  await writeFileGroup(writes, true);
   return { status, ...result, ...(manifest?.version && manifest.version !== version && { from: manifest.version }), ...(changed.length && { overwrote: changed }), ...(removed.length && { removed }), ...(kept.length && { kept }) };
 }

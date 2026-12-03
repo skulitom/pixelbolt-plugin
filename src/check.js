@@ -94,7 +94,7 @@ const tooBig = (reason, sheet) => `${reason}: ask for fewer frames or a smaller 
 // expect asks for (a frame-size fix may change sheet.scale, and its cells with it). A fix that only changes the columns
 // names the render's own option for the call made (call: "cli" or "mcp"), which needs no patch, when the option takes it
 // (1 to the frame count); otherwise, and without a call, the patch.
-function sheetProblem(project, expect, recipe, call) {
+function sheetProblem(project, expect, recipe, call, patch) {
   const { name, width, height, frames, sheet } = project, want = expect.sheet, n = frames.length, rows = c => Math.ceil(n / c);
   const got = sheet.trim ? { width: sheet.width, height: sheet.height, trimmed: true } : { width: sheet.width, height: sheet.height, columns: sheet.columns, rows: rows(sheet.columns) };
   if (Object.entries(want).every(([key, value]) => got[key] === value)) return null;
@@ -122,7 +122,7 @@ function sheetProblem(project, expect, recipe, call) {
   const changes = whole ? [{ set: 'sheet', value: { ...(k !== sheet.scale && { scale: k }), columns: best } }] : [...(sheet.trim ? [{ set: 'sheet.trim', value: false }] : []), { set: 'sheet.columns', value: best }];
   const trimmed = sheet.trim ? 'a trimmed atlas packs each frame\'s visible bounds, so its size follows the drawing, while a grid of whole frames makes the asked sheet: ' : '';
   const scaled = k === sheet.scale ? '' : whole ? `, at the frame-size fix's sheet.scale ${k}, which this patch carries (apply it instead of that one)` : `, with the frame-size fix (sheet.scale ${k}) applied too`;
-  return problem(`${trimmed}${shape}${scaled}: pixel_patch ${JSON.stringify(changes.length === 1 ? changes[0] : changes)}, then render again`);
+  return problem(`${trimmed}${shape}${scaled}: ${patch(JSON.stringify(changes.length === 1 ? changes[0] : changes))}, then render again`);
 }
 
 // A size past an animation frame's side or area (or one whose frames the export refuses at that size, `reason`), or a
@@ -132,7 +132,7 @@ function sheetProblem(project, expect, recipe, call) {
 // no whole scale makes the size. A still's canvas is held to a still's limits (STILL_SIDE, FRAME_AREA), an animation's
 // to a frame's. The budgets count the frames expect asks for when it asks for more than the recipe has, so a fix still
 // holds once the frames are added. `given`, when the call set the scale, says each scale as the call's option.
-function largeSizeFix(expect, project, recipe, reason = FRAME_LIMIT, given) {
+function largeSizeFix(expect, project, recipe, reason, given, patch, inspect) {
   const { width, height, sheet } = project, wanted = askedFrames(expect, project);
   const counted = wanted === project ? project : { ...project, frames: wanted.frames, animations: wanted.animations };
   const one = counted.frames.length === 1, most = one ? STILL_SIDE : CANVAS, scaleName = given ? given.option : 'sheet.scale';
@@ -144,13 +144,13 @@ function largeSizeFix(expect, project, recipe, reason = FRAME_LIMIT, given) {
     if (w > STILL_SIDE || h > STILL_SIDE || w * h > FRAME_AREA || exportBudget(project, w, h, 1, recipe)) return null;
     const own = given ? given.own : sheet.scale;
     const changes = [...(w !== width ? [{ set: 'width', value: w }] : []), ...(h !== height ? [{ set: 'height', value: h }] : []), ...(own !== 1 ? [{ set: 'sheet.scale', value: 1 }] : [])];
-    return `a ${w}x${h} still at ${given ? '' : 'sheet.scale 1, '}one screen pixel per art pixel: pixel_patch ${JSON.stringify(changes)}`;
+    return `a ${w}x${h} still at ${given ? '' : 'sheet.scale 1, '}one screen pixel per art pixel: ${patch(JSON.stringify(changes))}`;
   })();
   // Each route ends with the render that delivers it: a scale the call set is dropped for the still and named for each
   // enlargement, so no ending stands for another route's.
   const stillAgain = given ? `${given.again} without ${given.option}` : 'render again', withScale = k => given.option === 'scale' ? `scale: ${k}` : `--scale ${k}`;
   const tooLarge = `${asked} is more than a still holds at one screen pixel per art pixel (${STILL_SIDE} px a side, 4,194,304 pixels)`;
-  const stillOnly = `no whole ${scaleName} makes ${asked} from this canvas, but a still may be up to ${STILL_SIDE} px a side, so make it ${still}, fit the drawing to the new canvas, pixel_inspect, then ${stillAgain}`;
+  const stillOnly = `no whole ${scaleName} makes ${asked} from this canvas, but a still may be up to ${STILL_SIDE} px a side, so make it ${still}, fit the drawing to the new canvas, ${inspect}, then ${stillAgain}`;
   const candidates = [];
   for (let k = 2; k <= SCALE; k++) {
     const w = expect.width === undefined ? width : expect.width / k, h = expect.height === undefined ? height : expect.height / k;
@@ -177,11 +177,11 @@ function largeSizeFix(expect, project, recipe, reason = FRAME_LIMIT, given) {
       : `${head}: tell the user, and offer ${w * k}x${h * k} (a ${w}x${h} canvas at ${scaleName} ${k}) instead`;
   }
   // A scale the call set is the call's to change: the patch leaves sheet.scale alone.
-  const changes = fit => JSON.stringify([...(expect.width !== undefined ? [{ set: 'width', value: fit.w }] : []), ...(expect.height !== undefined ? [{ set: 'height', value: fit.h }] : []), ...(given ? [] : [recipe !== undefined && recipe.sheet === undefined ? { set: 'sheet', value: { scale: fit.k } } : { set: 'sheet.scale', value: fit.k }])]);
-  const alternative = nearest === detailed ? '' : ` (or ${changes(detailed)}, a ${detailed.w}x${detailed.h} canvas at ${scaleName} ${detailed.k}, for the most detail)`;
+  const changes = (fit, alternative) => patch(JSON.stringify([...(expect.width !== undefined ? [{ set: 'width', value: fit.w }] : []), ...(expect.height !== undefined ? [{ set: 'height', value: fit.h }] : []), ...(given ? [] : [recipe !== undefined && recipe.sheet === undefined ? { set: 'sheet', value: { scale: fit.k } } : { set: 'sheet.scale', value: fit.k }])]), alternative);
+  const alternative = nearest === detailed ? '' : ` (or ${changes(detailed, true)}, a ${detailed.w}x${detailed.h} canvas at ${scaleName} ${detailed.k}, for the most detail)`;
   const again = given ? `${given.again} with ${withScale(nearest.k)}${nearest === detailed ? '' : ` (${withScale(detailed.k)} for the ${detailed.w}x${detailed.h} canvas)`}` : 'render again';
-  if (still) return `${asked} is a ${nearest.w}x${nearest.h} canvas at ${scaleName} ${nearest.k}, the nearest to the current ${width}x${height}: pixel_patch ${changes(nearest)}${alternative}; or, since this is a still, ${still}. Either way, fit the drawing to the new canvas, pixel_inspect, then ${given ? `${again}, or without ${given.option} for the still` : again}`;
-  return `${one ? tooLarge : reason}, so ${asked} is a ${nearest.w}x${nearest.h} canvas at ${scaleName} ${nearest.k}, the nearest to the current ${width}x${height}: pixel_patch ${changes(nearest)}${alternative}, fit the drawing to the new canvas, pixel_inspect, then ${again}`;
+  if (still) return `${asked} is a ${nearest.w}x${nearest.h} canvas at ${scaleName} ${nearest.k}, the nearest to the current ${width}x${height}: ${changes(nearest)}${alternative}; or, since this is a still, ${still}. Either way, fit the drawing to the new canvas, ${inspect}, then ${given ? `${again}, or without ${given.option} for the still` : again}`;
+  return `${one ? tooLarge : reason}, so ${asked} is a ${nearest.w}x${nearest.h} canvas at ${scaleName} ${nearest.k}, the nearest to the current ${width}x${height}: ${changes(nearest)}${alternative}, fit the drawing to the new canvas, ${inspect}, then ${again}`;
 }
 // The project as the budgets count it once it has the frames expect asks for (each animation playing its asked count,
 // and as many frames as the longest asks), or the project itself when expect asks for no more than it has.
@@ -237,18 +237,18 @@ function stillSeeThrough(recipe, holes) {
   } catch { return null; }
 }
 
-function opaqueFix(recipe, holes) {
+function opaqueFix(recipe, holes, patch, grid) {
   const opaque = backgroundAlpha(recipe) === 255, still = opaque ? holes : stillSeeThrough(recipe, holes) ?? holes;
   const found = erasers(recipe, still), culprits = [...found.keys()], kinds = [...new Set([...found.values()].flat())];
   // Name what the scan found; otherwise the frames, and the ops that can do it.
-  const what = culprits.length ? `${kinds.join(', ')} in ${list(culprits)}` : `drawing in ${list(still)}: a clear, a fill, replace or rewrite to a see-through colour, a translate or a pixel correction; pixel_inspect with grid: true shows the cells as "."`;
+  const what = culprits.length ? `${kinds.join(', ')} in ${list(culprits)}` : `drawing in ${list(still)}: a clear, a fill, replace or rewrite to a see-through colour, a translate or a pixel correction; ${grid} shows the cells as "."`;
   if (opaque) return `the background is already opaque, but frame drawing erases it (${what}): remove those or paint over what they clear, then render again`;
-  return `pixel_patch { "set": "background", "value": "<palette key>" }${backgroundAlpha(recipe) > 0 ? ' (an opaque one: the current background is see-through)' : ''}${still.length ? `, and remove or paint over what erases it (${what})` : ''}, then render again`;
+  return `${patch('{ "set": "background", "value": "<palette key>" }')}${backgroundAlpha(recipe) > 0 ? ' (an opaque one: the current background is see-through)' : ''}${still.length ? `, and remove or paint over what erases it (${what})` : ''}, then render again`;
 }
 
 // How to make one animation play `want` frames within the limits: source frames, names per list, pingpong's 2n - 2,
 // and the export's budgets (the animations' pixels; for new source frames, their area and the atlas too).
-function framesFix(key, want, named, direction, project, recipe, total) {
+function framesFix(key, want, named, direction, project, recipe, total, edit) {
   const { width, height, sheet, animations } = project, s = sheet.scale;
   const pingpong = want % 2 === 0 && want >= 4 ? want / 2 + 1 : null;
   if (want > NAMES && pingpong === null) return `no animation plays ${want} frames: one lists at most ${NAMES} names, and a pingpong of n names plays 2n-2, an even number up to ${PLAYED}; tell the user, or play ${want - 1} or ${want + 1}`;
@@ -257,10 +257,10 @@ function framesFix(key, want, named, direction, project, recipe, total) {
   if (!named) {
     const head = 'the recipe has no animations field, so every frame plays once in order';
     const cap = want > SOURCE_FRAMES ? `a recipe holds at most ${SOURCE_FRAMES} frames` : exportBudget({ ...project, frames: { length: want }, animations: {}, sheet: { ...sheet, trim: false, columns: recipe?.sheet?.columns ?? sheetColumns(want, width) } }, width, height, s);
-    if (!cap) return `${head}: add or remove frames (pixel_patch insert or remove under frames) until there are ${want}, or add an animation that lists ${want} frame names (a name may repeat)`;
+    if (!cap) return `${head}: add or remove frames (${edit}insert or remove under frames) until there are ${want}, or add an animation that lists ${want} frame names (a name may repeat)`;
     return want <= NAMES
-      ? `${head}, and ${cap}: add an animation that lists ${want} frame names in play order (a name may repeat), pixel_patch set "animations" to { "${key}": { "frames": [${want} names] } }, then render again`
-      : `${head}, and ${cap}: add a pingpong animation of ${pingpong} frame names, which plays ${want}: pixel_patch set "animations" to { "${key}": { "frames": [${pingpong} names], "direction": "pingpong" } }, then render again`;
+      ? `${head}, and ${cap}: add an animation that lists ${want} frame names in play order (a name may repeat), ${edit}set "animations" to { "${key}": { "frames": [${want} names] } }, then render again`
+      : `${head}, and ${cap}: add a pingpong animation of ${pingpong} frame names, which plays ${want}: ${edit}set "animations" to { "${key}": { "frames": [${pingpong} names], "direction": "pingpong" } }, then render again`;
   }
   if (direction === 'pingpong') {
     const options = [...(pingpong !== null ? [`list ${pingpong} names in animations.${key}.frames`] : []), ...(want <= NAMES ? [`set animations.${key}.direction to "forward" and list ${want} names`] : [])];
@@ -271,7 +271,7 @@ function framesFix(key, want, named, direction, project, recipe, total) {
   return want > NAMES
     ? `one animation lists at most ${NAMES} names: set animations.${key}.direction to "pingpong" and list ${pingpong} names, which play ${want}`
     : want > count
-      ? `make "${key}" play ${want} frames: draw the ${want - count} more poses it needs (pixel_patch insert under frames, or more frames in the source it was compiled from) and list all ${want} names in animations.${key}.frames; repeat a name only for a deliberate hold, then render again`
+      ? `make "${key}" play ${want} frames: draw the ${want - count} more poses it needs (${edit}insert under frames, or more frames in the source it was compiled from) and list all ${want} names in animations.${key}.frames; repeat a name only for a deliberate hold, then render again`
       : `make "${key}" play ${want} frames: compile its preset or source again with frames: ${want} (--frames ${want}), or list ${want} names in animations.${key}.frames, keeping evenly spaced poses, then render again`;
 }
 
@@ -374,7 +374,7 @@ function redrawnPixels(a, b) {
 // checkDelivery, so each source frame is measured once. recipe: whether it names its animations and sets loop.
 // A single body judges the same by its silhouette and by its largest body, while sparks, embers or drops breaking off
 // a spell, a flame or a splash move the silhouette without the body making that move (see REDRAW and WOBBLE).
-function reviewMotion(project, names, boxes, drawn, recipe) {
+function reviewMotion(project, names, boxes, drawn, recipe, cli) {
   const motion = {}, notes = [], same = samePixels(project.frames), named = recipe?.animations !== undefined, bodies = new Map();
   const bodyOf = frame => { if (!bodies.has(frame)) bodies.set(frame, largestBody(frame, project.width, project.height)); return bodies.get(frame); };
   for (const key of names) {
@@ -427,7 +427,9 @@ function reviewMotion(project, names, boxes, drawn, recipe) {
         own.push(`In "${key}", ${series(pairs, MOTION_PAIRS)} ${still.length === 1 ? 'is' : 'are'} nearly the same (${moved ? `the silhouette moves at most ${moved} px` : 'the silhouette does not move'}) while another step moves ${biggest} px: the motion holds, then jumps.`);
       }
     }
-    if (own.length && !notes.length) own[0] += ` pixel_inspect with view: "motion" and animation: "${key}" shows its frames in play order.`;
+    if (own.length && !notes.length) own[0] += cli
+      ? ` From the export folder, pixelbolt inspect ${project.name}.pixel.json --animation ${key} shows its frames in play order.`
+      : ` pixel_inspect with view: "motion" and animation: "${key}" shows its frames in play order.`;
     notes.push(...own);
   }
   // Every animation is reviewed, so the cut is counted; the count is a note of its own, outside the cap.
@@ -452,15 +454,28 @@ export function briefCheck(check) {
 // `scale`, when the call set one (CLI --scale, MCP scale, which `call` names), is the scale the call put over the
 // recipe's own sheet.scale (`recipeScale`, 1 when it has none): a fix to the export's scale then says the call's option,
 // since a patch of sheet.scale would not change what the same call exports.
-export function checkDelivery(project, { recipe, gifs, expect, animation, call, scale: called, recipeScale = 1 } = {}) {
+export function checkDelivery(project, { recipe, gifs, expect, animation, call, scale: called, recipeScale = 1, getRevision } = {}) {
   const { name, width, height, sheet, animations } = project, scale = sheet.scale, stills = project.stills === true;
+  const cli = call === 'cli', edit = cli ? '' : 'pixel_patch ';
+  const inspectExport = `pixelbolt inspect ${name}.pixel.json`, inspect = cli ? 'pixelbolt inspect revised.json' : 'pixel_inspect';
+  // Encode the edit once in the form its caller can use. A CLI patch reads a list from disk.
+  // The MCP revision identifies the rendered recipe and is needed only when a fix offers a patch.
+  let revision;
+  const patch = (edits, alternative = false) => {
+    const changes = edits.startsWith('[') ? edits : '[' + edits + ']';
+    if (cli) return `in the export folder, save ${changes} as edits.json and run pixelbolt patch ${name}.pixel.json --changes edits.json --out revised.json`;
+    const tool = alternative ? '' : 'pixel_patch ';
+    if (call !== 'mcp') return tool + edits;
+    revision ??= getRevision?.();
+    return tool + '{' + (revision ? '"revision":' + JSON.stringify(revision) + ',' : '') + '"changes":' + changes + '}';
+  };
   const given = called !== undefined && call !== undefined ? { option: call === 'cli' ? '--scale' : 'scale', own: recipeScale, again: call === 'cli' ? 'render again' : 'pixel_render again' } : null;
   // A still tile set (core's stillTileSet: a tile set whose recipe names no animations) and stills play nothing, by
   // the rule the export writes them with (core's exportsStill): no animated PNGs, so no loop or motion to check.
   const tileSet = Array.isArray(recipe?.frames) && stillTileSet(recipe, project), still = stills || tileSet;
-  const noAnimation = what => (stills ? stillsHaveNoAnimation(what) : `the frames are tiles (a tile set whose recipe names no animations), so there is no animation to ${what}: list the frames to play under "animations", such as { "loop": { "frames": ["a", "b"] } }`);
+  const noAnimation = what => stillsHaveNoAnimation(what, !stills && tileSet);
   // Stills keep their flipbook for viewing, but it is no animation to check.
-  if (animation !== undefined && stills) throw new PixelError('animation', stillsHaveNoAnimation('choose'));
+  if (animation !== undefined && still) throw new PixelError('animation', noAnimation('choose'));
   if (animation !== undefined && !Object.hasOwn(animations, animation)) throw new PixelError('animation', `no animation named "${animation}"; choose one of: ${Object.keys(animations).join(', ')}`);
   const names = animation === undefined ? Object.keys(animations) : [animation];
   const frames = animation === undefined ? project.frames : [...new Set(animations[animation].frames)].sort((a, b) => a - b).map(index => project.frames[index]);
@@ -512,7 +527,7 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
   // Nothing visible at all is never a delivery, whatever was asked: it is a problem even without expect. A few empty
   // frames (a blink-out, an effect that ends empty) are only a note.
   const blank = empty.length === frames.length ? { file: animation === undefined ? frameFiles : `animations/${animation}.png`, asked: 'something visible', got: `${frames.length === 1 ? 'one frame' : `all ${frames.length} frames`}, fully transparent`,
-    fix: 'nothing is drawn inside the canvas. A recipe compiled from a source (poses, fx, fluid, wave) may place its drawing outside it: read the compile warnings, fix the source (a pose part without attach stands at the pose origin plus its at) and compile again. Otherwise pixel_inspect the frames and draw them (pixel_patch), then render again' } : null;
+    fix: `nothing is drawn inside the canvas. A recipe compiled from a source (poses, fx, fluid, wave) may place its drawing outside it: read the compile warnings, fix the source (a pose part without attach stands at the pose origin plus its at) and compile again. ${cli ? `From the export folder, run ${inspectExport} and add drawing operations to the empty frames` : 'Otherwise pixel_inspect the frames and draw them (pixel_patch)'}, then render again` } : null;
   // Empty frames that only end a one-shot (an effect that ends empty, as the effects guide asks) are intended.
   const ending = new Map(), elsewhere = new Set(), blankFrames = new Set(empty);
   for (const key of names) {
@@ -522,12 +537,12 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
     order.forEach((frame, i) => { if (blankFrames.has(frame)) (i >= tail ? ending.set(frame, true) : elsewhere.add(frame)); });
   }
   const unexpected = empty.filter(frame => !emptyTiles.has(frame) && !(ending.has(frame) && !elsewhere.has(frame)));
-  const notes = unexpected.length && !blank ? [`Frame${unexpected.length === 1 ? '' : 's'} ${list(unexpected)} ${unexpected.length === 1 ? 'is' : 'are'} fully transparent; if that is not intended, draw ${unexpected.length === 1 ? 'it' : 'them'} (pixel_patch) or ${still ? 'remove' : 'take'} ${unexpected.length === 1 ? 'it' : 'them'}${still ? '' : ' out of the animation'}.`] : [];
-  const { motion, notes: moves } = still ? { notes: [] } : reviewMotion(project, names.slice(0, 16), boxes, drawn, recipe);
+  const notes = unexpected.length && !blank ? [`Frame${unexpected.length === 1 ? '' : 's'} ${list(unexpected)} ${unexpected.length === 1 ? 'is' : 'are'} fully transparent; if that is not intended, draw ${unexpected.length === 1 ? 'it' : 'them'}${cli ? ' in the recipe' : ' (pixel_patch)'} or ${still ? 'remove' : 'take'} ${unexpected.length === 1 ? 'it' : 'them'}${still ? '' : ' out of the animation'}.`] : [];
+  const { motion, notes: moves } = still ? { notes: [] } : reviewMotion(project, names.slice(0, 16), boxes, drawn, recipe, cli);
   notes.push(...moves);
   // Stills have no loop or GIF to ask for, and a still tile set no loop.
   const fields = `width, height, frames, colors, transparent, ${still ? '' : 'loop, '}${stills || gifs === undefined ? '' : 'gifScale, '}sheet`;
-  if (!expect) return { ...(blank && { ok: false }), delivered, ...(motion && { motion }), ...(blank && { problems: [blank] }), ...(notes.length && { notes }), hint: `Pass expect with what the user asked for (${fields}) to check every file against it.` };
+  if (!expect) return { ...(blank && { ok: false }), delivered, ...(motion && { motion }), ...(blank && { problems: [blank] }), ...(notes.length && { notes }), hint: `Pass ${cli ? '--expect' : 'expect'} with what the user asked for (${fields}) to check every file against it.` };
 
   const problems = [], named = recipe?.animations !== undefined;
   const asked = { ...(expect.width !== undefined && { width: expect.width }), ...(expect.height !== undefined && { height: expect.height }) };
@@ -548,17 +563,17 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
     const fix = over ? tooBig(over, sheet)
       : rescaled ? `${k === 1 ? `${scaleName} ${scale} enlarges every export: ` : ''}${rescaled}`
       : k !== null
-      ? `${k === 1 ? `sheet.scale ${scale} enlarges every export: ` : ''}pixel_patch ${recipe !== undefined && recipe.sheet === undefined ? `{ "set": "sheet", "value": { "scale": ${k} } }` : `{ "set": "sheet.scale", "value": ${k} }`}, then render again`
-      : large || refused ? largeSizeFix(expect, project, recipe, refused ?? FRAME_LIMIT, given)
-      : `the canvas is ${width}x${height}${scale !== 1 ? ` at ${scaleName} ${scale}` : ''}: change the recipe's ${Object.keys(asked).join(' and ')}${enlarged ? ' with sheet.scale 1' : ''} (pixel_patch ${sets.length === 1 ? sets[0] : `[${sets.join(', ')}]`}), fit the drawing to it, pixel_inspect, then ${given && scale !== 1 ? `${given.again} without ${given.option}` : 'render again'}`;
+      ? `${k === 1 ? `sheet.scale ${scale} enlarges every export: ` : ''}${patch(recipe !== undefined && recipe.sheet === undefined ? `{ "set": "sheet", "value": { "scale": ${k} } }` : `{ "set": "sheet.scale", "value": ${k} }`)}, then render again`
+      : large || refused ? largeSizeFix(expect, project, recipe, refused ?? FRAME_LIMIT, given, patch, inspect)
+      : `the canvas is ${width}x${height}${scale !== 1 ? ` at ${scaleName} ${scale}` : ''}: change the recipe's ${Object.keys(asked).join(' and ')}${enlarged ? ' with sheet.scale 1' : ''} (${patch(sets.length === 1 ? sets[0] : `[${sets.join(', ')}]`)}), fit the drawing to it, ${inspect}, then ${given && scale !== 1 ? `${given.again} without ${given.option}` : 'render again'}`;
     problems.push({ file: frameFiles, asked, got: { width: width * scale, height: height * scale }, fix });
   }
-  const sheetMiss = expect.sheet === undefined ? null : sheetProblem(project, expect, recipe, call);
+  const sheetMiss = expect.sheet === undefined ? null : sheetProblem(project, expect, recipe, call, patch);
   if (sheetMiss) problems.push(sheetMiss);
-  if (stills && expect.gifScale !== undefined) problems.push({ file: 'gifs/', asked: { gifScale: expect.gifScale }, got: 'stills', fix: stillsHaveNoAnimation('make a GIF of') });
-  else if (gifs !== undefined) {
+  if (still && expect.gifScale !== undefined) problems.push({ file: 'gifs/', asked: { gifScale: expect.gifScale }, got: stills ? 'stills' : 'tiles', fix: noAnimation('make a GIF of') });
+  else if (gifs !== undefined || (call === 'cli' && expect.gifScale !== undefined)) {
     // Only the GIFs of the animations being checked.
-    const checked = new Set(names), scoped = gifs.filter(gif => checked.has(gif.animation));
+    const checked = new Set(names), scoped = (gifs ?? []).filter(gif => checked.has(gif.animation));
     // A GIF should be the asked frame size, times gifScale when one was asked for.
     const gifScale = expect.gifScale ?? 1, sized = expect.width !== undefined || expect.height !== undefined || expect.gifScale !== undefined;
     const wantW = (expect.width ?? width * scale) * gifScale, wantH = (expect.height ?? height * scale) * gifScale, k = wholeScale([[wantW, width], [wantH, height]], Infinity);
@@ -567,8 +582,10 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
     const gifFix = k === null ? 'fix the frame size first (see the problem above), then render the GIFs again'
       : k > 16 ? `a GIF that size needs scale ${k}, above the limit of 16: ask for a smaller gifScale, or lower sheet.scale`
         : gifPixels > GIF_PIXELS ? `the GIFs of every animation at scale ${k} pass the 67,108,864 pixels a render's GIFs hold: ask for a smaller size or gifScale, or shorten the animations`
-          : `render again with "gif": { "scale": ${k} }${k === 1 ? ' or "gif": {}' : ''}`;
-    if (expect.gifScale !== undefined && !scoped.length) problems.push({ file: 'gifs/', asked: { width: wantW, height: wantH }, got: 'no GIF', fix: gifFix });
+          : call === 'cli' ? `render again with --gif-scale ${k}`
+            : `render again with "gif": { "scale": ${k} }${k === 1 ? ' or "gif": {}' : ''}`;
+    if (gifs === undefined) notes.push(`No GIF was written. To measure expect.gifScale, ${gifFix}.`);
+    else if (expect.gifScale !== undefined && !scoped.length) problems.push({ file: 'gifs/', asked: { width: wantW, height: wantH }, got: 'no GIF', fix: gifFix });
     const wrong = sized ? scoped.filter(gif => gif.width !== wantW || gif.height !== wantH) : [];
     // GIFs a whole number of times the asked size were enlarged on purpose, by a scale the call itself gave, most
     // often because the user asked for a larger one to post. That is not a mismatch, so it is a note: it says the size
@@ -586,17 +603,17 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
   // Every animation's played frames, counted once: framesFix weighs a change to one of them against the export.
   const total = expect.frames === undefined ? 0 : Object.values(animations).reduce((sum, item) => sum + item.frames.length, 0);
   const playing = key => animations[key].frames.length;
-  const framesProblem = (key, want) => ({ file: `animations/${key}.png`, asked: want, got: playing(key), fix: framesFix(key, want, named, recipe?.animations?.[key]?.direction, project, recipe, total) });
+  const framesProblem = (key, want) => ({ file: `animations/${key}.png`, asked: want, got: playing(key), fix: framesFix(key, want, named, recipe?.animations?.[key]?.direction, project, recipe, total, edit) });
   if (still && expect.frames !== undefined) {
     // Stills and tiles are counted as frames; a count per animation asks for animations they don't have.
     if (typeof expect.frames === 'object') problems.push({ file: 'animations/', asked: expect.frames, got: `${project.frames.length} ${stills ? 'stills' : 'tiles'}`, fix: noAnimation('count') });
-    else if (expect.frames !== project.frames.length) problems.push({ file: frameFiles, asked: expect.frames, got: project.frames.length, fix: `make it ${expect.frames} frames: pixel_patch insert or remove under frames, then render again` });
+    else if (expect.frames !== project.frames.length) problems.push({ file: frameFiles, asked: expect.frames, got: project.frames.length, fix: `make it ${expect.frames} frames: ${edit}insert or remove under frames, then render again` });
   } else if (expect.frames !== null && typeof expect.frames === 'object') {
     // A count per animation name: each named animation in scope is checked, and a missing one is a miss.
     for (const [key, want] of Object.entries(expect.frames)) {
       if (animation !== undefined && key !== animation) continue;
       if (!Object.hasOwn(animations, key)) {
-        problems.push({ file: `animations/${key}.png`, asked: want, got: 'no such animation', fix: `the recipe has no animation "${key}" (it has ${list(Object.keys(animations))}): rename one, or add it with pixel_patch { "set": "animations.${key}", "value": { "frames": [${want} frame names] } }, then render again` });
+        problems.push({ file: `animations/${key}.png`, asked: want, got: 'no such animation', fix: `the recipe has no animation "${key}" (it has ${list(Object.keys(animations))}): rename one, or ${cli ? `add ${JSON.stringify(key)} to the recipe's animations with a list of ${want} frame names` : `add it with pixel_patch { "set": "animations.${key}", "value": { "frames": [${want} frame names] } }`}, then render again` });
         continue;
       }
       if (playing(key) !== want) problems.push(framesProblem(key, want));
@@ -615,30 +632,32 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
     if (inAll) {
       const counts = Object.fromEntries(names.slice(0, 16).map(key => [key, playing(key)]));
       problems.push({ file: 'animations/', asked: want, got: counts,
-        fix: `expect.frames counts the frames each animation plays, and none plays ${want}, but the ${names.length} animations ${distinct === want ? `hold ${want} different frames` : `play ${want} frames between them`}. If the user asked for ${want} frames in all, check each animation instead${names.length <= 16 ? `: "expect": { "frames": ${JSON.stringify(counts)} }` : ' with frames per animation name'}. If they asked for one animation of ${want} frames, give that animation more poses (pixel_patch insert under frames, or more frames in its source) and list them in it, then render again` });
+        fix: `expect.frames counts the frames each animation plays, and none plays ${want}, but the ${names.length} animations ${distinct === want ? `hold ${want} different frames` : `play ${want} frames between them`}. If the user asked for ${want} frames in all, check each animation instead${names.length <= 16 ? `: "expect": { "frames": ${JSON.stringify(counts)} }` : ' with frames per animation name'}. If they asked for one animation of ${want} frames, give that animation more poses (${edit}insert under frames, or more frames in its source) and list them in it, then render again` });
     } else {
       // Animations that already play the count suggest the request was about them alone: said once, with the first.
       const only = matching.length ? `; or, if the request was ${want} frames for ${list(matching)} only, check per animation: "frames": ${JSON.stringify(Object.fromEntries(matching.slice(0, 8).map(key => [key, want])))}` : '';
       misses.forEach((key, index) => { const problem = framesProblem(key, want); problems.push(only && !index ? { ...problem, fix: problem.fix + only } : problem); });
     }
   }
-  if (expect.colors !== undefined && colors.size > expect.colors) problems.push({ file: frameFiles, asked: `at most ${expect.colors} colours`, got: colors.size, fix: 'merge similar colours with pixel_patch recolor (or fewer palette entries), check with pixel_inspect diagnostics, then render again' });
+  if (expect.colors !== undefined && colors.size > expect.colors) problems.push({ file: frameFiles, asked: `at most ${expect.colors} colours`, got: colors.size, fix: cli
+    ? `Merge similar palette colours in the recipe, render again, then run ${inspectExport} --diagnostics in the new export folder`
+    : 'merge similar colours with pixel_patch recolor (or fewer palette entries), check with pixel_inspect diagnostics, then render again' });
   if (expect.transparent === true && clearOpen.length !== open.length) {
     const filled = open.map(frame => frame.name).filter(frameName => !clear.includes(frameName));
-    problems.push({ file: frameFiles, asked: 'a transparent background', got: `no transparent pixel in ${list(filled)}`, fix: 'pixel_patch { "set": "background", "value": "transparent" } and remove any fill that covers the whole canvas, then render again' });
+    problems.push({ file: frameFiles, asked: 'a transparent background', got: `no transparent pixel in ${list(filled)}`, fix: `${patch('{ "set": "background", "value": "transparent" }')} and remove any fill that covers the whole canvas, then render again` });
   }
   if (expect.transparent === false && solid.length !== frames.length) {
     const holes = frames.map(frame => frame.name).filter(frameName => !solid.includes(frameName));
-    problems.push({ file: frameFiles, asked: 'an opaque background', got: `${holes.some(frameName => seeThrough.includes(frameName)) ? 'transparent or partly transparent' : 'transparent'} pixels in ${list(holes)}`, fix: opaqueFix(recipe, holes) });
+    problems.push({ file: frameFiles, asked: 'an opaque background', got: `${holes.some(frameName => seeThrough.includes(frameName)) ? 'transparent or partly transparent' : 'transparent'} pixels in ${list(holes)}`, fix: opaqueFix(recipe, holes, patch, cli ? `from the export folder, ${inspectExport} --grid` : 'pixel_inspect with grid: true') });
   }
   if (expect.loop !== undefined && still) problems.push({ file: 'animations/', asked: expect.loop ? 'a loop' : 'one play', got: stills ? 'stills' : 'tiles', fix: noAnimation(expect.loop ? 'loop' : 'play') });
   else if (expect.loop !== undefined) for (const key of names) {
     if (animations[key].loop === expect.loop) continue;
     const fix = named
-      ? `pixel_patch { "set": "animations.${key}.loop", "value": ${expect.loop} }, then render again`
+      ? `${patch(`{ "set": "animations.${key}.loop", "value": ${expect.loop} }`)}, then render again`
       : project.frames.length <= 16
-        ? `the recipe has no animations field: pixel_patch { "set": "animations", "value": ${JSON.stringify({ [key]: { frames: project.frames.map(frame => frame.name), loop: expect.loop } })} }, then render again`
-        : `the recipe has no animations field: pixel_patch set "animations" to { "${key}": { "frames": [every frame's name, in order], "loop": ${expect.loop} } }, then render again`;
+        ? `the recipe has no animations field: ${patch(`{ "set": "animations", "value": ${JSON.stringify({ [key]: { frames: project.frames.map(frame => frame.name), loop: expect.loop } })} }`)}, then render again`
+        : `the recipe has no animations field: ${edit}set "animations" to { "${key}": { "frames": [every frame's name, in order], "loop": ${expect.loop} } }, then render again`;
     problems.push({ file: `animations/${key}.png`, asked: expect.loop ? 'a loop' : 'one play', got: animations[key].loop ? 'a loop' : 'one play', fix });
   }
   // The specific mismatches first, then nothing-visible, which the cap of 16 never cuts.

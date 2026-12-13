@@ -1,7 +1,8 @@
 // Optional authoring compilers. All output is ordinary, editable version-1 recipe data.
 import { PixelError, POSE_SIDE, parseColor, paletteOverride, renderProject, describeStampRecipe, readRows, pictureSheet, fail, isObject, sameWidth, sourceVersion } from './core.js';
+import { validateCompiledGrids } from './recipe.js';
 import { AUTOTILE_MODES, MODE_MASKS, MODE_BITS, tilePieces, templatePiece } from './autotile.js';
-import { terrainTemplate, mergeTerrain, normalTerrain, readTerrain, templateSeams, seamWarnings, testMapRecipe, layeredTestMapRecipe } from './terrain.js';
+import { terrainTemplate, mergeTerrain, normalTerrain, readCollisionTerrain, templateSeams, seamWarnings, testMapRecipe, layeredTestMapRecipe } from './terrain.js';
 import { slopeTiles, slopeCollision, slopeLegend, SLOPE_MAP } from './slopes.js';
 import { EASINGS, ease, rotateRows, draftTurn, rasterizeBone, rasterizeMass } from './craft.js';
 import { turn, angleDelta, solveReach } from './pose-geometry.js';
@@ -213,9 +214,16 @@ export function compilePoses(source, within) {
   // A pixel artist outlines a figure once, round its silhouette. Where a bone or mass crosses another part (an arm over
   // the chest, the near leg over the far one), its outline is drawn in that shade instead, so the parts stay apart
   // without black lines through the body. These are the frame's final pixels; innerLines: "outline" keeps them black.
+  // Frames return their individual pixel records. Only the ownership and shade buffers are reused.
+  let owner, shade;
   const innerLinePixels = layers => {
     if (source.innerLines === 'outline' || !lineShades.size) return [];
-    const width = source.width, height = source.height, owner = new Uint8Array(width * height), shade = new Array(width * height).fill(null);
+    const width = source.width, height = source.height, cells = width * height;
+    if (owner?.length === cells) owner.fill(0);
+    else owner = new Uint8Array(cells);
+    const colors = width * height;
+    if (shade?.length !== colors) shade = new Array(colors);
+    shade.fill(null);
     for (const layer of layers) {
       const stamp = layer.ops[0], rows = symbols[stamp.symbol], line = lineShades.get(stamp.symbol), w = rows[0].length;
       for (let sy = 0; sy < rows.length; sy++) for (let sx = 0; sx < w; sx++) {
@@ -852,7 +860,7 @@ export function compileAutotile(source) {
     fields(source.preview, ['background', 'rows'], 'autotile.preview');
     if (source.preview.background !== undefined) parseColor(source.preview.background, palette, 'autotile.preview.background');
   }
-  const shape = terrain === undefined ? undefined : readTerrain(terrain, { tile, palette, path: 'autotile.terrain' }), box = collisionBox(source.collision, { tile, mode, terrain: shape });
+  const shape = terrain === undefined ? undefined : readCollisionTerrain(terrain, { tile, palette, path: 'autotile.terrain' }), box = collisionBox(source.collision, { tile, mode, terrain: shape });
   const symbolOf = variant => (variant.name && Object.hasOwn(symbols, `template-${variant.name}`) ? `template-${variant.name}` : 'template');
   const frames = [], animations = {};
   for (const mask of MODE_MASKS[mode]) {
@@ -884,7 +892,7 @@ export function compileAutotile(source) {
     }
   }
   const recipe = { version: 1, name: source.name, width: tile, height: tile, palette, ...(source.ramps !== undefined && { ramps: source.ramps }), symbols, frames, ...(source.animation !== undefined && { animations }), ...(source.sheet !== undefined && { sheet: source.sheet }) };
-  renderProject(recipe);
+  validateCompiledGrids(recipe);
   const report = templateSeams(templates, tile, mode, drawn), warnings = seamWarnings(report, tile);
   if (cycled) warnings.push(`autotile.variants: the ${source.variants.length} variants differ only in palette or duration, which are the frames of an animation, but with no \`animation\` each cell picks one of them at random and never changes. Add "animation": "${source.name}-{mask}" and every tile plays them in turn (an animated tile in the Godot TileSet and in Tiled).`);
   const count = kind => report.seams.reduce((sum, seam) => sum + seam.pixels.filter(p => (kind === 'corner' ? seam.corner : !seam.corner && (kind === 'shape') === p.shape)).length, 0);
@@ -984,7 +992,7 @@ function compileLayers(source, { tile, mode, palette }) {
     } else if (layer.ops === undefined) fail(lp, 'give the layer a terrain, template rows or ops');
     const rows = symbols[symbol] = drawOverTemplate(start, layer.ops, { ...drawing, path: `${lp}.ops`, rowsPath });
     const variants = layerVariants(layer, { lp, rows, terrain, tile, mode, palette, drawing, symbols, claim, warnings });
-    const shape = terrain === undefined ? undefined : readTerrain(terrain, { tile, palette, path: rowsPath });
+    const shape = terrain === undefined ? undefined : readCollisionTerrain(terrain, { tile, palette, path: rowsPath });
     const collision = collisionOptions(layer.collision, { tile, terrain: shape, path: `${lp}.collision` });
     // Where the layer stops covering lower terrains: its collision inset, or where its edge starts.
     const inset = (collision ?? collisionOptions(true, { tile, terrain: shape, path: `${lp}.collision` })).inset;
@@ -1027,7 +1035,7 @@ function compileLayers(source, { tile, mode, palette }) {
   }
   frames.push(...variantFrames);
   const recipe = { version: 1, name: source.name, width: tile, height: tile, palette, ...(source.ramps !== undefined && { ramps: source.ramps }), symbols, frames, ...(source.sheet !== undefined && { sheet: source.sheet }) };
-  renderProject(recipe);
+  validateCompiledGrids(recipe);
   // Each layer is a corner set of its own over the ones below, so each template is checked as one.
   const seams = { joins: 0, shape: 0, texture: 0 };
   for (const layer of read) {
@@ -1224,6 +1232,9 @@ const KEYPAD = { 7: [-1, -1], 8: [0, -1], 9: [1, -1], 4: [-1, 0], 6: [1, 0], 1: 
 const STEEP = { q: '7', w: '8', e: '9', a: '4', d: '6', z: '1', x: '2', c: '3' };
 const direction = ([x, y], lean) => { const across = x && y ? lean * Math.SQRT1_2 : lean; return Object.freeze([x * across, y * across, Math.sqrt(1 - lean * lean)]); };
 export const NORMAL_DIRECTIONS = Object.freeze({ 5: Object.freeze([0, 0, 1]), ...Object.fromEntries(Object.entries(KEYPAD).map(([key, way]) => [key, direction(way, 0.5)])), ...Object.fromEntries(Object.entries(STEEP).map(([key, digit]) => [key, direction(KEYPAD[digit], Math.sqrt(0.75))])) });
+// The first direction wins a tied score. Keep its three components together in palette order.
+const normalKeys = Object.keys(NORMAL_DIRECTIONS);
+const normalVectors = Float64Array.from(normalKeys.flatMap(key => NORMAL_DIRECTIONS[key]));
 const encodeNormal = vector => '#' + vector.map(v => Math.round((v + 1) * 127.5).toString(16).padStart(2, '0')).join('');
 
 // Derives a normal pass from a colour recipe's rendered frames: each separate shape is inflated from its silhouette
@@ -1304,19 +1315,31 @@ export function compileNormals(source) {
   // Brightness from 0 to 1 per colour: its step along the first ramp that holds it, otherwise its luma.
   const value = new Map();
   for (const ramp of project.ramps) ramp.forEach((key, i) => { const [r, g, b] = parseColor(key, project.palette); const id = `${r},${g},${b}`; if (!value.has(id)) value.set(id, i / (ramp.length - 1)); });
-  const brightness = (data, at) => value.get(`${data[at]},${data[at + 1]},${data[at + 2]}`) ?? (0.2126 * data[at] + 0.7152 * data[at + 1] + 0.0722 * data[at + 2]) / 255;
-  const keys = Object.keys(NORMAL_DIRECTIONS), counts = Object.create(null);
+  const brightness = (data, at) => {
+    if (value.size) {
+      const step = value.get(`${data[at]},${data[at + 1]},${data[at + 2]}`);
+      if (step !== undefined) return step;
+    }
+    return (0.2126 * data[at] + 0.7152 * data[at + 1] + 0.0722 * data[at + 2]) / 255;
+  };
+  const keys = normalKeys, counts = Object.create(null);
   const frames = project.frames.map((frame, index) => {
     const data = frame.data, solid = i => data[i * 4 + 3] > 0, wrap = spec.frames?.[index]?.wrap === true;
     // Chamfer distance to the nearest transparent pixel (3 per step, 4 per diagonal step), in two passes.
+    // Outside the first and last drawn rows the distance and height stay zero. The
+    // Sobel samples still use the original canvas, with its border and wrapping.
+    let first = 0, end = size;
+    while (first < end && !solid(first)) first++;
+    while (end > first && !solid(end - 1)) end--;
+    const top = Math.floor(first / w), bottom = Math.ceil(end / w);
     const distance = new Float64Array(size);
-    for (let i = 0; i < size; i++) distance[i] = solid(i) ? Infinity : 0;
+    for (let i = first; i < end; i++) distance[i] = solid(i) ? Infinity : 0;
     const relax = (x, y, dx, dy, cost) => { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < w && ny < h) distance[y * w + x] = Math.min(distance[y * w + x], distance[ny * w + nx] + cost); };
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (solid(y * w + x)) { relax(x, y, -1, 0, 3); relax(x, y, 0, -1, 3); relax(x, y, -1, -1, 4); relax(x, y, 1, -1, 4); }
-    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) if (solid(y * w + x)) { relax(x, y, 1, 0, 3); relax(x, y, 0, 1, 3); relax(x, y, 1, 1, 4); relax(x, y, -1, 1, 4); }
+    for (let y = top; y < bottom; y++) for (let x = 0; x < w; x++) if (solid(y * w + x)) { relax(x, y, -1, 0, 3); relax(x, y, 0, -1, 3); relax(x, y, -1, -1, 4); relax(x, y, 1, -1, 4); }
+    for (let y = bottom - 1; y >= top; y--) for (let x = w - 1; x >= 0; x--) if (solid(y * w + x)) { relax(x, y, 1, 0, 3); relax(x, y, 0, 1, 3); relax(x, y, 1, 1, 4); relax(x, y, -1, 1, 4); }
     // Each 8-connected shape is rounded on its own, so separate props in one frame each get a full dome.
     const shape = new Int32Array(size).fill(-1), thickest = [];
-    for (let start = 0; start < size; start++) if (solid(start) && shape[start] < 0) {
+    for (let start = first; start < end; start++) if (solid(start) && shape[start] < 0) {
       const label = thickest.length, stack = [start];
       let deepest = 0;
       shape[start] = label;
@@ -1353,18 +1376,18 @@ export function compileNormals(source) {
     if (ignored.size) {
       const skip = new Uint8Array(size), sum = new Float64Array(thickest.length), cnt = new Int32Array(thickest.length);
       relief = new Float64Array(size);
-      for (let i = 0; i < size; i++) if (solid(i)) {
+      for (let i = first; i < end; i++) if (solid(i)) {
         const at4 = i * 4, hit = ignored.get(`${data[at4]},${data[at4 + 1]},${data[at4 + 2]},${data[at4 + 3]}`);
         if (hit) { skip[i] = 1; hit.pixels++; }
         else { const b = brightness(data, at4); relief[i] = b; sum[shape[i]] += b; cnt[shape[i]]++; }
       }
       if (detail > 0) {
-        for (let i = 0; i < size; i++) if (skip[i]) relief[i] = cnt[shape[i]] ? sum[shape[i]] / cnt[shape[i]] : 0.5;
+        for (let i = first; i < end; i++) if (skip[i]) relief[i] = cnt[shape[i]] ? sum[shape[i]] / cnt[shape[i]] : 0.5;
         // Relax ignored markings toward their surrounding solid neighbours' detail height, so markings lie flush on
         // the rounded surface instead of carving sharp craters. Fixed passes and pure arithmetic keep it deterministic.
         const next = new Float64Array(relief);
         for (let pass = 0; pass < 8; pass++) {
-          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          for (let y = top; y < bottom; y++) for (let x = 0; x < w; x++) {
             const i = y * w + x;
             if (!skip[i]) continue;
             let total = 0, n = 0;
@@ -1379,7 +1402,7 @@ export function compileNormals(source) {
       }
     }
     const height = new Float64Array(size);
-    for (let i = 0; i < size; i++) if (solid(i)) {
+    for (let i = first; i < end; i++) if (solid(i)) {
       // A shape with no transparent pixel around it (a filled tile) has no rim and stays flat apart from detail.
       const whole = half ? half[i] : Number.isFinite(thickest[shape[i]]) ? thickest[shape[i]] / 3 : 0, reach = source.bevel === undefined ? whole : half ? Math.min(source.bevel, whole) : source.bevel;
       const t = reach ? Math.min(distance[i] / 3, reach) / reach : 1;
@@ -1389,8 +1412,9 @@ export function compileNormals(source) {
       if (wrap) { x = ((x % w) + w) % w; y = ((y % h) + h) % h; } else { x = Math.max(0, Math.min(w - 1, x)); y = Math.max(0, Math.min(h - 1, y)); }
       return height[y * w + x];
     };
-    const rows = [];
-    for (let y = 0; y < h; y++) {
+    const blank = top || bottom < h ? '.'.repeat(w) : '';
+    const rows = Array(top).fill(blank);
+    for (let y = top; y < bottom; y++) {
       let row = '';
       for (let x = 0; x < w; x++) {
         if (!solid(y * w + x)) { row += '.'; continue; }
@@ -1402,16 +1426,20 @@ export function compileNormals(source) {
         // A cylinder never leans along its axis, at its cut ends least of all.
         const sx = source.axis === 'horizontal' ? 0 : gx, sy = source.axis === 'vertical' ? 0 : gy;
         let best = '5', score = -Infinity;
-        for (const key of keys) { const [nx, ny, nz] = NORMAL_DIRECTIONS[key], s = -sx * nx - sy * ny + nz; if (s > score) { score = s; best = key; } }
+        for (let k = 0, at = 0; k < keys.length; k++, at += 3) {
+          const s = -sx * normalVectors[at] - sy * normalVectors[at + 1] + normalVectors[at + 2];
+          if (s > score) { score = s; best = keys[k]; }
+        }
         row += best; counts[best] = (counts[best] ?? 0) + 1;
       }
       rows.push(row);
     }
+    while (rows.length < h) rows.push(blank);
     return { name: frame.name, duration: frame.duration, ops: [{ op: 'grid', x: 0, y: 0, rows }] };
   });
   const used = keys.filter(key => counts[key]);
   const recipe = { version: 1, name, width: w, height: h, palette: Object.fromEntries(keys.map(key => [key, encodeNormal(NORMAL_DIRECTIONS[key])])), frames, ...(spec.animations !== undefined && { animations: spec.animations }), ...(spec.sheet !== undefined && { sheet: spec.sheet }) };
-  renderProject(recipe);
+  validateCompiledGrids(recipe);
   // A faced or ignored key that no frame draws is usually a typo or a key recoloured by a frame palette.
   const unmatched = Object.keys(facedBy).filter(key => !facedBy[key].pixels);
   const unmatchedIgnore = ignoredBy ? Object.keys(ignoredBy).filter(key => !ignoredBy[key].pixels) : [];

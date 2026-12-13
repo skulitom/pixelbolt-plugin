@@ -3,6 +3,8 @@
 // the bundle.
 import { PixelError, isObject, renderProject, CANVAS_SIDE as CANVAS, FRAME_LIMIT, frameFits, frameAreaProblem, STILL_SIDE, FRAME_AREA, sheetColumns, stillsHaveNoAnimation, stillTileSet } from './core.js';
 import { autotileFrames } from './autotile.js';
+import { briefPixelFaults } from './inspect.js';
+import { idsOf } from './craft.js';
 
 // The format's limits, as core.js enforces them, so no fix asks for a recipe the renderer refuses: an animation
 // frame's side and area (from core.js), sheet.scale, source frames, their total area, and the names one animation
@@ -454,7 +456,7 @@ export function briefCheck(check) {
 // `scale`, when the call set one (CLI --scale, MCP scale, which `call` names), is the scale the call put over the
 // recipe's own sheet.scale (`recipeScale`, 1 when it has none): a fix to the export's scale then says the call's option,
 // since a patch of sheet.scale would not change what the same call exports.
-export function checkDelivery(project, { recipe, gifs, expect, animation, call, scale: called, recipeScale = 1, getRevision } = {}) {
+export function checkDelivery(project, { recipe, gifs, expect, animation, call, scale: called, recipeScale = 1, getRevision, gridFaults } = {}) {
   const { name, width, height, sheet, animations } = project, scale = sheet.scale, stills = project.stills === true;
   const cli = call === 'cli', edit = cli ? '' : 'pixel_patch ';
   const inspectExport = `pixelbolt inspect ${name}.pixel.json`, inspect = cli ? 'pixelbolt inspect revised.json' : 'pixel_inspect';
@@ -512,6 +514,13 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
   const emptyTiles = new Set(set ? tiles.filter(tile => tile.mode === 'corner' && tile.mask === 0).map(tile => tile.frame) : []);
   const judged = frames.filter(frame => !inner.has(frame.name)), open = judged.length ? judged : frames, clearOpen = clear.filter(frameName => open.some(frame => frame.name === frameName));
   const played = Object.fromEntries(names.slice(0, 16).map(key => [key, { frames: animations[key].frames.length, loop: animations[key].loop }]));
+  const grid = [];
+  if (gridFaults) {
+    for (const frame of frames) {
+      const measurements = gridFaults(idsOf(frame.data), width, height, frame.cellSizes);
+      for (const finding of measurements) grid.push({ ...finding, frame: frame.name });
+    }
+  }
   const delivered = {
     size: [width * scale, height * scale], ...(scale !== 1 && { canvas: [width, height], scale }),
     // A still tile set and stills play nothing: their frames are tiles or stills, and a "default" loop of them is noise.
@@ -542,7 +551,8 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
   notes.push(...moves);
   // Stills have no loop or GIF to ask for, and a still tile set no loop.
   const fields = `width, height, frames, colors, transparent, ${still ? '' : 'loop, '}${stills || gifs === undefined ? '' : 'gifScale, '}sheet`;
-  if (!expect) return { ...(blank && { ok: false }), delivered, ...(motion && { motion }), ...(blank && { problems: [blank] }), ...(notes.length && { notes }), hint: `Pass ${cli ? '--expect' : 'expect'} with what the user asked for (${fields}) to check every file against it.` };
+  const findings = grid.length ? briefPixelFaults(grid) : undefined;
+  if (!expect) return { ...(blank && { ok: false }), delivered, ...(findings && { findings }), ...(motion && { motion }), ...(blank && { problems: [blank] }), ...(notes.length && { notes }), hint: `Pass ${cli ? '--expect' : 'expect'} with what the user asked for (${fields}) to check every file against it.` };
 
   const problems = [], named = recipe?.animations !== undefined;
   const asked = { ...(expect.width !== undefined && { width: expect.width }), ...(expect.height !== undefined && { height: expect.height }) };
@@ -662,5 +672,5 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
   }
   // The specific mismatches first, then nothing-visible, which the cap of 16 never cuts.
   const listed = blank ? [...problems.slice(0, 15), blank] : problems.slice(0, 16);
-  return { ok: !listed.length, delivered, ...(motion && { motion }), ...(listed.length && { problems: listed }), ...(notes.length && { notes }) };
+  return { ok: !listed.length, delivered, ...(findings && { findings }), ...(motion && { motion }), ...(listed.length && { problems: listed }), ...(notes.length && { notes }) };
 }

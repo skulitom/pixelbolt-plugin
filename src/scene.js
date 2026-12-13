@@ -337,7 +337,6 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
       const tilemap = sceneTilemap(instance.tilemap, project, `${path}.tilemap`);
       count += tilemap.cells.length; work += tilemap.cells.length * project.width * project.height * scale ** 2;
       if (count > MAX_DRAWS || work > MAX_WORK) fail(path, 'scene exceeds 4,096 draws or 4,194,304 drawing pixels');
-      if (scale !== 1) warnings.push(`${instance.name ?? i}: ${scale}× pixels; compare density against neighboring 1× assets.`);
       return { ...instance, ...fade, at, anchor, scale, shade, tilemap, parallax };
     }
     const repeat = point(instance.repeat ?? [1, 1], `${path}.repeat`, 32);
@@ -418,9 +417,15 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
       if (anchor !== 'frame' && anchor[1] <= 0) warnings.push(`${label}: shadow, but its anchor is on its top row, so it casts nothing; anchor it at its feet (anchor: "frame" or [x, bottom]).`);
       if (anchor === 'frame' && project.frames.some(frame => !(frame.anchor?.[1] > 0))) warnings.push(`${label}: shadow, but its anchor is on its top row, so it casts nothing; anchor ${instance.asset}'s frames at their feet.`);
     }
-    if (scale !== 1) warnings.push(`${instance.name ?? i}: ${scale}× pixels; compare density against neighboring 1× assets.`);
     return { ...instance, ...fade, at, anchor, scale, repeat, step, shade, attach, lift, parallax, ...(place && { place }), ...(instance.sequence && { sequence }), ...(trajectory && { trajectory }) };
   });
+  // The scene and camera have a native 1× grid even with a single enlarged placement.
+  // Keep this first so a short sequence summary cannot lose it behind clipping notes.
+  const enlarged = instances.filter(p => !p.hidden && p.scale > 1);
+  if (enlarged.length) {
+    const first = enlarged[0], largest = enlarged.reduce((a, b) => a.scale >= b.scale ? a : b, first);
+    warnings.unshift(`mixed-size: ${enlarged.length} enlarged placement${enlarged.length === 1 ? '' : 's'} on the 1× scene grid. ${largest.name ?? largest.asset} uses ${largest.scale}× pixels.`);
+  }
   // A placement on a cell stands at the cell's ground point: the centre of an iso cell's diamond, or the middle of a
   // square cell's bottom edge. On a raised cell it is drawn `raise` pixels higher and keeps its place in the order.
   // It moves with its map as the camera does, and on a sorted iso map it is sorted too, so it is drawn with its cell.
@@ -672,12 +677,29 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
   // Haze comes after lighting (see sceneHaze).
   const hazed = sceneHaze(scene);
   // Shadows (below): per light, the rank of the last-drawn caster shadowing each pixel, or nothing when none does.
-  let shadowMasks = [];
+  let shadowMasks = [], colorWords;
   const drawFrame = (id, index, left, top, s, label, shade = null, unlit, entry, fade = 0, rank, within = null, only = null, moved = [0, 0]) => {
     const asset = assets[id], shift = shifts[id], project = asset.recipe, frame = project.frames[index];
     const normal = asset.normal?.frames[index].data, emission = asset.emissive?.frames[index].data;
     const light = !shade && !unlit && lit && lighting && (normal || emission || lighting.scope === 'all') && (lighting.mode === 'multiply' || shift);
     const rgba = new Uint8ClampedArray(4);
+    // A contained picture at native size needs no clipping, scaling or depth bookkeeping.
+    // Read all four channels in order into our own clamped word, even for a caller-supplied frame.
+    if (s === 1 && !light && !shade && !fade && !owner && !only && left >= 0 && top >= 0 &&
+        Number.isInteger(left) && Number.isInteger(top) && left + project.width <= width && top + project.height <= height) {
+      const pixelWord = new Uint32Array(rgba.buffer);
+      colorWords ??= new Uint32Array(data.buffer);
+      for (let y = 0; y < project.height; y++) {
+        let to = (top + y) * width + left;
+        for (let x = 0; x < project.width; x++, to++) {
+          const at = (y * project.width + x) * 4;
+          for (let c = 0; c < 4; c++) rgba[c] = frame.data[at + c];
+          if (rgba[3] === 255) colorWords[to] = pixelWord[0];
+          else if (rgba[3]) alphaOver(data, to * 4, rgba);
+        }
+      }
+      return;
+    }
     for (let y = 0; y < project.height; y++) for (let x = 0; x < project.width; x++) {
       const at = (y * project.width + x) * 4;
       for (let c = 0; c < 4; c++) rgba[c] = frame.data[at + c];
@@ -1080,7 +1102,7 @@ export function sceneImage(view, { mode = 'color', scale = 1, guides } = {}) {
   if (!Number.isInteger(s) || s < 1 || s > 16) fail('scale', 'expected a whole number from 1 to 16');
   if (w * h > MAX_PLANE) fail('scale', `at ${s} times its size the ${width}×${height} scene is ${w}×${h}, more pixels than one image holds; ${Math.floor(Math.sqrt(MAX_PLANE / (width * height)))} or less fits`);
   const checked = guides === undefined || guides === null ? null : readGuides(guides, 'guides');
-  let native = mode === 'grayscale' ? reviewPixels(view.data, 'grayscale') : view.data, out;
+  let native = mode === 'grayscale' ? reviewPixels(view.data, 'grayscale') : view.data, out, marked = false;
   if (mode === 'depth') {
     if (!view.depthMap) fail('scene.view', 'render the scene with depth: true for the depth view');
     const { owner, entries } = view.depthMap, coloured = entries.filter(e => e.sorted || e.covers), tints = new Map();
@@ -1093,7 +1115,12 @@ export function sceneImage(view, { mode = 'color', scale = 1, guides } = {}) {
       else { const grey = Math.round(owner[i] < 0 ? 20 + value * 40 : 40 + value * 110); native.set([grey, grey, grey, 255], at); }
     }
     out = scalePixels(native, width, height, s);
-    const put = (x, y, color) => { if (x >= 0 && y >= 0 && x < w && y < h) out.set(color, (y * w + x) * 4); };
+    const put = (x, y, color) => {
+      if (x >= 0 && y >= 0 && x < w && y < h) {
+        out.set(color, (y * w + x) * 4);
+        marked = true;
+      }
+    };
     // A dark edge where one placement's visible pixels meet another's.
     if (s >= 2) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const o = owner[y * width + x];
@@ -1115,7 +1142,8 @@ export function sceneImage(view, { mode = 'color', scale = 1, guides } = {}) {
     }
   } else out = scalePixels(native, width, height, s);
   if (checked) drawGuides(out, w, { left: 0, top: 0, w, h }, s, { x: 0, y: 0 }, checked);
-  return { data: out, width: w, height: h, ...(checked && { guides: checked }) };
+  return { data: out, width: w, height: h, ...(checked && { guides: checked }),
+    ...(s > 1 && (marked || checked) && { mixedSize: true }) };
 }
 // Counts distinct visible RGB colours in an RGBA buffer, matching GIF's colour table when blended onto `background`
 // (or 1-bit alpha at 50% when omitted). Used for scene preview reporting and GIF 256-colour diagnostics.

@@ -43,7 +43,19 @@ function draw() {
   if (depth) depthReport(view.depth, Math.round(time));
   paint($('native'), view.data, view.width, view.height);
   paint($('values'), reviewPixels(view.data, 'grayscale'), view.width, view.height);
-  $('scene').style.width = `${view.width * Number($('scale').value)}px`; $('scene').style.height = `${view.height * Number($('scale').value)}px`;
+  const ratio = window.devicePixelRatio || 1, display = Math.max(1, Math.round(scale * ratio)) / ratio;
+  $('scene').style.width = `${view.width * scale}px`; $('scene').style.height = `${view.height * scale}px`;
+  // The offline page moves the light controls and canvas together at fractional display ratios.
+  const viewport = $('scene').parentElement, style = viewport.style;
+  style.left = style.top = style.transform = '';
+  if (!Number.isInteger(ratio)) {
+    // Align in document coordinates so scrolling cannot change the raster phase.
+    const rect = viewport.getBoundingClientRect(), x = rect.x + window.scrollX, y = rect.y + window.scrollY;
+    style.left = (Math.round(x / 4) * 4 - x) + 'px';
+    style.top = (Math.round(y / 4) * 4 - y) + 'px';
+    style.transformOrigin = '0 0';
+    style.transform = 'scale(' + (display / scale) + ')';
+  }
   $('time').value = time; $('clock').value = `${Math.round(time)} ms`; $('warnings').textContent = view.warnings.join(' ');
   marks();
 }

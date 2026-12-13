@@ -1,4 +1,6 @@
-/** Dependency-free Canvas helpers and player for Pixelbolt atlases. Coordinates use exported pixels. */
+/** Dependency-free Canvas helpers and player for Pixelbolt atlases. Coordinates use exported pixels.
+ * drawFrame and drawStack return one mixed-size advisory for a requested turn between quarter turns,
+ * squash or nonstandard rise. Ordinary draws return undefined. No change to the canvas transform. */
 // Resolves on the load event: HTMLImageElement.decode() can stay pending while a page is hidden or not painting.
 function loadImage(url) {
   return new Promise((resolve, reject) => {
@@ -75,6 +77,21 @@ export function headingToward(atlas, dx, dy, animation) {
 // The pixel a frame's anchor names, in the source canvas. Atlases write it as `anchorPx` beside the 0-1 `anchor`;
 // one without `anchorPx` (written before it, or by hand) keeps its `anchor` in pixels, read as it always was.
 const anchorPixels = entry => entry.anchorPx ?? entry.anchor ?? { x: 0, y: 0 };
+
+// A high-DPI canvas often has a uniform CSS-to-device transform. Rounding in CSS coordinates
+// would still put boundaries between physical pixels. Quantize the pitch and pivot together,
+// leaving any custom shear, nonuniform stretch or rotation under the caller's control.
+function deviceGrid(context, x, y, scale, draw) {
+  const m = context.getTransform?.();
+  if (!m || m.a !== m.d || m.a <= 0 || m.b || m.c ||
+      (Number.isInteger(m.a) && Number.isInteger(m.e) && Number.isInteger(m.f))) return draw(x, y, scale, 1);
+  context.save();
+  try {
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    return draw(m.a * x + m.e, m.a * y + m.f, Math.max(1, Math.round(m.a * scale)), m.a);
+  } finally { context.restore(); }
+}
+
 /**
  * Draws one atlas frame into any 2D context, for games that draw many sprites into one canvas.
  * (x, y) is the frame's anchor when the atlas has one (pass anchor: false to ignore it), otherwise the top-left of
@@ -93,6 +110,9 @@ export function drawFrame(context, sheet, name, x, y, { scale = 1, flipX = false
   if (typeof rotate !== 'number' || !Number.isFinite(rotate)) throw new Error('Draw rotate must be a number of radians');
   if (!Number.isInteger(scale) || scale < 1 || scale > 32) throw new Error('Draw scale must be an integer from 1 to 32');
   if (!Object.hasOwn(sheet.atlas.frames, name)) throw new Error(`Unknown frame: ${name}`);
+  return deviceGrid(context, x, y, scale, (left, top, pitch) => drawAt(context, sheet, name, left, top, pitch, flipX, anchor, rotate));
+}
+function drawAt(context, sheet, name, x, y, scale, flipX, anchor, rotate) {
   const entry = sheet.atlas.frames[name], { frame } = entry;
   const source = entry.sourceSize ?? { w: frame.w, h: frame.h }, offset = entry.spriteSourceSize ?? { x: 0, y: 0, w: frame.w, h: frame.h };
   const origin = anchor ? anchorPixels(entry) : { x: 0, y: 0 };
@@ -107,6 +127,7 @@ export function drawFrame(context, sheet, name, x, y, { scale = 1, flipX = false
     if (flipX) context.scale(-1, 1);
     context.drawImage(sheet.image, frame.x, frame.y, frame.w, frame.h, (offset.x - origin.x) * scale, (offset.y - origin.y) * scale, frame.w * scale, frame.h * scale);
     context.restore();
+    if (rotate % (Math.PI / 2)) return { code: 'mixed-size', count: 1, frame: name, x: Math.round(x), y: Math.round(y) };
     return;
   }
   if (!flipX) { context.drawImage(sheet.image, frame.x, frame.y, frame.w, frame.h, left + dx * scale, top + offset.y * scale, frame.w * scale, frame.h * scale); return; }
@@ -152,6 +173,10 @@ export function drawStack(context, sheet, x, y, { heading = 0, scale = 1, rise =
   if (typeof squash !== 'number' || !(squash > 0 && squash <= 1)) throw new Error('Stack squash must be a number above 0, up to 1');
   const slices = sheet.atlas.animations && Object.hasOwn(sheet.atlas.animations, animation) ? sheet.atlas.animations[animation].frames : null;
   if (!slices) throw new Error(`This atlas has no slices to stack: no animation ${animation}`);
+  return deviceGrid(context, x, y, scale, (left, top, pitch, ratio) =>
+    stackAt(context, sheet, left, top, heading, pitch, Math.max(1, Math.round(rise * ratio)), squash, animation, slices));
+}
+function stackAt(context, sheet, x, y, heading, scale, rise, squash, animation, slices) {
   const turn = heading * Math.PI / 180, left = Math.round(x), ground = Math.round(y);
   const nudge = stackNudge(heading, scale, squash);
   context.imageSmoothingEnabled = false;
@@ -171,6 +196,9 @@ export function drawStack(context, sheet, x, y, { heading = 0, scale = 1, rise =
       context.restore();
     }
   });
+  if (heading % 90 || squash !== 1 || rise !== scale) {
+    return { code: 'mixed-size', count: 1, x: left, y: ground, animation };
+  }
 }
 export class SpritePlayer {
   static async load(canvas, atlasURL, options = {}) {

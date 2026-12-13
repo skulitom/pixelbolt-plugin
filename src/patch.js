@@ -10,6 +10,8 @@ const summarize = value => {
 const segmentPattern = /\.([^.[\]"]+)|\[(\d+|-|\*|[a-zA-Z][\w-]*)\]|\[("(?:[^"\\]|\\.)*")\]/y;
 // Canvas verbs change final pixels in canvas coordinates; the rest edit the recipe structure.
 const CANVAS = ['paint', 'grid', 'move', 'recolor', 'cleanup'], VERBS = ['set', 'insert', 'remove', ...CANVAS];
+const CHANGE_FIELDS = [...VERBS, 'scope', 'value'];
+const AXES = ['x', 'y'], PIXEL_FIELDS = [...AXES, 'color'];
 
 // A canvas change reaches across an animation frame: grid rows and moves up to its side, paint up to its area, and a
 // move or recolour up to twice that (a clear and a write for every pixel).
@@ -62,7 +64,7 @@ function regionPixels(recipe, frameIndex, verb, value, where) {
       moved.push({ x: tx, y: ty, color: hex(data.subarray(at, at + 4)) });
     }
   }
-  return [...pixels, ...moved]; // Capture before clearing so overlapping moves preserve every highlight.
+  return moved.length ? pixels.concat(moved) : pixels; // Capture before clearing so overlapping moves preserve every highlight.
 }
 // The refusal of a frame's corrections past FRAME_PIXELS names what does work: operations that draw over the frame.
 // Those are its top shown layer's when that layer composites plainly (core draws frame.ops beneath layers); when the
@@ -161,9 +163,12 @@ function locate(root, segments, where, verb) {
         slot = node.length;
       } else if (segment.index !== undefined) slot = segment.index;
       else {
-        const matches = node.flatMap((item, index) => ((isObject(item) ? item.name : item) === segment.name ? [index] : []));
-        if (matches.length !== 1) fail(where, matches.length ? `${matches.length} items in ${owner} match ${JSON.stringify(segment.name)}; use an index` : `${owner} has no item named ${JSON.stringify(segment.name)}`);
-        [slot] = matches;
+        let count = 0;
+        for (let index = 0; index < node.length; index++) {
+          const item = node[index];
+          if ((isObject(item) ? item.name : item) === segment.name) { slot = index; count++; }
+        }
+        if (count !== 1) fail(where, count ? `${count} items in ${owner} match ${JSON.stringify(segment.name)}; use an index` : `${owner} has no item named ${JSON.stringify(segment.name)}`);
       }
       if (slot > node.length - (last && verb === 'insert' ? 0 : 1)) fail(where, `${owner} has ${node.length} item${node.length === 1 ? '' : 's'}`);
       path += `[${slot}]`;
@@ -236,7 +241,10 @@ export function patchRecipe(recipe, changes) {
   // owner; a change that replaces the list or the frame (a set or remove of frames[f].pixels or frames[f], an insert of
   // a frame) owns all of the new list.
   // `lists` finds the entry of a list a change inserts into or removes one entry of.
-  const corrections = frame => (Array.isArray(frame?.pixels) ? frame.pixels.length : 0), ledger = new Map(), lists = new WeakMap();
+  const corrections = frame => (Array.isArray(frame?.pixels) ? frame.pixels.length : 0);
+  // One change can only name the input recipe in an overflow. Ownership tracking starts
+  // when a later change could need to distinguish the input from earlier edits.
+  const ledger = changes.length > 1 ? new Map() : null, lists = ledger && new WeakMap();
   const record = (frame, owners) => {
     const entry = { list: frame.pixels, owners };
     ledger.set(frame, entry);
@@ -258,26 +266,31 @@ export function patchRecipe(recipe, changes) {
   };
   // After a set, insert or remove: a frame whose list, or which itself, is new is owned by that change.
   const settle = i => {
-    if (Array.isArray(next.frames)) for (const frame of next.frames) {
+    if (ledger && Array.isArray(next.frames)) for (const frame of next.frames) {
       const entry = isObject(frame) && ledger.get(frame);
       if (isObject(frame) && (!entry || entry.list !== frame.pixels || entry.owners.length !== corrections(frame))) own(frame, i);
     }
   };
-  if (Array.isArray(next.frames)) for (const frame of next.frames) if (isObject(frame)) own(frame, 'recipe');
+  if (ledger && Array.isArray(next.frames)) for (const frame of next.frames) if (Array.isArray(frame?.pixels)) own(frame, 'recipe');
   const refuse = (where, frame, verb, count) => {
+    if (!ledger) fail(where, tooManyCorrections(frame, verb, count, corrections(frame), []));
     const parts = new Map();
     for (const source of ledger.get(frame)?.owners ?? []) parts.set(source, (parts.get(source) ?? 0) + 1);
     fail(where, tooManyCorrections(frame, verb, count, parts.get('recipe') ?? 0, [...parts].filter(([source]) => source !== 'recipe').sort((a, b) => a[0] - b[0])));
   };
+  // Only a newly merged list belongs to this frame alone. Successive canvas edits can replace
+  // its entries by position. A structural edit may change a nested coordinate or share a list.
+  let previous;
   let work = 0;
   const apply = (change, i) => {
     const where = `changes[${i}]`;
     if (!isObject(change)) fail(where, 'expected an object such as {"set": "frames[idle].duration", "value": 120}');
-    for (const key of Object.keys(change)) if (![...VERBS, 'scope', 'value'].includes(key)) fail(`${where}.${key}`, 'unknown field in patch: a change is {"set": "<path>", "value": …}, {"insert": "<path>", "value": …} or {"remove": "<path>"}, or paint, grid, move, recolor or cleanup with a frame path');
+    for (const key of Object.keys(change)) if (!CHANGE_FIELDS.includes(key)) fail(`${where}.${key}`, 'unknown field in patch: a change is {"set": "<path>", "value": …}, {"insert": "<path>", "value": …} or {"remove": "<path>"}, or paint, grid, move, recolor or cleanup with a frame path');
     const verbs = VERBS.filter(verb => change[verb] !== undefined);
     if (verbs.length !== 1) fail(where, 'use exactly one of set, insert, remove, paint, grid, move, recolor or cleanup');
     const [verb] = verbs, target = `${where}.${verb}`;
     const painting = CANVAS.includes(verb);
+    if (!painting) previous = undefined;
     work += estimate(next, change);
     if (work > budget) fail(where, 'regional edit work exceeds 67,108,864 estimated pixels; split the batch');
     if (change.scope !== undefined && (!painting || !['frame', 'inherited'].includes(change.scope))) fail(`${where}.scope`, 'paint/grid/move/recolor/cleanup scope must be frame or inherited (default)');
@@ -292,8 +305,9 @@ export function patchRecipe(recipe, changes) {
       const cleaned = verb === 'cleanup' ? cleanupPixels(next, slot, change.value, `${where}.value`) : null;
       const entries = verb === 'paint' ? change.value : cleaned ? cleaned.entries : regionPixels(next, slot, verb, change.value, `${where}.value`);
       if (!Array.isArray(entries) || (verb === 'paint' && (!entries.length || entries.length > FRAME_PIXELS))) fail(`${where}.value`, verb === 'paint' ? PAINT : 'expected a bounded pixel list');
-      const frame = parent[slot];
-      if (frame.pixels !== undefined && (!Array.isArray(frame.pixels) || frame.pixels.some(pixel => !isObject(pixel)))) fail(target, `${path}.pixels must be a list of pixel objects`);
+      const frame = parent[slot], before = frame.pixels;
+      const reuse = previous?.frame === frame && before === previous.list;
+      if (!reuse && before !== undefined && (!Array.isArray(before) || before.some(pixel => !isObject(pixel)))) fail(target, `${path}.pixels must be a list of pixel objects`);
       // A region change past twice a frame's corrections (a move clears and writes each pixel) is refused before its
       // pixels are merged, with the same advice; the count is of the distinct pixels it and the frame would correct.
       if (entries.length > 2 * FRAME_PIXELS) {
@@ -306,21 +320,44 @@ export function patchRecipe(recipe, changes) {
         refuse(`${where}.value`, frame, verb, count);
       }
       // Keep one correction per coordinate. Later paint replaces an earlier correction, without touching layers.
-      const before = frame.pixels, pixels = new Map((before ?? []).map(pixel => [`${pixel.x},${pixel.y}`, pixel])), loaded = pixels.size;
+      const positions = reuse ? previous.positions : new Map(before?.map((pixel, index) => [spot(pixel), index]));
+      const pixels = reuse ? before : [];
+      // Duplicate coordinates keep their first position and their last value.
+      if (!reuse && before !== undefined) for (const [key, index] of positions) {
+        positions.set(key, pixels.length);
+        pixels.push(before[index]);
+      }
+      const loaded = pixels.length, supplied = verb === 'paint';
+      // Region operations generate fresh correction objects and often repeat a single color.
+      let lastColor;
       entries.forEach((pixel, j) => {
         const pp = `${where}.value[${j}]`;
         if (!isObject(pixel)) fail(pp, 'expected a pixel with x, y and color');
-        for (const key of Object.keys(pixel)) if (!['x', 'y', 'color'].includes(key)) fail(`${pp}.${key}`, 'unknown field');
-        for (const [axis, limit] of [['x', next.width], ['y', next.height]]) {
+        for (const key of Object.keys(pixel)) if (!PIXEL_FIELDS.includes(key)) fail(`${pp}.${key}`, 'unknown field');
+        for (const axis of AXES) {
+          const limit = axis === 'x' ? next.width : next.height;
           if (!Number.isInteger(pixel[axis]) || pixel[axis] < 0 || pixel[axis] >= limit) fail(`${pp}.${axis}`, `expected an integer from 0 to ${limit - 1} in canvas coordinates`);
         }
-        parseColor(pixel.color, next.palette ?? {}, `${pp}.color`);
-        pixels.set(`${pixel.x},${pixel.y}`, structuredClone(pixel));
+        const color = pixel.color;
+        if (supplied || color !== lastColor) {
+          parseColor(color, next.palette ?? {}, `${pp}.color`);
+          lastColor = color;
+        }
+        const key = spot(pixel), index = positions.get(key), copy = supplied ? structuredClone(pixel) : pixel;
+        if (index === undefined) { positions.set(key, pixels.length); pixels.push(copy); }
+        else pixels[index] = copy;
       });
       // The limit is on the frame's corrections together, so splitting a change never gets past it: say what does.
-      if (pixels.size > FRAME_PIXELS) refuse(`${where}.value`, frame, verb, pixels.size);
-      if (pixels.size) frame.pixels = [...pixels.values()];
-      merged(frame, i, before, loaded);
+      if (pixels.length > FRAME_PIXELS) refuse(`${where}.value`, frame, verb, pixels.length);
+      if (pixels.length) frame.pixels = pixels;
+      if (ledger) {
+        if (reuse) {
+          const owners = ledger.get(frame).owners;
+          for (let n = loaded; n < pixels.length; n++) owners.push(i);
+        } else if (before === undefined) own(frame, i);
+        else merged(frame, i, before, loaded);
+        previous = { frame, list: pixels, positions };
+      }
       edit.pixels = entries.length;
       if (cleaned) Object.assign(edit, cleaned.summary);
       if (change.scope !== undefined) edit.scope = change.scope;
@@ -336,17 +373,21 @@ export function patchRecipe(recipe, changes) {
             // Named by the palette key that draws it where one does, so a later palette edit still reaches it.
             restore.set(`${x},${y}`, { x, y, color: named(pixelId(original, at)) }); count++;
           }
-          if (count) { next.frames[index].pixels = [...restore.values()]; merged(next.frames[index], i, before, loaded); edit.protected.push({ frame: next.frames[index].name, pixels: count }); }
+          if (count) {
+            next.frames[index].pixels = [...restore.values()];
+            if (ledger) merged(next.frames[index], i, before, loaded);
+            edit.protected.push({ frame: next.frames[index].name, pixels: count });
+          }
         }
       }
     } else if (verb === 'insert') {
       if (!Array.isArray(parent)) fail(target, `insert needs a list position, such as ${path}[-]`);
       parent.splice(slot, 0, structuredClone(change.value));
-      lists.get(parent)?.owners.splice(slot, 0, i);
+      lists?.get(parent)?.owners.splice(slot, 0, i);
     } else if (Array.isArray(parent) || Object.hasOwn(parent, slot)) {
       edit.before = summarize(parent[slot]);
       if (verb === 'set') define(parent, slot, structuredClone(change.value));
-      else if (Array.isArray(parent)) { parent.splice(slot, 1); lists.get(parent)?.owners.splice(slot, 1); }
+      else if (Array.isArray(parent)) { parent.splice(slot, 1); lists?.get(parent)?.owners.splice(slot, 1); }
       else delete parent[slot];
     } else if (verb === 'set') {
       edit.created = true;

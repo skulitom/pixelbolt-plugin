@@ -47,11 +47,14 @@ function surface(model, face, u, row) {
 const normals = [[0, 0, 1], [-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1]];
 const planes = [[[1, 0, 0], [0, 1, 0]], [[0, 1, 0], [0, 0, 1]], [[0, 1, 0], [0, 0, 1]], [[1, 0, 0], [0, 0, 1]], [[1, 0, 0], [0, 0, 1]], [[1, 0, 0], [0, 1, 0]]];
 function surfaceNormals({ width: w, height: h, levels, cells }, grounded) {
-  const known = new Map();
+  // A flat face needs one bit. Only curved faces retain a normal vector.
+  const flats = new Uint8Array(cells.length), curved = new Map();
   const solid = (x, y, z) => x >= 0 && x < w && y >= 0 && y < h && z < levels && (grounded || z >= 0) && cells[(Math.max(z, 0) * h + y) * w + x] !== 0;
   return (index, side) => {
-    const key = index * 8 + side;
-    if (known.has(key)) return known.get(key);
+    const bit = 1 << side;
+    if (flats[index] & bit) return null;
+    const key = index * 8 + side, saved = curved.get(key);
+    if (saved !== undefined) return saved;
     const x = index % w, y = Math.floor(index / w) % h, z = Math.floor(index / (w * h)), [fx, fy, fz] = normals[side];
     const open = (dx, dy, dz) => solid(x + dx, y + dy, z + dz) && !solid(x + dx + fx, y + dy + fy, z + dz + fz);
     let normal = null;
@@ -66,7 +69,7 @@ function surfaceNormals({ width: w, height: h, levels, cells }, grounded) {
       // A sliver the solid round it gives no way out of, or one that points back through its own face, keeps the cube's.
       if (out > 0) normal = [0, 1, 2].map(i => (normals[side][i] * out + planes[side][0][i] * lean[0] + planes[side][1][i] * lean[1]) / length);
     }
-    known.set(key, normal);
+    if (normal) curved.set(key, normal); else flats[index] |= bit;
     return normal;
   };
 }
@@ -108,7 +111,9 @@ function readTones(source, alpha) {
     return tables.get(steps);
   }
   return (model, grounded = true) => {
-    const round = surfaceNormals(model, grounded);
+    // On a filled box at least two voxels thick, each exposed face continues along both axes of its plane.
+    const box = model.width > 1 && model.height > 1 && model.levels > 1 && !model.cells.includes(0);
+    const round = box ? null : surfaceNormals(model, grounded);
     // `turn` takes a direction in a part's own space to the stack's, as its socket has turned it.
     return Object.assign(shader, { fixed: ([nx, ny, nz], most) => moved(Math.max(-most, Math.min(most, stepsOf(nx * x + ny * y + nz * z)))) });
     function shader(angle, turn = null) {
@@ -116,6 +121,7 @@ function readTones(source, alpha) {
       const lit = n => { const [nx, ny, nz] = turn ? turn(n) : n; return tone((c * nx - s * ny) * x + (s * nx + c * ny) * y + nz * z); };
       // The roof, then west, east, north, south and the underside, each by how far it leans to the light as the camera sees it.
       const flat = normals.map(lit);
+      if (!round) return (index, face) => flat[face + 1];
       return (index, face) => {
         const n = round(index, face + 1);
         return n ? lit(n) : flat[face + 1];
@@ -288,9 +294,10 @@ function raster(model, view, angle, pose, budget) {
   const layered = model.translucent || model.geometry.facets.length > 0 || model.parts.length > 0;
   const fragments = layered ? stackFragments(width, height, model.alpha) : null;
   const tones = model.tones?.(angle);
-  const rows = [];
+  const rows = [], row = layered ? null : new Uint16Array(width);
   for (let py = 0; py < height; py++) {
-    const row = new Uint16Array(width).fill(46), sy = (py + .5 - anchor[1]) / resolution / squash;
+    if (row) row.fill(46);
+    const sy = (py + .5 - anchor[1]) / resolution / squash;
     for (let px = 0; px < width; px++) {
       const sx = (px + .5 - anchor[0]) / resolution;
       const ox = pivot[0] + .5 + sx * c * n + sy * s * n - top * vx;
@@ -330,7 +337,7 @@ function raster(model, view, angle, pose, budget) {
       }
     }
     if (visits > budget.left) fail('stack.headings', 'stack exceeds 96 million ray steps; use fewer headings or a lower resolution');
-    if (!layered) rows.push(String.fromCharCode(...row));
+    if (row) rows.push(String.fromCharCode.apply(null, row));
   }
   budget.left -= visits;
   if (!layered) return [{op:'grid', rows}];

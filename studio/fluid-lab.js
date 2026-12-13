@@ -5,7 +5,7 @@ import { compileFluid } from '/fluid.js';
 import { renderProject, buildAtlas } from '/core.js';
 import { animationGIF } from '/gif.js';
 import { FLUID_PRESETS, fluidEffect, fluidSliders, editedSource, gasEdgeNote } from '/fluid-controls.js';
-import { $, toast, download, playButton, labControls, labError, firstLabEffect } from '/page.js';
+import { $, toast, download, playButton, screenZoom, alignScreen, labControls, labError, firstLabEffect } from '/page.js';
 
 const canvas = $('canvas'), context = canvas.getContext('2d');
 const PRESETS = FLUID_PRESETS;
@@ -23,6 +23,7 @@ function draw() {
   const scale = Number($('scale').value);
   canvas.width = project.width; canvas.height = project.height;
   canvas.style.width = `${project.width * scale}px`; canvas.style.height = `${project.height * scale}px`;
+  alignScreen(canvas, scale, screenZoom(scale));
   context.imageSmoothingEnabled = false;
   context.fillStyle = $('backdrop').value; context.fillRect(0, 0, project.width, project.height);
   context.drawImage(frames[position], 0, 0);

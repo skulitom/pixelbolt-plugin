@@ -4,6 +4,7 @@
 // and warnings) without touching argv, stdio, revision stores or output paths. `call` ('cli' or 'mcp') shapes option
 // names in error messages and check fixes so both interfaces stay identical in behavior while keeping their own wording.
 import path from 'node:path';
+export { projectSummary, validateAction } from './validate.js';
 import { PixelError, isObject, renderProject, inspectProject, stackViews, paletteUse, compareProjects, briefDiagnostics, briefComparison, stillsHaveNoAnimation, largestScale, columnsOfCall } from './core.js';
 import { patchRecipe } from './patch.js';
 import { applyOverlay } from './overlays.js';
@@ -15,7 +16,7 @@ import { createBundle, describeAnimations } from './export.js';
 import { animationGIF, STILLS_GIF_NOTE } from './gif.js';
 import { readExpect, checkDelivery } from './check.js';
 import { revisionIdFromText } from './revisions.js';
-import { createSequence, createSceneSequence, createBodiesSequence, createPowderSequence, frameGrid } from './sequence.js';
+import { createSequence, createSceneSequence, createBodiesSequence, createPowderSequence } from './sequence.js';
 import { readSize, resizeRecipe, resizeWarning, resizeMargins, keepFrames, keepAnimations } from './resize.js';
 import { tilemapOf } from './autotile.js';
 import { testMapScale } from './terrain.js';
@@ -33,30 +34,8 @@ const FORMAT_LIST = 'pixelforge-poses, pixelforge-autotile, pixelforge-fx, pixel
 const optionName = (call, key) => (call === 'cli' ? `--${key}` : key);
 const refuse = (call, key, message) => { throw call === 'cli' ? new Error(message) : new PixelError(key, message); };
 
-// Shared project summary fields returned by validate, inspect, compile and render.
-export const projectSummary = (project, recipe) => ({
-  name: project.name,
-  width: project.width,
-  height: project.height,
-  frames: project.frames.length,
-  ...describeAnimations(project, recipe),
-  warnings: project.warnings,
-  ...(project.clipping && { clipping: project.clipping }),
-  ...(project.clippingOmitted && { clippingOmitted: project.clippingOmitted })
-});
-
 // What an imported PNG is named when no explicit name is given, if its basename is a valid recipe name.
 export const nameFromFile = file => path.basename(file).replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[^A-Za-z]+/, '').slice(0, 64) || undefined;
-
-// Validates and renders a recipe, optionally checking frame durations against a video frame rate.
-export function validateAction(recipe, { fps } = {}) {
-  const project = renderProject(recipe);
-  return {
-    project,
-    summary: projectSummary(project, recipe),
-    ...(fps !== undefined && { frameGrid: frameGrid(project, fps) })
-  };
-}
 
 // Compiles a source format (or shipped preset) to a recipe, applying optional animation filter, frame thinning,
 // canvas resize and autotile test-map rendering.
@@ -115,19 +94,26 @@ export function patchAction(base, { changes, overlay, imageWhenUnchanged = false
   return { recipe, edits, rebased: Boolean(applied.rebased), before, after, image, report, comparison: briefComparison(report) };
 }
 
+// Load the detectors only for a diagnostic request. The in-memory action remains synchronous, including
+// for browser-like callers that supply their own measurements or ask only for the original frame counts.
+export async function inspectCommand(recipe, options = {}) {
+  const measure = options.inspection?.diagnostics === true ? await import('./pixel-faults.js') : undefined;
+  return inspectAction(recipe, options, measure);
+}
+
 // Renders a recipe and runs one of the four inspection modes (walks, poseSheet, motion, or contact sheet),
 // with optional beside stacking, reference comparison, diagnostics briefing and palette usage report.
-export function inspectAction(recipe, { layers, walks = false, poseSheet, motion, inspection = {}, metadata, reference, beside = [], palette = false, full = false, call = 'mcp', label, formatBesideName, formatBesideError } = {}) {
+export function inspectAction(recipe, { layers, walks = false, poseSheet, motion, inspection = {}, metadata, reference, beside = [], palette = false, full = false, call = 'mcp', label, formatBesideName, formatBesideError } = {}, pixelFaults) {
   const layerOptions = layers === undefined ? {} : { layers };
   const owners = walks || inspection.view === 'parts' || Boolean(motion) || palette === true;
-  const project = renderProject(recipe, { ...layerOptions, ...(owners && { owners: true }) });
+  const project = renderProject(recipe, { ...layerOptions, ...(owners && { owners: true }) }, pixelFaults?.cellOrigins(recipe));
   const comparison = reference === undefined ? null : compareProjects(renderProject(reference, layerOptions), project);
   const share = beside.length ? { sheets: Math.min(9, beside.length + 1) } : undefined;
   let view;
   if (walks) view = inspectWalks(project, inspection, metadata, recipe);
   else if (poseSheet !== undefined) view = inspectPoseSheet(project, poseSheet, inspection);
   else if (motion) view = inspectMotion(project, { ...motion, metadata }, recipe);
-  else view = inspectProject(project, inspection, share);
+  else view = inspectProject(project, inspection, pixelFaults ? { ...share, pixelFaults: pixelFaults.pixelFaults } : share);
   let drawn = view;
   if (beside.length) {
     if (inspection.native || inspection.grid) {
@@ -143,12 +129,15 @@ export function inspectAction(recipe, { layers, walks = false, poseSheet, motion
     drawn = stackViews([{ ...view, name: label ?? project.name }, ...others]);
   }
   if (drawn.diagnostics && !full) drawn.diagnostics = briefDiagnostics(drawn.diagnostics);
+  if (view.guides && view.sheet.scale > 1 && !drawn.diagnostics?.findings.some(f => f.code === 'mixed-size')) {
+    project.warnings.push(overlayWarning);
+  }
   return { project, view, drawn, comparison, ...(palette === true && { palette: paletteUse(project) }) };
 }
 
 // Prepares an export bundle, optional normal pass, optional GIFs (checking the 64 MP per-render GIF budget
 // before encoding any), optional contact-sheet view and delivery check — all in memory before writing files.
-export async function renderAction(sourceRecipe, { scale, columns, normal: normalDocument, animation, gif, gifScalePath, expect: rawExpect, call = 'mcp', checkStillsAnimation = false, previewView = false } = {}) {
+export async function renderAction(sourceRecipe, { scale, columns, normal: normalDocument, animation, gif, gifScalePath, expect: rawExpect, call = 'mcp', checkStillsAnimation = false, previewView = false, reportGrid = false } = {}) {
   const expect = rawExpect === undefined ? undefined : readExpect(rawExpect, sourceRecipe);
   if (columns !== undefined && sourceRecipe?.sheet?.trim === true) {
     refuse(call, 'columns', `${optionName(call, 'columns')} lays the sheet out as a grid, and this recipe's sheet.trim packs each frame by its visible bounds, which ignores columns; ${call === 'cli' ? 'set sheet.trim to false in the input recipe' : 'pixel_patch {"set": "sheet.trim", "value": false}'} first`);
@@ -160,7 +149,8 @@ export async function renderAction(sourceRecipe, { scale, columns, normal: norma
     ? { ...sourceRecipe, sheet: { ...sourceRecipe.sheet, ...forExport } }
     : sourceRecipe;
   const normal = normalDocument === undefined ? undefined : normalDocument?.format === 'pixelforge-normals' ? COMPILERS['pixelforge-normals'](normalDocument).recipe : normalDocument;
-  const bundle = await createBundle(recipe, { normal }).catch(error => { throw columns === undefined ? error : columnsOfCall(error, optionName(call, 'columns')); });
+  const measurements = reportGrid ? await import('./pixel-faults.js') : undefined;
+  const bundle = await createBundle(recipe, { normal, origins: measurements?.cellOrigins(recipe) }).catch(error => { throw columns === undefined ? error : columnsOfCall(error, optionName(call, 'columns')); });
   if (checkStillsAnimation && animation !== undefined && bundle.still) throw new PixelError('animation', stillsHaveNoAnimation('choose', bundle.project.stillTiles));
   const view = previewView ? inspectProject(bundle.project, { ...(animation !== undefined && { animation }), maxCells: 256 }) : null;
   if (columns !== undefined && columns > bundle.project.frames.length) {
@@ -183,10 +173,13 @@ export async function renderAction(sourceRecipe, { scale, columns, normal: norma
   }
   const gifs = wantsGif && !bundle.still ? Object.keys(bundle.project.animations).map(name => animationGIF(bundle.project, name, gif)) : [];
   const gifNotes = gifs.flatMap(item => item.notes.map(text => `${item.animation}: ${text}`)).slice(0, 16);
-  const check = checkDelivery(bundle.project, { recipe, gifs: (call === 'mcp' || wantsGif) && !bundle.still ? gifs : undefined, expect, animation, call, scale, recipeScale,
+  const gridFaults = measurements?.gridFaults;
+  const check = checkDelivery(bundle.project, { recipe, gridFaults, gifs: (call === 'mcp' || wantsGif) && !bundle.still ? gifs : undefined, expect, animation, call, scale, recipeScale,
     getRevision: () => revisionIdFromText(JSON.stringify(recipe)) });
   return { recipe, bundle, view, gifs, gifNotes, check };
 }
+
+const overlayWarning = 'mixed-size: review marks use screen pixels over the enlarged artwork.';
 
 // Renders one frame and enlarged review image of a resolved scene document.
 export function sceneViewAction(document, { time = 0, lit = true, density = false, view = 'color', scale, guides, sourceWarnings } = {}) {
@@ -194,6 +187,7 @@ export function sceneViewAction(document, { time = 0, lit = true, density = fals
   const frame = renderScene(scene, { time, lit, density, depth: view === 'depth' });
   const resolvedScale = scale ?? Math.max(1, Math.min(8, Math.floor(768 / Math.max(frame.width, frame.height))));
   const image = sceneImage(frame, { mode: view, scale: resolvedScale, ...(guides !== undefined && { guides }) });
+  if (image.mixedSize && !frame.warnings.some(note => note.startsWith('mixed-size:'))) frame.warnings.push(overlayWarning);
   const summary = {
     name: document.name,
     width: frame.width,
@@ -214,7 +208,7 @@ export function sceneViewAction(document, { time = 0, lit = true, density = fals
 }
 
 // Imports a PNG buffer as an ordinary recipe or (with cutout) an editable pose source + compiled recipe.
-export function importAction(bytes, { name, file, atlas, frame, padding, frames, cutout, framePath = 'frame' } = {}) {
+export function importAction(bytes, { name, file, atlas, frame, padding, frames, cutout, pixelize, colors, pitch, align, names, framePath = 'frame' } = {}) {
   const readPNG = cutout === undefined ? importPNG : importCutoutPNG;
   const resolvedName = name ?? (file ? nameFromFile(file) : undefined);
   return readPNG(bytes, {
@@ -223,12 +217,17 @@ export function importAction(bytes, { name, file, atlas, frame, padding, frames,
     ...(frame !== undefined && { frame: readSize(frame, framePath) }),
     ...(padding !== undefined && { padding }),
     ...(frames !== undefined && { frames }),
+    ...(pixelize !== undefined && { pixelize }),
+    ...(colors !== undefined && { colors }),
+    ...(pitch !== undefined && { pitch }),
+    ...(align !== undefined && { align }),
+    ...(names !== undefined && { names }),
     ...(cutout !== undefined && { cutout })
   });
 }
 
 // Builds a numbered-PNG video frame sequence for a recipe, source format or scene.
-export function sequenceAction(document, settings, { stream = false, budget, command, animationPath, sourceWarnings } = {}) {
+export function sequenceAction(document, settings, { stream = false, budget, command, animationPath, sourceWarnings, measurements } = {}) {
   const format = document?.format;
   if (format === 'pixelforge-bodies') return createBodiesSequence(document, settings, { ...(stream && { stream }), ...(budget !== undefined && { budget }), ...(command !== undefined && { command }) });
   if (format === 'pixelforge-powder') return createPowderSequence(document, settings, { ...(stream && { stream }), ...(budget !== undefined && { budget }), ...(command !== undefined && { command }) });
@@ -236,5 +235,5 @@ export function sequenceAction(document, settings, { stream = false, budget, com
   const compiled = format === 'pixelforge-fx'
     ? compilePreset(document, { animation: settings.animation, ...(animationPath && { animationPath }) }).recipe
     : Object.hasOwn(COMPILERS, format ?? '') ? COMPILERS[format](document).recipe : document;
-  return createSequence(renderProject(compiled), settings);
+  return createSequence(renderProject(compiled, {}, measurements?.cellOrigins(compiled)), settings, measurements?.pitchNote);
 }

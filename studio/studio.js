@@ -7,7 +7,7 @@ import { compileStack, prepareStack } from '/stack.js';
 import { stackEditor } from '/stack-editor.js';
 import { compileWaves } from '/wave.js';
 import { inspectMotion } from '/motion.js';
-import { $, toast, download, playButton } from '/page.js';
+import { $, toast, download, playButton, screenZoom, alignScreen } from '/page.js';
 
 const source = $('source'), canvas = $('canvas'), context = canvas.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -179,14 +179,16 @@ function render() {
   native.parentElement.hidden = isLarge(project) || project.height > 38; // 59 px bar minus padding and border.
   if (!native.parentElement.hidden) { native.width = project.width; native.height = project.height; native.getContext('2d').drawImage(frameImages[selected], 0, 0); }
   const fit = Math.max(1, Math.floor(($('artboard').clientWidth - 48) / width));
-  const displayScale = zoom === 'fit' ? fittedScale(width, height) : isSheet || isMotion ? Math.min(zoom, fit) : zoom;
-  shownScale = displayScale;
-  canvas.style.width = `${width * displayScale}px`; canvas.style.height = `${height * displayScale}px`;
-  canvas.classList.toggle('smooth', displayScale < 1 && !stackOpen);
+  const requested = zoom === 'fit' ? fittedScale(width, height) : isSheet || isMotion ? Math.min(zoom, fit) : zoom;
+  const displayScale = screenZoom(requested, zoom === 'fit');
+  shownScale = requested;
+  canvas.style.width = `${width * requested}px`; canvas.style.height = `${height * requested}px`;
+  canvas.classList.toggle('smooth', requested < 1 && !stackOpen);
+  alignScreen($('canvas-wrap'), requested, displayScale);
   if (stackOpen) stackTools.heading(selected, !isSheet && !isMotion ? context : null);
   const board = $('artboard');
   board.classList.toggle('pannable', board.scrollWidth > board.clientWidth || board.scrollHeight > board.clientHeight);
-  $('canvas-wrap').style.setProperty('--pixel-size', `${displayScale}px`);
+  $('canvas-wrap').style.setProperty('--pixel-size', `${requested}px`);
   $('canvas-wrap').classList.toggle('grid', $('grid').getAttribute('aria-pressed') === 'true' && displayScale >= 1);
   $('frame-counter').textContent = `${String(position + 1).padStart(2, '0')} / ${String(animation.frames.length).padStart(2, '0')}`;
   const neighbors = animationNeighbors(animation, position);

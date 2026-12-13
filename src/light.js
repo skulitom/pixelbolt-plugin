@@ -141,13 +141,41 @@ export function lightCodes(shine, lit, kinds, width, height) {
   return codes;
 }
 
+// Crop a canvas of UTF-16 palette keys to the cells that draw and count those cells.
+// A mask sees the codes in row order in both passes, including the readback of each cropped row.
+export function croppedGrid(codes, width, height, keep = null) {
+  let x0 = width, y0 = height, x1 = -1, y1 = -1, pixels = 0;
+  if (codes) for (let c = 0; c < codes.length; c++) if (codes[c] && (!keep || keep(c))) {
+    const x = c % width, y = (c - x) / width;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    pixels++;
+  }
+  if (x1 < 0) return { op: null, pixels: 0 };
+  const rows = [], row = new Uint16Array(x1 - x0 + 1), empty = '.'.repeat(row.length);
+  for (let y = y0; y <= y1; y++) {
+    const start = y * width + x0;
+    let blank = true;
+    for (let x = 0; x < row.length; x++) {
+      const c = start + x, code = codes[c];
+      row[x] = code && (!keep || keep(c)) ? code : 46;
+      if (row[x] !== 46) blank = false;
+    }
+    if (blank) rows.push(empty);
+    else if (row.length <= 4096) rows.push(String.fromCharCode.apply(null, row));
+    else {
+      let text = '';
+      for (let x = 0; x < row.length; x += 4096) text += String.fromCharCode.apply(null, row.subarray(x, x + 4096));
+      rows.push(text);
+    }
+  }
+  return { op: { op: 'grid', x: x0, y: y0, rows }, pixels };
+}
+
 // Palette codes over a canvas as a grid operation cropped to what they draw, or null if they draw nothing; with `keep`,
 // only the pixels it passes.
 export function codeGrid(codes, width, height, keep = null) {
-  let x0 = width, y0 = height, x1 = -1, y1 = -1;
-  if (codes) for (let c = 0; c < codes.length; c++) if (codes[c] && (!keep || keep(c))) { const x = c % width, y = (c - x) / width; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  if (x1 < 0) return null;
-  const rows = [];
-  for (let y = y0; y <= y1; y++) { let row = ''; for (let x = x0; x <= x1; x++) { const c = y * width + x, code = codes[c]; row += code && (!keep || keep(c)) ? String.fromCharCode(code) : '.'; } rows.push(row); }
-  return { op: 'grid', x: x0, y: y0, rows };
+  return croppedGrid(codes, width, height, keep).op;
 }

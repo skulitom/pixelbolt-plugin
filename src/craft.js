@@ -151,13 +151,18 @@ export function traceLine(x, y, x2, y2, visit) {
 }
 
 // ---- Colour distance --------------------------------------------------------------------------------------------
+// Red-mean distance before taking the square root. Keep this scale for both palette matching and ramp measurements.
+export function colorDistanceSquared(rgb, c) {
+  const mean = (rgb[0] + c[0]) / 2, dr = rgb[0] - c[0], dg = rgb[1] - c[1], db = rgb[2] - c[2];
+  return (512 + mean) * dr * dr + 1024 * dg * dg + (767 - mean) * db * db;
+}
+
 // The one of `candidates` (RGB triples) nearest `rgb` by the red-mean weighted distance, which follows how far apart
 // colours look much better than plain RGB and needs only + − ×; the first of equally near candidates wins.
 export function nearestColor(rgb, candidates) {
   let best = 0, nearest = Infinity;
   for (let i = 0; i < candidates.length; i++) {
-    const c = candidates[i], mean = (rgb[0] + c[0]) / 2, dr = rgb[0] - c[0], dg = rgb[1] - c[1], db = rgb[2] - c[2];
-    const distance = (512 + mean) * dr * dr + 1024 * dg * dg + (767 - mean) * db * db;
+    const distance = colorDistanceSquared(rgb, candidates[i]);
     if (distance < nearest) { nearest = distance; best = i; }
   }
   return candidates[best];
@@ -174,7 +179,6 @@ export function idsOf(data) {
 }
 
 // ---- Cleanup: doubled corners and stray pixels ---------------------------------------------------------------------
-const FOUR = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 // Proposes fixes on a working copy, in scan order, so the second pixel of a doubled pair is judged after the first.
 // strays: a pixel whose in-canvas eight neighbours all share one other colour takes that colour (noise, pinholes,
 //   isolated specks). An empty pixel closed in by drawn ones of several colours is a pinhole too (where two bands of
@@ -191,13 +195,25 @@ const FOUR = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 // pixels are outline, which are fill) passes `took(index, from, id)`: it is told each change as it is made, the pixel
 // at `index` taking the colour `id` of the in-canvas pixels at `from`, and moves its masks there, so the rest of the
 // passes see the pixel as what it now is.
-export function cleanupIds(ids, width, height, { corners = false, strays = false, allowed = () => true, walls = () => false, took = null } = {}) {
-  const work = Uint32Array.from(ids), kinds = new Map();
+export function cleanupIds(ids, width, height, options = {}) {
+  return cleanupIdsWithScratch(ids, width, height, options);
+}
+
+// A shape animation draws successive frames at the same size. Its Uint32 workspace
+// starts each scan with a full copy of the current IDs, including blank pixels.
+export function cleanupIdsWithScratch(ids, width, height, { corners = false, strays = false, allowed = () => true, walls = () => false, took = null } = {}, scratch) {
+  const work = scratch ?? Uint32Array.from(ids), kinds = new Map();
+  if (scratch) work.set(ids);
   const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? -1 : work[y * width + x]);
   const inCanvas = ([x, y]) => x >= 0 && y >= 0 && x < width && y < height, indexOf = ([x, y]) => y * width + x;
   if (strays) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = y * width + x;
     if (!allowed(i)) continue;
+    // A matching side neighbour rules out a stray of either kind. A coloured cell would
+    // keep its colour, and an empty cell connected along a side is never a pinhole.
+    const here = work[i];
+    if ((x > 0 && work[i - 1] === here) || (x + 1 < width && work[i + 1] === here)
+      || (y > 0 && work[i - width] === here) || (y + 1 < height && work[i + width] === here)) continue;
     let shared = -1, uniform = true;
     for (let dy = -1; dy <= 1 && uniform; dy++) for (let dx = -1; dx <= 1; dx++) {
       const n = dx || dy ? at(x + dx, y + dy) : -1;
@@ -225,13 +241,16 @@ export function cleanupIds(ids, width, height, { corners = false, strays = false
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const i = y * width + x, color = work[i];
       if (!color || !allowed(i)) continue;
-      const arms = FOUR.filter(([dx, dy]) => at(x + dx, y + dy) === color);
-      if (arms.length !== 2) continue;
-      const [[ax, ay], [bx, by]] = arms;
-      if (ax === -bx && ay === -by) continue; // a straight run, not an L
+      const left = x > 0 && work[i - 1] === color, right = x + 1 < width && work[i + 1] === color;
+      if (left === right) continue; // exactly one horizontal arm
+      const up = y > 0 && work[i - width] === color, down = y + 1 < height && work[i + width] === color;
+      if (up === down) continue; // exactly one vertical arm
+      // Keep the original clockwise neighbour order (top, right, bottom, left) for the change callback.
+      const dx = left ? -1 : 1, dy = up ? -1 : 1, verticalFirst = up || left;
+      const ax = verticalFirst ? 0 : dx, ay = verticalFirst ? dy : 0;
+      const bx = verticalFirst ? dx : 0, by = verticalFirst ? 0 : dy;
       if (at(x + ax + bx, y + ay + by) === color) continue; // part of a 2×2 block: a filled area
-      const run = (dx, dy) => { let n = 1; while (at(x + dx * (n + 1), y + dy * (n + 1)) === color) n++; return n; };
-      if (Math.min(run(ax, ay), run(bx, by)) !== 1) continue;
+      if (at(x + 2 * ax, y + 2 * ay) === color && at(x + 2 * bx, y + 2 * by) === color) continue; // both arms extend
       const beyond = [[x - ax, y - ay], [x - bx, y - by], [x - ax - bx, y - ay - by]];
       if (beyond.some(([px, py]) => px >= 0 && py >= 0 && px < width && py < height && walls(py * width + px))) continue;
       const outside = beyond.map(([px, py]) => at(px, py)).filter(n => n >= 0);

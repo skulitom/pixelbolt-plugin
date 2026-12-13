@@ -336,17 +336,28 @@ function arcKey(tracks, landings, width) {
 // One cycle's path of each tracked point through every displayed frame, joined in play order (and back to the start
 // in a loop), over the first pose, with rings where feet land. Returns how many samples it could not draw: those with
 // no point, or too far off the canvas.
-function drawArcs(put, [ox, oy], { entries, tracks, landings, key, magnification: m, loop, ground, w, h }) {
+function drawArcs(put, data, width, [ox, oy], { entries, tracks, landings, key, magnification: m, loop, ground, w, h }) {
   const panelWidth = (w + 2) * m, panelHeight = (h + 2) * m;
   const dot = (x, y, color) => { if (x >= 0 && y >= 0 && x < panelWidth && y < panelHeight) put(ox + x, oy + y, color); };
-  for (let y = 0; y < panelHeight; y++) for (let x = 0; x < panelWidth; x++) put(ox + x, oy + y, ARC_PANEL);
-  const figure = entries[0].frame.data;
-  for (let sy = 0; sy < h; sy++) for (let sx = 0; sx < w; sx++) {
-    const i = (sy * w + sx) * 4;
-    if (!figure[i + 3]) continue;
-    // Muted: a sixth of its brightness over the panel's slate.
-    const lift = Math.floor(((54 * figure[i] + 183 * figure[i + 1] + 19 * figure[i + 2]) >> 8) * figure[i + 3] / (255 * 6)), color = [38 + lift, 48 + lift, 60 + lift, 255];
-    for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) dot((sx + 1) * m + x, (sy + 1) * m + y, color);
+  const figure = entries[0].frame.data, words = new Uint32Array(data.buffer);
+  // The layout fits the complete panel. Draw one scanline per source row, including
+  // the slate border, then repeat it vertically before adding the ground and tracks.
+  const first = oy * width + ox;
+  data.set(ARC_PANEL, first * 4);
+  const slate = words[first];
+  for (let band = 0; band < h + 2; band++) {
+    const row = first + band * m * width;
+    words.fill(slate, row, row + panelWidth);
+    if (band > 0 && band <= h) for (let sx = 0; sx < w; sx++) {
+      const i = ((band - 1) * w + sx) * 4;
+      if (!figure[i + 3]) continue;
+      // Muted: a sixth of its brightness over the panel's slate.
+      const lift = Math.floor(((54 * figure[i] + 183 * figure[i + 1] + 19 * figure[i + 2]) >> 8) * figure[i + 3] / (255 * 6));
+      const pixel = row + (sx + 1) * m, at = pixel * 4;
+      data[at] = 38 + lift; data[at + 1] = 48 + lift; data[at + 2] = 60 + lift; data[at + 3] = 255;
+      words.fill(words[pixel], pixel + 1, pixel + m);
+    }
+    for (let dy = 1; dy < m; dy++) words.copyWithin(row + dy * width, row, row + panelWidth);
   }
   if (ground !== null) for (let x = 0; x < panelWidth; x++) dot(x, (ground + 2) * m, ARC_GROUND);
   const at = p => [(p[0] + 1) * m + (m >> 1), (p[1] + 1) * m + (m >> 1)], drawable = p => p && p[0] >= -1 && p[1] >= -1 && p[0] <= w && p[1] <= h;
@@ -457,11 +468,18 @@ function motionStrip(project, entries, motion, requestedScale, background, metad
   fillColor(data, bg);
   const pixel = (x, y, color) => { if (x >= 0 && y >= 0 && x < width && y < height) data.set(color, (y * width + x) * 4); };
   const draw = (entry, x, y) => {
+    const source = entry.frame.data;
     if (motion.ground !== null) for (let gx = x; gx < x + w; gx++) pixel(gx, y + motion.ground + 1, [80, 100, 115, 255]);
     for (let sy = 0; sy < h; sy++) for (let sx = 0; sx < w; sx++) {
-      const from = (sy * w + sx) * 4, to = ((y + sy) * width + x + sx) * 4, alpha = entry.frame.data[from + 3] / 255, outAlpha = alpha + data[to + 3] / 255 * (1 - alpha);
-      if (!alpha) continue;
-      for (let c = 0; c < 3; c++) data[to + c] = outAlpha ? Math.round((entry.frame.data[from + c] * alpha + data[to + c] * data[to + 3] / 255 * (1 - alpha)) / outAlpha) : 0;
+      const from = (sy * w + sx) * 4, opacity = source[from + 3];
+      if (!opacity) continue;
+      const to = ((y + sy) * width + x + sx) * 4;
+      if (opacity === 255) {
+        data[to] = source[from]; data[to + 1] = source[from + 1]; data[to + 2] = source[from + 2]; data[to + 3] = 255;
+        continue;
+      }
+      const alpha = opacity / 255, outAlpha = alpha + data[to + 3] / 255 * (1 - alpha);
+      for (let c = 0; c < 3; c++) data[to + c] = outAlpha ? Math.round((source[from + c] * alpha + data[to + c] * data[to + 3] / 255 * (1 - alpha)) / outAlpha) : 0;
       data[to + 3] = Math.round(outAlpha * 255);
     }
     for (const marker of entry.markers) if (entry.contacts?.includes(marker.name)) {
@@ -478,7 +496,7 @@ function motionStrip(project, entries, motion, requestedScale, background, metad
   });
   let arcsReport;
   if (arcs) {
-    const origin = [panelWidth + 2, timingHeight], skipped = drawArcs(pixel, origin, { entries, tracks, landings, key, magnification, loop: motion.loop, ground: motion.ground, w, h });
+    const origin = [panelWidth + 2, timingHeight], skipped = drawArcs(pixel, data, width, origin, { entries, tracks, landings, key, magnification, loop: motion.loop, ground: motion.ground, w, h });
     arcsReport = {
       shown: true, origin, width: arcsWidth, height: (h + 2) * magnification, magnification, figure: entries[0].frame.name,
       mapping: 'panel x = origin[0] + (x + 1) * magnification + floor(magnification / 2), and likewise y',

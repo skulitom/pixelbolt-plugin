@@ -6,8 +6,9 @@
 // ordinary recipe. Browser-compatible and deterministic: + − × ÷ and sqrt, craft's polynomial trigonometry and seeded
 // hashing, so every engine draws the same pixels.
 import { fail, isObject } from './core.js';
+import { codeGrid } from './light.js';
 import { fields, number, integer, pair } from './authoring.js';
-import { patternProblem, ditherThreshold, cleanupIds, traceLine, hash, random, sinDeg, cosDeg, ease, EASINGS } from './craft.js';
+import { patternProblem, ditherThreshold, cleanupIdsWithScratch, traceLine, hash, random, sinDeg, cosDeg, ease, EASINGS } from './craft.js';
 
 export const SHAPE_KINDS = ['ring', 'slash', 'beam', 'bolt', 'glyph', 'star', 'burst', 'stream', 'aura', 'trail'];
 const LIMITS = { layers: 16, looks: 8, colors: 8 };
@@ -872,7 +873,7 @@ function replayLook(look, lookIndex, record, memory, N, chars, owner, side) {
 // The look's field at (x, y), between pixels, zero off the canvas.
 function between(field, width, height, x, y) {
   const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
-  const v = (a, b) => (a >= 0 && b >= 0 && a < width && b < height ? field[b * width + a] : 0);
+  const v = (a, b) => (a >= 0 && b >= 0 && a < width && b < height ? (field[b]?.[a] ?? 0) : 0);
   return (v(i, j) * (1 - fx) + v(i + 1, j) * fx) * (1 - fy) + (v(i, j + 1) * (1 - fx) + v(i + 1, j + 1) * fx) * fy;
 }
 function band(value, thresholds) {
@@ -896,14 +897,21 @@ function band(value, thresholds) {
 // spanning the loop goes on to the end of its cycle (progress 1), and any other draws as it does in frame 0.
 // With `memory` (holdBands()), frames drawn one after another in order hold their bands: in a look with a hold, a pixel
 // goes back to the band it just left only once the field has passed the threshold between them by the look's margin.
-export function renderShapes(shapes, f, width, height, blobs = [], work = { spent: 0 }, front = false, split = false, wrap = 0, memory = null) {
-  const N = width * height, chars = new Uint16Array(N), owner = new Uint8Array(N), side = split ? new Uint8Array(N) : null;
+export function renderShapes(shapes, f, width, height, blobs = [], work = { spent: 0 }, front = false, split = false, wrap = 0, memory = null, canvas = {}) {
+  const N = width * height;
+  // One effect draws every frame at the same size. Only its editable grids and taped bands escape.
+  const chars = (canvas.chars ??= new Uint16Array(N)).fill(0);
+  const owner = (canvas.owner ??= new Uint8Array(N)).fill(0);
+  const side = split ? (canvas.side ??= new Uint8Array(N)).fill(0) : null;
+  const fieldRows = canvas.fieldRows ??= [], scratchRows = canvas.scratchRows ??= [];
+  // Each row starts clear on its first visit in this layer or look.
+  const clearRow = (rows, y) => (rows[y] ??= new Float64Array(width)).fill(0);
   let drawn = false;
   shapes.looks.forEach((look, lookIndex) => {
     if (look.front !== front) return;
     // A held loop's frame drawn from what painting it noted (memory.replay, see holdBands), without painting again.
     if (memory && memory.replay) { if (replayLook(look, lookIndex, memory.replay[lookIndex], memory, N, chars, owner, side)) drawn = true; return; }
-    const field = new Float64Array(N), scratch = new Float64Array(N), best = split ? new Float64Array(N) : null, from = split ? new Uint8Array(N) : null;
+    const field = [], best = split ? new Float64Array(N) : null, from = split ? new Uint8Array(N) : null;
     let any = false;
     for (const layer of shapes.layers) {
       const g = wrap && f >= wrap && !layer.cycle ? f - wrap : f;
@@ -914,10 +922,15 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
       const along = layer.curved ? curveSample : sample;
       const walked = layer.walk ? layer.walk(q) : null;
       const dx = walked ? walked[0] : layer.driftKeys ? along(layer.driftKeys[0], q) : layer.drift[0] * q, dy = walked ? walked[1] : layer.driftKeys ? along(layer.driftKeys[1], q) : layer.drift[1] * q, cx = layer.at[0] + dx, cy = layer.at[1] + dy;
-      scratch.fill(0);
+      const scratch = [];
       // A floor cuts the layer off below its row: a disc becomes a dome, a ring an arch.
       const bottom = layer.floor === null ? height - 1 : Math.min(height - 1, Math.floor(layer.floor));
-      const put = (i, j, value) => { if (i >= 0 && j >= 0 && i < width && j <= bottom) { const c = j * width + i; if (value > scratch[c]) scratch[c] = value; } };
+      const put = (i, j, value) => {
+        if (i >= 0 && j >= 0 && i < width && j <= bottom && value > 0) {
+          const row = scratch[j] ??= clearRow(scratchRows, j);
+          if (value > row[i]) row[i] = value;
+        }
+      };
       // Painters visit only the canvas (width × rows down to bottom) and count what they visit.
       put.width = width; put.bottom = bottom;
       put.spend = n => spendWork(work, n, layer.path);
@@ -928,17 +941,24 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
       // What a painter reads at the end of the frame (a stream's head and tail, a reveal) wraps round a cycle as well.
       const end = (k + 1) / (layer.t1 - layer.t0);
       PAINTERS[layer.kind](shaped, { k, p, end: wrap && layer.cycle && end > 1 ? end - 1 : end, q, cx, cy, dx, dy, f: g, noise, frame: frameOf(shaped, cx, cy) }, put, width, height);
-      for (let c = 0; c < N; c++) {
-        let value = scratch[c] * power;
-        if (value <= 0) continue;
-        if (layer.grain) {
-          // In a turned copy the grain turns too, so every direction breaks up as the drawn one does.
-          const [gx, gy] = layer.unturn ? layer.unturn([c % width - dx, Math.floor(c / width) - dy]) : [c % width - round(dx), Math.floor(c / width) - round(dy)];
-          value *= 1 - noise * (flow ? flowing(flow, gx, gy) : layer.grain(256 + gx, 256 + gy));
+      // A missing row holds only zero. Positive samples combine in their original layer and pixel order.
+      for (let j = 0; j < scratch.length; j++) {
+        const row = scratch[j];
+        if (!row) continue;
+        const values = field[j] ??= clearRow(fieldRows, j);
+        for (let i = 0; i < width; i++) {
+          const c = j * width + i;
+          let value = row[i] * power;
+          if (value <= 0) continue;
+          if (layer.grain) {
+            // In a turned copy the grain turns too, so every direction breaks up as the drawn one does.
+            const [gx, gy] = layer.unturn ? layer.unturn([c % width - dx, Math.floor(c / width) - dy]) : [c % width - round(dx), Math.floor(c / width) - round(dy)];
+            value *= 1 - noise * (flow ? flowing(flow, gx, gy) : layer.grain(256 + gx, 256 + gy));
+          }
+          values[i] = layer.blend === 'add' ? values[i] + value : Math.max(values[i], value);
+          if (split && value > best[c]) { best[c] = value; from[c] = layer.depth === 'back' || (layer.depth === 'split' && Math.floor(c / width) < cy) ? 1 : 2; }
+          any = true;
         }
-        field[c] = layer.blend === 'add' ? field[c] + value : Math.max(field[c], value);
-        if (split && value > best[c]) { best[c] = value; from[c] = layer.depth === 'back' || (layer.depth === 'split' && Math.floor(c / width) < cy) ? 1 : 2; }
-        any = true;
       }
     }
     for (const blob of blobs) {
@@ -949,7 +969,8 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
         const dx = i - blob.x, dy = j - blob.y, d2 = dx * dx + dy * dy;
         if (d2 >= r2) continue;
         const k = 1 - d2 / r2, value = blob.power === undefined ? k * k : k * k * blob.power, c = j * width + i;
-        field[c] += value;
+        const values = field[j] ??= clearRow(fieldRows, j);
+        values[i] += value;
         if (split && value > best[c]) { best[c] = value; from[c] = blob.back ? 1 : 2; }
         any = true;
       }
@@ -969,52 +990,62 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
       return;
     }
     const lowest = thresholds[0] - dither * gaps[0] - (held ? margins[0] : 0);
-    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-      const c = j * width + i, value = field[c];
-      if (value <= 0 || value < lowest) {
-        // Below every band: nothing to show, but a pixel the field reached is known to be empty.
-        if (held) { held.band[c] = value > 0 ? holdBand(held.band[c], 0, -1, false) : UNSEEN; if (shade) held.shade[c] = UNSEEN; if (lit) held.lit[c] = UNSEEN; }
-        if (reads && value > 0) reads.band[c] = 0;
+    for (let j = 0; j < height; j++) {
+      const values = field[j];
+      if (!values) {
+        if (held) for (const [name] of channels) held[name].fill(UNSEEN, j * width, (j + 1) * width);
         continue;
       }
-      const feather = (1 - threshold(i, j)) * dither, free = !held || (loose !== undefined && loose[c] === 1);
-      let level = 0;
-      while (level < thresholds.length && value >= thresholds[level] - feather * gaps[level]) level++;
-      if (held) {
-        // The threshold the field is within the margin of, if any: the last one it passed, or the first it missed.
-        const zone = level && value - (thresholds[level - 1] - feather * gaps[level - 1]) < margins[level - 1] ? level - 1
-          : level < thresholds.length && thresholds[level] - feather * gaps[level] - value <= margins[level] ? level : -1;
-        if (reads) reads.band[c] = level | ((zone + 1) << 4);
-        held.band[c] = holdBand(held.band[c], level, zone, free);
-        level = held.band[c] & 15;
-      } else if (plain) plain.band[c] = level;
-      // Lit and shade bands recolour the look's own pixels by how far its field falls two pixels toward the light
-      // (and away from it): a highlight on the rim that faces the light, a shadow side opposite. They hold as the bands
-      // do, and while a loop is being settled they are read under every pixel the look might draw.
-      let code = level ? codes[level - 1] : 0;
-      for (let k = 1; k < channels.length; k++) {
-        const [name, ring, toward] = channels[k];
-        if (!level && !reads) { if (held) held[name][c] = UNSEEN; continue; }
-        const share = 1 - between(field, width, height, i + toward * reach * lx, j + toward * reach * ly) / value;
-        let s = band(share, ring.thresholds);
+      for (let i = 0; i < width; i++) {
+        const c = j * width + i, value = values[i];
+        if (value <= 0 || value < lowest) {
+          // Below every band: nothing to show, but a pixel the field reached is known to be empty.
+          if (held) { held.band[c] = value > 0 ? holdBand(held.band[c], 0, -1, false) : UNSEEN; if (shade) held.shade[c] = UNSEEN; if (lit) held.lit[c] = UNSEEN; }
+          if (reads && value > 0) reads.band[c] = 0;
+          continue;
+        }
+        const feather = (1 - threshold(i, j)) * dither, free = !held || (loose !== undefined && loose[c] === 1);
+        let level = 0;
+        while (level < thresholds.length && value >= thresholds[level] - feather * gaps[level]) level++;
         if (held) {
-          const zone = shadingZone(share, s, ring);
-          if (reads) reads[name][c] = s | ((zone + 1) << 4);
-          held[name][c] = level ? holdBand(held[name][c], s, zone, free) : UNSEEN;
-          s = level ? held[name][c] & 15 : 0;
-        } else if (plain) plain[name][c] = s;
-        if (level && s) code = ring.codes[s - 1];
+          // The threshold the field is within the margin of, if any: the last one it passed, or the first it missed.
+          const zone = level && value - (thresholds[level - 1] - feather * gaps[level - 1]) < margins[level - 1] ? level - 1
+            : level < thresholds.length && thresholds[level] - feather * gaps[level] - value <= margins[level] ? level : -1;
+          if (reads) reads.band[c] = level | ((zone + 1) << 4);
+          held.band[c] = holdBand(held.band[c], level, zone, free);
+          level = held.band[c] & 15;
+        } else if (plain) plain.band[c] = level;
+        // Lit and shade bands recolour the look's own pixels by how far its field falls two pixels toward the light
+        // (and away from it): a highlight on the rim that faces the light, a shadow side opposite. They hold as the bands
+        // do, and while a loop is being settled they are read under every pixel the look might draw.
+        let code = level ? codes[level - 1] : 0;
+        for (let k = 1; k < channels.length; k++) {
+          const [name, ring, toward] = channels[k];
+          if (!level && !reads) { if (held) held[name][c] = UNSEEN; continue; }
+          const share = 1 - between(field, width, height, i + toward * reach * lx, j + toward * reach * ly) / value;
+          let s = band(share, ring.thresholds);
+          if (held) {
+            const zone = shadingZone(share, s, ring);
+            if (reads) reads[name][c] = s | ((zone + 1) << 4);
+            held[name][c] = level ? holdBand(held[name][c], s, zone, free) : UNSEEN;
+            s = level ? held[name][c] & 15 : 0;
+          } else if (plain) plain[name][c] = s;
+          if (level && s) code = ring.codes[s - 1];
+        }
+        if (!level) continue;
+        chars[c] = code; owner[c] = lookIndex + 1; drawn = true;
+        if (split) side[c] = from[c] || 2;
       }
-      if (!level) continue;
-      chars[c] = code; owner[c] = lookIndex + 1; drawn = true;
-      if (split) side[c] = from[c] || 2;
     }
     if (reads) memory.trace(lookIndex, reads);
     if (memory && memory.tape) memory.tape(lookIndex, { any: true, ...(reads ?? plain), from });
   });
   // A frame painted only to be taped is drawn later, from the tape.
   if (!drawn || (memory && memory.tape)) return null;
-  if (shapes.cleanup.strays || shapes.cleanup.corners) for (const change of cleanupIds(chars, width, height, shapes.cleanup)) chars[change.index] = change.id;
+  if (shapes.cleanup.strays || shapes.cleanup.corners) {
+    const work = canvas.cleanup ??= new Uint32Array(N);
+    for (const change of cleanupIdsWithScratch(chars, width, height, shapes.cleanup, work)) chars[change.index] = change.id;
+  }
   // A hole cleanup filled takes the side of a drawn pixel beside it.
   if (split) for (let c = 0; c < N; c++) {
     if (!chars[c] || side[c]) continue;
@@ -1027,7 +1058,9 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
   }
   // Each look's outline takes the empty pixels beside its own, in look order: only those still drawn after cleanup, so a
   // stray it removed leaves no outline behind.
-  const filled = owner.map((look, c) => (chars[c] ? look : 0)), haloed = shapes.looks.some(look => look.halo && look.front === front), rim = haloed ? new Uint8Array(N) : null;
+  const haloed = shapes.looks.some(look => look.halo && look.front === front), rim = haloed ? new Uint8Array(N) : null;
+  const bordered = haloed || shapes.looks.some(look => look.outline && look.front === front);
+  const filled = bordered ? owner.map((look, c) => (chars[c] ? look : 0)) : null;
   shapes.looks.forEach((look, lookIndex) => {
     if (!look.outline || look.front !== front) return;
     const mine = lookIndex + 1;
@@ -1056,18 +1089,10 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
   });
   // The drawn pixels that pass `keep`, cropped to their bounds, or null.
   const grid = keep => {
-    let x0 = width, y0 = height, x1 = -1, y1 = -1;
-    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) { const c = j * width + i; if (chars[c] && keep(c)) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; } }
-    if (x1 < 0) return null;
-    const rows = [];
-    for (let j = y0; j <= y1; j++) {
-      let row = '';
-      for (let i = x0; i <= x1; i++) { const c = j * width + i, code = chars[c]; row += code && keep(c) ? String.fromCharCode(code) : '.'; }
-      rows.push(row);
-    }
-    return { x: x0, y: y0, rows };
+    const op = codeGrid(chars, width, height, keep);
+    return op && { x: op.x, y: op.y, rows: op.rows };
   };
-  const whole = grid(() => true);
+  const whole = grid(null);
   if (!whole || !split) return whole;
   return { ...whole, parts: { back: grid(c => side[c] === 1), front: grid(c => side[c] !== 1) } };
 }

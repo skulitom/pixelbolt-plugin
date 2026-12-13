@@ -5,13 +5,14 @@
 // (water, splashes, drips, potions) use FLIP/APIC particles with cohesion, adhesion, implicit viscosity, yield stress,
 // granular friction, air pockets, phase changes and rigid-body coupling. Browser-compatible and deterministic.
 // createLiveFluid runs the same simulation a frame at a time for interactive pages, with pushes, puffs and boosts.
-import { renderProject, parseColor, fail, isObject, sameWidth, sourceVersion } from './core.js';
+import { parseColor, fail, isObject, sameWidth, sourceVersion } from './core.js';
+import { validateCompiledGrids } from './recipe.js';
 import { fields, number, integer } from './authoring.js';
 import { random } from './craft.js';
 import { atan2Deg } from './shapes.js';
 import { electricWork } from './electric.js';
-import { createBodyWorld, drawBodies, readSubpixels, framesFit, scaleAnchor } from './bodies.js';
-import { createLight, codeGrid } from './light.js';
+import { createPrivateBodyWorld, drawBodies, readSubpixels, framesFit, scaleAnchor } from './bodies.js';
+import { createLight, codeGrid, croppedGrid } from './light.js';
 import { FLUID_KINDS, FLUID_FIELDS, FLUID_WALLS, OBSTACLE_SURFACES, LIMITS, PER_CELL, SALT, WAKE, REFILL, smooth, gridFor, enforce, energyOf } from './fluid-grid.js';
 import { identifier, onCanvas, placementsAt, layoutKey, buildLayout, solidLayer, readEffect, active, laidSteps, coverage } from './fluid-source.js';
 import { couplingOf, NEAR_BODY, placeBodies, stepBodies, posesOf, sceneOf, blendPoses, closingView, bodiesFigures } from './fluid-bodies.js';
@@ -407,7 +408,7 @@ function simulate(effect, context) {
   if (effect.bodies) effect = { ...effect, obstacles: effect.obstacles.map(o => (o.body === undefined ? o : { ...o })) };
   const { width, height, path } = context, { frames, loop, liquid } = effect, N = width * height;
   const run = createRun(effect, width, height, path), { state, base } = run, all = run.fields;
-  const crowd = effect.bodies ? createBodyWorld({ substeps: 8, iterations: 6, gravity: effect.gravity, walls: effect.walls, obstacles: effect.bodies.statics, bodies: effect.bodies.list }, { width, height }) : null;
+  const crowd = effect.bodies ? createPrivateBodyWorld({ substeps: 8, iterations: 6, gravity: effect.gravity, walls: effect.walls, obstacles: effect.bodies.statics, bodies: effect.bodies.list }, { width, height }) : null;
   if (crowd) crowd.advance(0);
   // The bodies' hits so far after each frame, so a loop counts its cycle's own.
   const hitsAt = crowd ? [crowd.stats.hits] : null;
@@ -518,15 +519,9 @@ function simulate(effect, context) {
   const output = chars.map((grid, i) => {
     const list = drawn[i];
     for (let k = 0; k < list.length; k += 2) grid[list[k]] = list[k + 1];
-    let left = width, top = height, right = -1, bottom = -1;
-    for (let c = 0; c < N; c++) if (grid[c]) { const x = c % width, y = Math.floor(c / width); if (x < left) left = x; if (x > right) right = x; if (y < top) top = y; if (y > bottom) bottom = y; }
-    const ops = stampsOf(effect, layouts[i], 'under', width, height);
-    let pixels = 0;
-    if (right >= 0) {
-      const rows = [];
-      for (let y = top; y <= bottom; y++) { let row = ''; for (let x = left; x <= right; x++) { const ch = grid[y * width + x]; row += ch ? String.fromCharCode(ch) : '.'; if (ch) pixels++; } rows.push(row); }
-      ops.push({ op: 'grid', x: left, y: top, rows });
-    }
+    const cropped = croppedGrid(grid, width, height), ops = stampsOf(effect, layouts[i], 'under', width, height);
+    let pixels = cropped.pixels;
+    if (cropped.op) ops.push(cropped.op);
     // What is drawn at the bodies' own pixels when they are finer than the fluid's: the bodies, and their light.
     const sharp = [];
     if (fine[i]?.op) { ops.push(fine[i].op); sharp.push(fine[i].op); pixels += Math.round(fine[i].pixels / (n * n)); }
@@ -597,7 +592,7 @@ function buildRecipe(source, each) {
     animations[name] = { frames: names, ...(!effect.loop && { loop: false }) };
   }
   const recipe = { version: 1, name: source.name, width: width * subpixels, height: height * subpixels, palette, ...(Object.keys(symbols).length && { symbols }), ...(source.anchor !== undefined && { anchor: scaleAnchor(source.anchor, subpixels) }), frames, animations, ...(source.sheet !== undefined && { sheet: source.sheet }) };
-  renderProject(recipe);
+  validateCompiledGrids(recipe);
   return recipe;
 }
 
@@ -694,7 +689,7 @@ export function createLiveFluid(source, options = {}) {
   // Bodies move their obstacles each frame, so the runner works on its own copies of them.
   const own = effect.bodies ? { ...effect, obstacles: effect.obstacles.map(o => (o.body === undefined ? o : { ...o })) } : effect;
   const run = createRun(own, width, height, path), { state } = run, boosts = emitters.map(() => ({ factor: 1, frames: 0 }));
-  const crowd = own.bodies ? createBodyWorld({ substeps: 8, iterations: 6, gravity: own.gravity, walls: own.walls, obstacles: own.bodies.statics, bodies: own.bodies.list }, { width, height }) : null;
+  const crowd = own.bodies ? createPrivateBodyWorld({ substeps: 8, iterations: 6, gravity: own.gravity, walls: own.walls, obstacles: own.bodies.statics, bodies: own.bodies.list }, { width, height }) : null;
   if (crowd) crowd.advance(0);
   let t = 0, queue = [], overlay = [], frame = null;
   const put = (x, y, code) => { if (x >= 0 && y >= 0 && x < width && y < height && !run.view.front[y * width + x]) overlay.push(y * width + x, code); };
@@ -839,9 +834,21 @@ export function createLiveFluid(source, options = {}) {
         const light = shineCodes(run.effect, run.layout, frameLight(run), chars, sparks, frame.bodies, width, height);
         if (light) for (let c = 0; c < N; c++) if (light[c]) { composite(rgba, c * 4, colours.get(light[c])); codes[c] = light[c]; }
       }
-      const keys = [], fluid = [];
-      for (let j = 0; j < height; j++) { let row = ''; for (let i = 0; i < width; i++) { const code = codes[j * width + i]; row += code ? String.fromCharCode(code) : '.'; } keys.push(row); }
-      for (let j = 0; j < height; j++) { let row = ''; for (let i = 0; i < width; i++) row += drawn[j * width + i] ? '#' : '.'; fluid.push(row); }
+      // The key codes belong to this image. Fill their empty cells before forming each row.
+      // The coverage plane belongs to the current simulation frame, so read it into a separate row.
+      const keys = [], fluid = [], mask = new Uint8Array(width), empty = '.'.repeat(width);
+      for (let start = 0; start < N; start += width) {
+        let hasKey = false, hasFluid = false;
+        for (let x = 0; x < width; x++) {
+          const c = start + x;
+          if (codes[c]) hasKey = true;
+          else codes[c] = 46;
+          if (drawn[c]) { mask[x] = 35; hasFluid = true; }
+          else mask[x] = 46;
+        }
+        keys.push(hasKey ? String.fromCharCode.apply(null, codes.subarray(start, start + width)) : empty);
+        fluid.push(hasFluid ? String.fromCharCode.apply(null, mask) : empty);
+      }
       return { rgba, keys, fluid };
     }
   };

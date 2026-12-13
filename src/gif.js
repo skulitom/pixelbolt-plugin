@@ -9,8 +9,13 @@ const bitsFor = count => { let bits = 1; while (1 << bits < count) bits++; retur
 
 // Variable-width LZW as GIF defines it. `slots` maps (prefix code, next index) to a code; entries carry a generation
 // so that a dictionary reset costs nothing.
-function compress(indices, minimum, slots, state) {
+function compress(indices, minimum, state) {
   const clear = 1 << minimum, end = clear + 1;
+  // Each dictionary code consumes at least one input index. The suffix needs only
+  // the palette's code width, including the transparent or spare palette entry.
+  const capacity = Math.min(4096, end + 1 + indices.length) * clear;
+  if (state.slots.length < capacity) state.slots = new Uint32Array(capacity);
+  const slots = state.slots;
   let bytes = new Uint8Array(Math.max(256, indices.length >> 1)), length = 0, size = minimum + 1, next = end + 1, buffer = 0, bits = 0;
   const emit = code => {
     buffer |= code << bits; bits += size;
@@ -22,7 +27,7 @@ function compress(indices, minimum, slots, state) {
   state.generation++; emit(clear);
   let prefix = indices[0];
   for (let i = 1; i < indices.length; i++) {
-    const index = indices[i], key = prefix << 8 | index, slot = slots[key];
+    const index = indices[i], key = prefix << minimum | index, slot = slots[key];
     if (slot >>> 12 === state.generation) { prefix = slot & 4095; continue; }
     emit(prefix);
     if (next === 4096) { emit(clear); state.generation++; size = minimum + 1; next = end + 1; }
@@ -68,7 +73,7 @@ export function asGIFShows(data, background = null) {
 // instead. A transparent frame keeps index 0 for transparency. `describe` names the frame in the error raised when it
 // needs more than 256 entries.
 function indexFrame(data, area, background, describe) {
-  const colors = new Map(), wide = new Uint16Array(area);
+  const colors = new Map(), indices = new Uint8Array(area);
   let transparent = false, partialAlpha = 0, last = -1, lastIndex = 0;
   for (let i = 0, at = 0; i < area; i++, at += 4) {
     const alpha = data[at + 3];
@@ -86,11 +91,12 @@ function indexFrame(data, area, background, describe) {
       last = color; lastIndex = colors.get(color);
       if (lastIndex === undefined) colors.set(color, lastIndex = colors.size + 1);
     }
-    if (lastIndex <= 256) wide[i] = lastIndex;
+    indices[i] = lastIndex;
   }
   if (colors.size + (transparent ? 1 : 0) > 256) throw new PixelError('gif', `${describe()} uses ${colors.size} colours${transparent ? ' beside transparency' : ''}; a GIF frame holds 256 and Pixelbolt does not quantize. Reduce the colours${background ? '' : ', or blend onto a background if partial alpha causes them'}.`);
-  const indices = new Uint8Array(area), shift = transparent ? 0 : 1;
-  for (let i = 0; i < area; i++) indices[i] = wide[i] - shift;
+  // Transparent frames already have their final indices. In an opaque frame the 256th colour
+  // fits at byte 0 until subtracting one moves it to its final index, 255.
+  if (!transparent) for (let i = 0; i < area; i++) indices[i]--;
   return { colors: [...colors.keys()], indices, transparent, partialAlpha };
 }
 
@@ -132,14 +138,22 @@ function writeFrames(indexed, width, height, { loops, scale = 1 }, all, shared, 
   push(...word(width * scale), ...word(height * scale), globalTable ? 0xf0 | globalTable.bits - 1 : 0x70, 0, 0);
   if (globalTable) chunks.push(globalTable.bytes);
   if (loops !== 1) { push(0x21, 0xff, 11); chunks.push(Uint8Array.from('NETSCAPE2.0', character => character.charCodeAt(0))); push(3, 1, ...word(loops ? loops - 1 : 0), 0); }
-  const slots = new Uint32Array(1 << 20), state = { generation: 0 }, lookup = new Uint8Array(256);
+  const state = { generation: 0, slots: new Uint32Array(0) }, lookup = new Uint8Array(256);
   // What a viewer shows at each pixel before the frame is drawn: a colour, or -1 where nothing is.
   const area = width * height, canvas = new Int32Array(area).fill(-1), changed = new Uint8Array(area);
   let backgroundClears = 0;
   for (const [position, frame] of indexed.entries()) {
     const { colors, indices, transparent } = frame, offset = transparent ? 1 : 0, next = indexed[(position + 1) % indexed.length];
     // Frame indices become table indices: the shared table's, or the frame's own with transparency first.
-    if (shared) { for (const [index, color] of colors.entries()) lookup[index + offset] = all.get(color) + (transparency ? 1 : 0); if (transparent) lookup[0] = 0; }
+    let sameIndices = true;
+    if (shared) {
+      for (const [index, color] of colors.entries()) {
+        const at = index + offset;
+        lookup[at] = all.get(color) + (transparency ? 1 : 0);
+        if (lookup[at] !== at) sameIndices = false;
+      }
+      if (transparent) lookup[0] = 0;
+    }
     else for (let index = 0; index < 256; index++) lookup[index] = index;
     let left = width, top = height, right = -1, bottom = -1, clears = false, count = 0;
     for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i++) {
@@ -162,17 +176,37 @@ function writeFrames(indexed, width, height, { loops, scale = 1 }, all, shared, 
     const naming = (clears || (!position && transparency)) && keep >= 0;
     const w = (right - left + 1) * scale, h = (bottom - top + 1) * scale;
     const encode = keeping => {
-      const local = shared ? null : table(colors, offset, (keeping || naming) && !transparent ? 1 : 0), minimum = Math.max(2, (local ?? globalTable).bits), out = new Uint8Array(w * h);
-      for (let y = top; y <= bottom; y++) {
-        const row = (y - top) * scale * w;
-        for (let x = left, i = y * width + left; x <= right; x++, i++) out.fill(keeping && !changed[i] ? keep : lookup[indices[i]], row + (x - left) * scale, row + (x - left + 1) * scale);
-        for (let copy = 1; copy < scale; copy++) out.copyWithin(row + copy * w, row, row + w);
+      const local = shared ? null : table(colors, offset, (keeping || naming) && !transparent ? 1 : 0), minimum = Math.max(2, (local ?? globalTable).bits);
+      // Complete rows already in the GIF palette can go directly to the compressor.
+      const wholeRows = !keeping && sameIndices && scale === 1 && w === width;
+      const out = wholeRows ? indices.subarray(top * width, (bottom + 1) * width) : new Uint8Array(w * h);
+      if (!wholeRows) {
+        for (let y = top; y <= bottom; y++) {
+          const row = (y - top) * scale * w;
+          for (let x = left, i = y * width + left, at = row; x <= right; x++, i++, at += scale) {
+            const value = keeping && !changed[i] ? keep : lookup[indices[i]];
+            if (scale === 1) out[at] = value;
+            else out.fill(value, at, at + scale);
+          }
+          for (let copy = 1; copy < scale; copy++) out.copyWithin(row + copy * w, row, row + w);
+        }
       }
-      const packed = compress(out, minimum, slots, state);
+      const packed = compress(out, minimum, state);
       return { local, minimum, packed, size: packed.length + (local ? local.bytes.length : 0), transparent: keeping || transparent };
     };
     let best = encode(false);
-    if (position && keep >= 0 && count < (right - left + 1) * (bottom - top + 1)) { const kept = encode(true); if (kept.size < best.size) best = kept; }
+    if (position && keep >= 0 && count < (right - left + 1) * (bottom - top + 1)) {
+      // A transparent frame already writes unchanged transparent pixels as its keep index.
+      // The second encoding differs only if it can replace a previously drawn colour.
+      let canReplace = !transparent;
+      for (let y = top; !canReplace && y <= bottom; y++) {
+        const end = y * width + right + 1;
+        for (let i = y * width + left; i < end; i++) {
+          if (indices[i] && !changed[i]) { canReplace = true; break; }
+        }
+      }
+      if (canReplace) { const kept = encode(true); if (kept.size < best.size) best = kept; }
+    }
     const named = best.transparent || naming;
     if (clears && !named) backgroundClears++;
     push(0x21, 0xf9, 4, (clears ? 2 : 1) << 2 | (named ? 1 : 0), ...word(frame.delay), named ? keep : 0, 0);

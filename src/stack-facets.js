@@ -211,6 +211,24 @@ export function includeRotationBounds(facets, socket, { origin, axis }, view, an
   }
 }
 
+// Most pixels receive only a few hits. Move a hit past strictly greater depths so equal
+// depths keep their original drawing order. Custom and nonfinite depths use the usual comparator.
+function sortHits(hits) {
+  if (hits.length < 2) return;
+  if (hits.length > 12 || !hits.every(hit => Number.isFinite(hit.z))) {
+    hits.sort((a, b) => a.z - b.z);
+    return;
+  }
+  for (let i = 1; i < hits.length; i++) {
+    const hit = hits[i];
+    let j = i;
+    while (j > 0 && hits[j - 1].z > hit.z) {
+      hits[j] = hits[j - 1];
+      j--;
+    }
+    hits[j] = hit;
+  }
+}
 // Convert the depth samples at each pixel to ordinary back-to-front recipe grids.
 // z is the camera depth along a ray: higher world z is closer. Equal-depth overlays draw last.
 export function stackFragments(width, height, alpha) {
@@ -228,7 +246,7 @@ export function stackFragments(width, height, alpha) {
     for (let i = 0; i < hits.length; i++) {
       const list = hits[i];
       if (!list) continue;
-      list.sort((a, b) => a.z - b.z);
+      sortHits(list);
       let base = list.length - 1;
       while (base > 0 && alpha[list[base].ink] !== 255) base--;
       const x = i % width,
@@ -256,7 +274,7 @@ export function stackFragments(width, height, alpha) {
       if (budget.gridCells > 16777216) fail('stack.facets', 'layered grids exceed 16 million cells; reduce resolution or heading count');
       const grid = Array.from({ length: l.bottom - l.top + 1 }, () => new Uint16Array(l.right - l.left + 1).fill(46));
       for (const [x, y, ink] of l.points) grid[y - l.top][x - l.left] = ink;
-      return { op: 'grid', ...(l.left && { x: l.left }), ...(l.top && { y: l.top }), rows: grid.map(row => String.fromCharCode(...row)) };
+      return { op: 'grid', ...(l.left && { x: l.left }), ...(l.top && { y: l.top }), rows: grid.map(row => String.fromCharCode.apply(null, row)) };
     });
   }
   return { add, ops };

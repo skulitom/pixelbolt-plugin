@@ -95,7 +95,7 @@ export function name(value, path) {
   return value;
 }
 export { name as portableName };
-function point(value, path) {
+export function point(value, path) {
   if (!Array.isArray(value) || value.length !== 2) fail(path, 'expected [x, y]');
   return [integer(value[0], `${path}[0]`), integer(value[1], `${path}[1]`)];
 }
@@ -172,10 +172,12 @@ export function parseColor(value, palette = {}, path = 'color') {
   if (own(palette, value)) value = palette[value];
   if (value === 'transparent') return [0, 0, 0, 0];
   if (typeof value !== 'string' || !/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) fail(path, `unknown color ${JSON.stringify(value)}; use a palette name or #RGB, #RGBA, #RRGGBB, #RRGGBBAA`);
-  let hex = value.slice(1);
-  if (hex.length < 5) hex = [...hex].map(c => c + c).join('');
-  if (hex.length === 6) hex += 'ff';
-  return [0, 2, 4, 6].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const hex = parseInt(value.slice(1), 16);
+  // A short channel repeats its nibble. Both forms return fresh straight RGBA bytes.
+  if (value.length === 4) return [(hex >>> 8) * 17, (hex >>> 4 & 15) * 17, (hex & 15) * 17, 255];
+  if (value.length === 5) return [(hex >>> 12) * 17, (hex >>> 8 & 15) * 17, (hex >>> 4 & 15) * 17, (hex & 15) * 17];
+  if (value.length === 7) return [hex >>> 16, hex >>> 8 & 255, hex & 255, 255];
+  return [hex >>> 24, hex >>> 16 & 255, hex >>> 8 & 255, hex & 255];
 }
 
 // Moves an exact colour (a pixel id) along the ramp that lists it, clamped at the ramp's ends: shift(id, -1) is one
@@ -493,7 +495,55 @@ function sampleTrack({ keys, loop, easing }, time) {
   return a.scale.map((start, axis) => start + t * (b.scale[axis] - start));
 }
 
-export function renderProject(spec, options = {}) {
+export function renderProject(spec, options = {}, Origins) {
+  return renderFrames(spec, options, null, false, Origins);
+}
+
+// Large FX reviews consume independent drawing operations as they are painted. Each visit
+// borrows its canvas until the next frame. A trimmed sheet or a frame that might read another
+// needs the complete images for validation and uses the ordinary renderer.
+export function visitEffectFrames(spec, visit) {
+  const safe = Array.isArray(spec?.frames) && !spec.sheet?.trim && spec.frames.every(frame =>
+    isObject(frame) && frame.from === undefined && frame.layers === undefined &&
+    (frame.ops === undefined || (Array.isArray(frame.ops) && frame.ops.every(op =>
+      isObject(op) && ['stamp', 'grid', 'line', 'pixel'].includes(op.op)))));
+  if (!safe) {
+    renderProject(spec).frames.forEach((frame, i) => visit(frame.data, i));
+    return;
+  }
+  renderFrames(spec, {}, visit);
+}
+
+// Generated grid and tile frames can be checked without painting. Each source cell, transform and
+// work charge is validated before drawing, and an untrimmed atlas depends only on dimensions.
+export function validateCompiledGrids(spec) {
+  const checkGrids = !spec?.sheet?.trim && Array.isArray(spec?.frames) &&
+    spec.frames.every(frame => isObject(frame) && Object.keys(frame).every(key => ['name', 'duration', 'palette', 'tile', 'ops'].includes(key)) &&
+      (frame.ops === undefined || (Array.isArray(frame.ops) && frame.ops.every(op =>
+        op?.op === 'grid' || op?.op === 'stamp' || op?.op === 'autotile' || op?.op === 'text' || op?.op === 'rect' ||
+        (op?.op === 'copy' && typeof op.symbol === 'string' && op.from === undefined)))));
+  renderFrames(spec, {}, null, checkGrids);
+}
+
+export { validateCompiledGrids as validateCompiledTiles };
+
+// Keep the per-pixel loop separate from frame validation. Ordinary renders need
+// neither ownership nor cell-size tracking, even on a frame with many layers.
+function compositeLayer(data, origins, pixels, layerOrigins, bounds, width, height, lx, ly, opacity, clip, lp) {
+  for (let y = bounds[1]; y <= bounds[3]; y++) for (let x = bounds[0]; x <= bounds[2]; x++) {
+    const tx = x + lx, ty = y + ly, i = (y * width + x) * 4;
+    if (!pixels[i + 3]) continue;
+    if (tx >= 0 && tx < width && ty >= 0 && ty < height) {
+      const to = (ty * width + tx) * 4;
+      if (pixels[i + 3] === 255 && opacity === 1) {
+        data[to] = pixels[i]; data[to + 1] = pixels[i + 1]; data[to + 2] = pixels[i + 2]; data[to + 3] = 255;
+        origins.set(to / 4, layerOrigins.mask?.[i / 4]);
+      } else origins.paint(data, to, pixels.subarray(i, i + 4), opacity, layerOrigins.mask?.[i / 4]);
+    } else clip(lp);
+  }
+}
+
+function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendOrigins) {
   object(options, 'render', ['layers', 'stats', 'owners']);
   if (options.stats !== undefined) boolean(options.stats, 'render.stats');
   if (options.owners !== undefined) boolean(options.owners, 'render.owners');
@@ -505,7 +555,7 @@ export function renderProject(spec, options = {}) {
     for (const ref of options.layers) if (typeof ref !== 'string' || !known.has(ref)) fail('render.layers', `unknown layer ${JSON.stringify(ref)}`);
     const isolated = structuredClone(spec); isolated.background = 'transparent';
     for (const frame of isolated.frames) { delete frame.ops; delete frame.pixels; frame.layers = (frame.layers ?? []).filter(layer => options.layers.includes(layer.name)); }
-    return renderProject(isolated, { ...(options.stats && { stats: true }), ...(options.owners && { owners: true }) });
+    return renderProject(isolated, { ...(options.stats && { stats: true }), ...(options.owners && { owners: true }) }, Origins);
   }
   const { projectName, width, height, palette, ramps, background, projectAnchor, symbols } = readProject(spec);
   const parts = definitions(spec.parts, 'project.parts', (value, path) => readPart(value, path, palette));
@@ -591,6 +641,8 @@ export function renderProject(spec, options = {}) {
   // Operations draw in list order; ground-sorted layers draw far to near and ties keep list order.
   // A part layer paints its transformed geometry first, then any canvas-space operations.
   function drawOps(data, ops, path, origins, bounds = null, sorted = false, instance = null) {
+    // All operations in this list draw with the same frame or layer palette.
+    let colours;
     // Conservative dirty bounds, including writes later erased. Global operations still see the complete buffer.
     const touch = (x, y) => {
       if (!bounds) return;
@@ -626,6 +678,10 @@ export function renderProject(spec, options = {}) {
       });
       order.sort((a, b) => rows[a] - rows[b] || a - b);
     }
+    // Stamps in a particle frame use the same field names. Read each operation
+    // as it is drawn and share the table for this list.
+    const transform = ['scale', 'flipX', 'flipY', 'rotate'];
+    let fields;
     for (const index of order) {
       // A budget, not a broken operation: it stops the check, joined to whatever was noted before it.
       if (++operationCount > 20000) fail(path, 'project exceeds 20,000 drawing operations');
@@ -635,8 +691,7 @@ export function renderProject(spec, options = {}) {
     }
     function drawOp(op, p) {
       object(op, p);
-      const transform = ['scale', 'flipX', 'flipY', 'rotate'];
-      const fields = {
+      fields ??= {
         pixel: ['x', 'y', 'color', 'ground'], rect: ['x', 'y', 'w', 'h', 'color', 'filled', 'ground'],
         ellipse: ['x', 'y', 'w', 'h', 'color', 'filled', 'ground'], line: ['x', 'y', 'x2', 'y2', 'color', 'ground'],
         polygon: ['x', 'y', 'points', 'color', 'filled', 'ground'],
@@ -662,17 +717,23 @@ export function renderProject(spec, options = {}) {
         const at = (py * width + px) * 4;
         if (!erase && c[3]) touch(px, py);
         if (erase) { data.fill(0, at, at + 4); origins.set(at / 4, false); }
-        else origins.paint(data, at, c, 1, mixed);
+        else if (c[3] === 255) {
+          // An opaque sample replaces all four channels, including a copied pixel's blend provenance.
+          data[at] = c[0]; data[at + 1] = c[1]; data[at + 2] = c[2]; data[at + 3] = 255;
+          origins.set(at / 4, mixed);
+        } else origins.paint(data, at, c, 1, mixed);
       };
       // Palette characters, optionally remapped to other palette keys or colors for this operation only.
       const paletteSampler = () => {
+        if (op.remap === undefined) {
+          colours ??= Object.create(null);
+          return char => char === '.' || char === ' ' ? null : (colours[char] ??= color(char, `${p}.rows`));
+        }
         const remap = new Map(), cache = new Map();
-        if (op.remap !== undefined) {
-          object(op.remap, `${p}.remap`);
-          for (const [char, value] of Object.entries(op.remap)) {
-            if (char.length !== 1 || char === '.' || char === ' ') fail(`${p}.remap.${char}`, 'remap keys are single grid characters other than dot or space');
-            remap.set(char, color(value, `${p}.remap.${char}`));
-          }
+        object(op.remap, `${p}.remap`);
+        for (const [char, value] of Object.entries(op.remap)) {
+          if (char.length !== 1 || char === '.' || char === ' ') fail(`${p}.remap.${char}`, 'remap keys are single grid characters other than dot or space');
+          remap.set(char, color(value, `${p}.remap.${char}`));
         }
         return char => {
           if (char === '.' || char === ' ') return null;
@@ -689,6 +750,8 @@ export function renderProject(spec, options = {}) {
         const rotate = integer(op.rotate ?? 0, `${p}.rotate`, 0, 270);
         if (rotate % 90) fail(`${p}.rotate`, 'expected 0, 90, 180 or 270 degrees clockwise');
         spend(w * h * scale * scale);
+        if (checkGrids) return;
+        if (origins.sizes) origins.side = scale;
         const [dx, dy] = shift({ scale, rotate, flipY }), left = x + dx, top = y + dy;
         for (let gy = 0; gy < h; gy++) for (let gx = 0; gx < w; gx++) {
           const c = sample(gx, gy);
@@ -700,6 +763,7 @@ export function renderProject(spec, options = {}) {
           const mixed = mixedAt?.(gx, gy);
           for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) put(left + px * scale + sx, top + py * scale + sy, c, false, mixed);
         }
+        if (origins.sizes) origins.side = 1;
       };
       // The canvas-anchored threshold field shared by dither and shade: a region from x/y (to the canvas edge unless w/h
       // say otherwise), a density or [from, to] ramp along a direction, and a pattern. The returned function visits
@@ -743,6 +807,7 @@ export function renderProject(spec, options = {}) {
         if (!Number.isInteger(tile) || tile % 2 || grid.height !== tile * 3) fail(where, 'an autotile template is two tiles wide and three tall, with an even tile size');
         const pieces = tilePieces(mode, mask), q = tile / 2;
         spend(tile * tile);
+        if (checkGrids) return;
         for (const [position, [ox, oy]] of [['tl', [0, 0]], ['tr', [q, 0]], ['bl', [0, q]], ['br', [q, q]]]) {
           if (!pieces[position]) continue;
           const [sx, sy] = templatePiece(tile, pieces[position].from, pieces[position].piece);
@@ -755,7 +820,36 @@ export function renderProject(spec, options = {}) {
         const c = op.op === 'clear' ? [0, 0, 0, 0] : color(op.color, `${p}.color`);
         const filled = op.filled === undefined ? true : boolean(op.filled, `${p}.filled`);
         spend(w * h);
+        if (checkGrids) return;
         const inside = (i, j) => ((i + .5 - w / 2) / (w / 2)) ** 2 + ((j + .5 - h / 2) / (h / 2)) ** 2 <= 1;
+        if (filled && (c[3] === 255 || op.op === 'clear') && w * h >= 256) {
+          const middle = Math.ceil(w / 2), words = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+          // Reading and writing the same four bytes as a word also works on a big-endian engine.
+          const ink = new Uint32Array(Uint8Array.from(c).buffer)[0];
+          for (let j = 0; j < h; j++) {
+            let inset = 0;
+            if (op.op === 'ellipse') {
+              // The original pixel-centre test is monotone up to the middle and symmetric beyond it.
+              let high = middle;
+              while (inset < high) {
+                const mid = (inset + high) >>> 1;
+                if (inside(mid, j)) high = mid; else inset = mid + 1;
+              }
+              if (inset === middle) continue;
+            }
+            const py = y + j, span = w - 2 * inset;
+            const left = Math.max(0, x + inset), right = Math.min(width, x + w - inset);
+            const drawn = py < 0 || py >= height ? 0 : Math.max(0, right - left);
+            if (drawn < span) clip(p, span - drawn);
+            if (!drawn) continue;
+            const first = py * width + left;
+            words.fill(ink, first, first + drawn);
+            origins.mask?.fill(0, first, first + drawn);
+            origins.sizes?.fill(0, first, first + drawn);
+            if (c[3]) { touch(left, py); touch(right - 1, py); }
+          }
+          return;
+        }
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
           const draw = op.op === 'ellipse'
             ? inside(i, j) && (filled || !inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1))
@@ -1026,6 +1120,7 @@ export function renderProject(spec, options = {}) {
     }
   }
   let elapsed = 0;
+  let borrowed = checkGrids ? new Uint8ClampedArray(0) : null;
   const frames = checked(() => spec.frames.map((frame, index) => {
     const p = `project.frames[${index}]`;
     // A field a frame doesn't have is noted like a broken operation and the frame is read without it, so the same
@@ -1059,16 +1154,16 @@ export function renderProject(spec, options = {}) {
       points = Object.fromEntries(Object.entries(frame.points).map(([key, value]) => [name(key, `${p}.points.${key}`), point(value, `${p}.points.${key}`)]));
     }
     const tile = frame.tile === undefined ? null : tileFacts(frame.tile, `${p}.tile`, width, height);
-    let data = new Uint8ClampedArray(width * height * 4), owner = ownerNames && new Uint16Array(width * height);
-    let origins = new BlendOrigins(width * height);
+    let data = borrowed ? borrowed.fill(0) : new Uint8ClampedArray(width * height * 4), owner = ownerNames && new Uint16Array(width * height);
+    let origins = new Origins(width * height);
     taken = new Set();
     if (frame.from !== undefined) {
       if (typeof frame.from !== 'string' || !rendered.has(frame.from)) fail(`${p}.from`, 'must name an earlier frame');
       take(rendered.get(frame.from));
       data.set(rendered.get(frame.from).data);
-      origins = new BlendOrigins(width * height, rendered.get(frame.from).blendMask);
+      origins = new Origins(width * height, rendered.get(frame.from).blendMask, rendered.get(frame.from).cellSizes);
       owner?.set(rendered.get(frame.from).owners);
-    } else if (background.some(Boolean)) {
+    } else if (!checkGrids && background.some(Boolean)) {
       fillColor(data, background);
       if (owner && background[3]) owner.fill(ownerId('background'));
     }
@@ -1080,7 +1175,7 @@ export function renderProject(spec, options = {}) {
     const wrap = boolean(frame.wrap ?? false, `${p}.wrap`);
     if (dx || dy || flipX || flipY) {
       const transformed = new Uint8ClampedArray(data.length), moved = owner && new Uint16Array(owner.length);
-      const movedOrigins = new BlendOrigins(width * height);
+      const movedOrigins = new Origins(width * height);
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
         let px = (flipX ? width - 1 - x : x) + dx, py = (flipY ? height - 1 - y : y) + dy;
         if (wrap) { px = ((px % width) + width) % width; py = ((py % height) + height) % height; }
@@ -1088,6 +1183,7 @@ export function renderProject(spec, options = {}) {
           transformed.set(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4), (py * width + px) * 4);
           if (moved) moved[py * width + px] = owner[y * width + x];
           if (origins.mask?.[y * width + x]) movedOrigins.set(py * width + px, true);
+          if (origins.sizes) movedOrigins.sizes[py * width + px] = origins.sizes[y * width + x];
         } else if (data[(y * width + x) * 4 + 3]) clip(`${p}.translate`);
       }
       data = transformed; owner = moved; origins = movedOrigins;
@@ -1106,7 +1202,7 @@ export function renderProject(spec, options = {}) {
     const framePalette = activePalette, layerPalettes = [];
     // Reuse a layer scratch buffer; clear only dirty rows after compositing. Empty layers allocate nothing extra.
     const pixels = (frame.layers ?? []).length ? new Uint8ClampedArray(data.length) : null;
-    const layerOrigins = new BlendOrigins(width * height);
+    const layerOrigins = new Origins(width * height);
     for (const [li, layer] of (frame.layers ?? []).entries()) {
       const lp = `${p}.layers[${li}]`;
       object(layer, lp, ['name', 'visible', 'opacity', 'x', 'y', 'group', 'palette', 'sort', 'ops', 'part', 'flipX', 'flipY', 'scale', 'delay']);
@@ -1149,22 +1245,15 @@ export function renderProject(spec, options = {}) {
       if (visible && opacity > 0 && bounds[2] >= 0) {
         const area = (bounds[2] - bounds[0] + 1) * (bounds[3] - bounds[1] + 1);
         layerPixels += area; spend(area);
-        for (let y = bounds[1]; y <= bounds[3]; y++) for (let x = bounds[0]; x <= bounds[2]; x++) {
-          const tx = x + lx, ty = y + ly, i = (y * width + x) * 4;
-          if (!pixels[i + 3]) continue;
-          if (tx >= 0 && tx < width && ty >= 0 && ty < height) {
-            const to = (ty * width + tx) * 4;
-            if (pixels[i + 3] === 255 && opacity === 1) {
-              data[to] = pixels[i]; data[to + 1] = pixels[i + 1]; data[to + 2] = pixels[i + 2]; data[to + 3] = 255;
-              origins.set(to / 4, layerOrigins.mask?.[i / 4]);
-            } else origins.paint(data, to, pixels.subarray(i, i + 4), opacity, layerOrigins.mask?.[i / 4]);
-          } else clip(lp);
-        }
-        if (owner) {
-          const id = ownerId(layer.name ?? `layers[${li}]`);
+        compositeLayer(data, origins, pixels, layerOrigins, bounds, width, height, lx, ly, opacity, clip, lp);
+        if (owner || origins.sizes) {
+          const id = owner && ownerId(layer.name ?? `layers[${li}]`);
           for (let y = bounds[1]; y <= bounds[3]; y++) for (let x = bounds[0]; x <= bounds[2]; x++) {
             const tx = x + lx, ty = y + ly;
-            if (pixels[(y * width + x) * 4 + 3] && tx >= 0 && tx < width && ty >= 0 && ty < height) owner[ty * width + tx] = id;
+            if (pixels[(y * width + x) * 4 + 3] && tx >= 0 && tx < width && ty >= 0 && ty < height) {
+              if (owner) owner[ty * width + tx] = id;
+              if (origins.sizes) origins.sizes[ty * width + tx] = layerOrigins.sizes[y * width + x];
+            }
           }
         }
       }
@@ -1188,14 +1277,20 @@ export function renderProject(spec, options = {}) {
     }
     activePalette = palette;
     const result = { name: frameName, duration, data, ...(owner && { owners: owner }), ...(frameAnchor && { anchor: frameAnchor }), ...(points && { points }), ...(tile && { tile }), ...(overrides && { palette: overrides }), ...(layerPalettes.length && { layerPalettes }), ...(taken.size && { inherited: [...taken] }) };
+    if (visit) {
+      visit(data, index);
+      borrowed = data;
+    }
     rendered.set(frameName, result);
     if (origins.mask?.includes(1)) result.blendMask = origins.mask;
+    if (origins.sizes) result.cellSizes = origins.sizes;
     return result;
   }));
   const animations = checked(() => readAnimations(spec, frames));
   const headings = checked(() => readHeadings(spec, frames, animations));
   const sheet = checked(() => readSheet(spec, frames, width, height));
   if (noted.length) throw together();
+  if (checkGrids) return;
   const warnings = [], clipping = [...clipped].map(([path, pixels]) => ({ path, pixels }));
   // An outline surrounds what its own buffer holds: a frame's ops and each of its layers are buffers apart, so an
   // outline among the ops of a frame drawn in layers has nothing to surround. In a frame that draws nothing at all
@@ -1230,7 +1325,10 @@ export function renderProject(spec, options = {}) {
 export function describeStampRecipe(spec) {
   const { width, height, palette, symbols } = readProject(spec, { stills: false, side: POSE_SIDE });
   if (spec.background !== undefined) fail('project.background', 'compiler stamp recipes omit the background');
-  const frameNames = new Set(), boundsBySymbol = new Map(), keysBySymbol = new Map(), boxes = [];
+  // Only a trimmed atlas shares pictures by their stamps and palette overrides.
+  // Every atlas still charges the visible stamp bounds to the drawing-work limit.
+  const boxes = spec.sheet?.trim === true ? [] : null;
+  const frameNames = new Set(), boundsBySymbol = new Map(), keysBySymbol = new Map();
   let work = 0, operations = 0;
   const spend = amount => { work += amount; if (work > 67108864) fail('project', 'drawing work exceeds the 67-million-pixel budget; simplify repeated operations'); };
   const base = new Map(Object.keys(palette).map(key => [key, parseColor(key, palette)[3]]));
@@ -1269,7 +1367,7 @@ export function describeStampRecipe(spec) {
     const overrides = frame.palette === undefined ? null : paletteOverride(frame.palette, palette, `${p}.palette`, 'frame palettes recolor keys declared in the project palette');
     const alpha = overrides && Object.entries(overrides).some(([key, hex]) => parseColor(hex)[3] !== base.get(key)) ? new Map([...base, ...Object.entries(overrides).map(([key, hex]) => [key, parseColor(hex)[3]])]) : base;
     let left = width, top = height, right = -1, bottom = -1;
-    const drawn = new Set();
+    const drawn = boxes && overrides ? new Set() : null;
     list(frame.layers ?? [], `${p}.layers`, 64);
     for (const [li, layer] of (frame.layers ?? []).entries()) {
       const lp = `${p}.layers[${li}]`;
@@ -1283,7 +1381,7 @@ export function describeStampRecipe(spec) {
       const x = integer(op.x ?? 0, `${at}.x`), y = integer(op.y ?? 0, `${at}.y`);
       const flip = boolean(op.flipX ?? false, `${at}.flipX`), grid = symbols[op.symbol], box = symbolBounds(op.symbol, alpha);
       spend(grid.width * grid.height);
-      for (const key of symbolKeys(op.symbol)) drawn.add(key);
+      if (drawn) for (const key of symbolKeys(op.symbol)) drawn.add(key);
       if (box[2] < 0) continue;
       let x0 = x + (flip ? grid.width - 1 - box[2] : box[0]), x1 = x + (flip ? grid.width - 1 - box[0] : box[2]);
       let y0 = y + box[1], y1 = y + box[3];
@@ -1311,7 +1409,7 @@ export function describeStampRecipe(spec) {
       object(pixel, pp, ['x', 'y', 'color']);
       const x = integer(pixel.x, `${pp}.x`, 0, width - 1), y = integer(pixel.y, `${pp}.y`, 0, height - 1);
       if (typeof pixel.color !== 'string' || !alpha.has(pixel.color)) fail(`${pp}.color`, 'expected a palette key');
-      drawn.add(pixel.color);
+      drawn?.add(pixel.color);
       if (!alpha.get(pixel.color)) continue;
       left = Math.min(left, x); right = Math.max(right, x);
       top = Math.min(top, y); bottom = Math.max(bottom, y);
@@ -1319,9 +1417,11 @@ export function describeStampRecipe(spec) {
     // Frames drawn by the same stamps and corrections, recolouring the same drawn keys the same way, are one picture
     // and share a cell, as the renderer's do. A palette entry that keeps its key's colour, or recolours a key the frame
     // never stamps, changes nothing drawn.
-    const recoloured = overrides && Object.entries(overrides).filter(([key, hex]) => drawn.has(key) && toHex(parseColor(key, palette)) !== hex).sort(([a], [b]) => a < b ? -1 : 1);
-    boxes.push(right < 0 ? { index, sx: 0, sy: 0, w: 1, h: 1, empty: true, key: 'empty' }
-      : { index, sx: left, sy: top, w: right - left + 1, h: bottom - top + 1, key: JSON.stringify([frame.layers ?? [], frame.pixels ?? [], recoloured?.length ? recoloured : null]) });
+    if (boxes) {
+      const recoloured = drawn && Object.entries(overrides).filter(([key, hex]) => drawn.has(key) && toHex(parseColor(key, palette)) !== hex).sort(([a], [b]) => a < b ? -1 : 1);
+      boxes.push(right < 0 ? { index, sx: 0, sy: 0, w: 1, h: 1, empty: true, key: 'empty' }
+        : { index, sx: left, sy: top, w: right - left + 1, h: bottom - top + 1, key: JSON.stringify([frame.layers ?? [], frame.pixels ?? [], recoloured?.length ? recoloured : null]) });
+    }
     return { name: frameName, duration };
   });
   const animations = readAnimations(spec, frames);
@@ -1427,7 +1527,7 @@ function readHeadings(spec, frames, animations) {
   return headings;
 }
 
-function readSheet(spec, frames, width, height, boxes = null) {
+export function readSheet(spec, frames, width, height, boxes = null) {
   const sheet = object(spec.sheet ?? {}, 'project.sheet', ['columns', 'padding', 'scale', 'trim']);
   const columns = integer(sheet.columns ?? sheetColumns(frames.length, width), 'project.sheet.columns', 1, 256);
   const padding = integer(sheet.padding ?? 0, 'project.sheet.padding', 0, 16);
@@ -1631,7 +1731,9 @@ export function buildAtlas(project, { trim } = {}) {
     ...(frame.tile && { tile: { ...frame.tile, ...(frame.tile.collision && { collision: frame.tile.collision.map(polygon => polygon.map(([x, y]) => ({ x: x * s, y: y * s }))) }) } })
   });
   frames.forEach((frame, i) => {
-    const pixels = scalePixels(frame.data, width, height, s), rowBytes = width * s * 4;
+    // The atlas owns its destination. An already-sized RGBA frame can be read directly.
+    const exact = s === 1 && frame.data instanceof Uint8ClampedArray && frame.data.length === width * height * 4;
+    const pixels = exact ? frame.data : scalePixels(frame.data, width, height, s), rowBytes = width * s * 4;
     if (trimmed) {
       const cell = sheet.layout[i], w = cell.w * s, h = cell.h * s;
       if (!cell.empty) for (let row = 0; row < h; row++) {
@@ -1648,7 +1750,11 @@ export function buildAtlas(project, { trim } = {}) {
     entries[frame.name] = { frame: { x, y, w, h }, rotated: false, trimmed: false, spriteSourceSize: { x: 0, y: 0, w, h }, sourceSize: { w, h }, duration: frame.duration, ...extras(frame) };
   });
   const animations = Object.fromEntries(Object.entries(project.animations).map(([key, a]) => [key, { ...a, frames: a.frames.map(i => frames[i].name) }]));
-  const frameTags = Object.entries(project.animations).map(([key, a]) => frameTag(key, a.frames)).filter(Boolean);
+  const frameTags = [];
+  for (const [key, a] of Object.entries(project.animations)) {
+    const tag = frameTag(key, a.frames);
+    if (tag) frameTags.push({ ...tag, loop: a.loop });
+  }
   const meta = { app: 'Pixelbolt', version: '1', image: `${project.name}.png`, format: 'RGBA8888', size: { w: atlasWidth, h: atlasHeight }, scale: String(s), frameTags, ...(project.headings && { headings: project.headings }) };
   return { data, width: atlasWidth, height: atlasHeight, metadata: { frames: entries, animations, meta } };
 }

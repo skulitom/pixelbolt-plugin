@@ -27,5 +27,6 @@ export { prepareScene, renderScene, sceneImage, sceneColors, inspectTile } from 
 export { createSceneBundle } from './scene-export.js';
 export { createOverlay, applyOverlay, recipeFingerprint } from './overlays.js';
 export { decodePNG, importPNG } from './import.js';
+export { pixelize } from './pixelize.js';
 export { importCutoutPNG } from './cutout-import.js';
 export { resolveReferences, restorePaletteReference } from './resolve.js';

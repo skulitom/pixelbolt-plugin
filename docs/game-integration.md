@@ -243,11 +243,11 @@ Use an HTTP server for module imports/fetch. The separate `preview.html` and APN
 
 ## Build every asset from a manifest
 
-A project with more than one recipe lists them, and what each one makes, in one file beside them: `pixelbolt.build.json`. `pixelbolt build` then renders only what changed and writes only the files whose bytes differ, and `pixelbolt build --check` writes nothing and fails when an output is missing or out of date, so CI catches a recipe changed without its sprites. It takes the place of a script that runs `render` and `gif` for each recipe and copies the results into the game. Every file it writes holds the same bytes as the command it stands for: `render` for a sheet, a bundle or a frame, `gif` for a GIF, and `compile` first for a source or a preset.
+A project with more than one recipe lists them, and what each one makes, in one file beside them: `pixelbolt.build.json`. `pixelbolt build` then renders only what changed and writes only the files whose bytes differ, and `pixelbolt build --check` writes nothing and fails when an output is missing or out of date, so CI catches a recipe changed without its sprites. It takes the place of a script that runs `render` and `gif` for each recipe and copies the results into the game. Basic sprite outputs use the same bytes as `render` or `gif`, with `compile` first for a source or preset.
 
 ```json
 {
-  "pixelbolt": "0.23.0",
+  "pixelbolt": "0.24.0",
   "entries": [
     { "name": "hero", "file": "art/hero.pixel.json",
       "outputs": [
@@ -271,11 +271,11 @@ A project with more than one recipe lists them, and what each one makes, in one 
 - **What counts as a change.** The recipe, any palette file it names with `$ref` (and the recipe a normals source names), a module's result, the entry's and output's options, and the Pixelbolt version. With nothing changed, a second `pixelbolt build` renders nothing.
 - **Files changed by hand.** `pixelbolt build` never replaces a file it didn't write, or one changed since it wrote it, unless you pass `--force`; it names each file it refused and writes nothing of that output, so a sheet and its atlas never disagree. A file already there with exactly the bytes it would write is taken as it is. It never writes outside the paths the manifest names or over one of its inputs. A file an output no longer makes (a renamed frame's PNG in a bundle) is removed if the build wrote it and nobody changed it since; the reply lists it as `removed`. It never deletes the files of an entry or output you removed from the manifest: it lists that output as `orphaned` and drops it from the record in the first run with nothing refused or failed, so a renamed entry still owns its files.
 - **The record.** What it wrote, with each file's hash, the Pixelbolt version and a fingerprint of the inputs, is kept in `pixelbolt.build.lock.json` beside the manifest. Commit both with the outputs: the record is how a fresh clone and CI know which files are the build's. Text files (the atlas JSON) compare with CRLF and LF as equal, so a Windows checkout is neither stale nor changed by hand.
-- **Starting one.** `pixelbolt build --init` writes a first manifest from the recipes and sources in the folder, found by their contents rather than their names, each with a `sheet` beside it, pinned to the running version. It never replaces an existing manifest. Edit the outputs, then run `pixelbolt build`; pass `--force` once to take over files an earlier script made.
-- **One part of it.** `--only hero,torch` builds those entries, and `--keep <folder>` (inside the manifest's folder) also writes there each entry's recipe, a source compiled (with its shared palette inlined) even when its outputs are current.
+- **Starting one.** `pixelbolt build --init` writes a first manifest from the recipes and sources in the folder, found by their contents rather than their names, each with a `sheet` beside it, pinned to the running version. It never replaces an existing manifest. Edit the outputs, then run `pixelbolt build`. See [adoption](#adopting-existing-art) for files an earlier script made.
+- **One part of it.** `--only hero,torch` builds those entries, and `--keep <folder>` (inside the manifest's folder) also writes there each entry's recipe, compiling a source even when its outputs are current. A kept source recipe links back to its shared palette. A matching older inline copy can stay in place.
 - **The version.** The optional `pixelbolt` field pins the version the art was made with: another version refuses to build and `--check` fails with reason `version`. `--check` also fails when the record says another version built an output, since a new version may draw differently: run `pixelbolt build` with the new version, look at what changed and commit it.
 
-The CI step, with the version the manifest pins:
+For an unchanged 0.23.0 project using the original options, updating only the manifest pin preserves its matching outputs and lock. CI can check the pinned project with this step.
 
 ```yaml
 - uses: actions/setup-node@v4
@@ -284,6 +284,67 @@ The CI step, with the version the manifest pins:
 ```
 
 `--check` exits 0 when every output is present and as the build would leave it, and 1 otherwise. A file problem names its path in `file`. A changed input or output option marks the whole output group stale, so `output` names the group (for example, `sheet public/sprites`). Run `pixelbolt build` to rebuild it. Only files whose bytes change are rewritten. The reported reasons are `missing`, `stale`, `edited`, `unrecorded` (there, but not written by `pixelbolt build`), `version`, `orphaned` (an output the record holds and the manifest no longer names) or `case` (where the file system ignores letter case, a folder on disk spelt otherwise than the manifest's path, which a case-sensitive checkout would not find: rename one of them).
+
+A whole project to copy is in [showcase/branding](../showcase/branding/): a favicon, app and maskable icons, a 1200 × 630 share image and an animated README banner, from three recipes, one shared palette and one manifest.
+
+### Sheets, icons and editable drawings
+
+This project uses an 8 × 8 sign with two frames (`up` and `down`), two layers (`post` and `flag`) and palette keys `k` and `h`. The module exports the same recipe. The scene places the sign. The editor can follow `$schema` to the [shipped schema](../pixelbolt.build.schema.json). Build never fetches that hint.
+
+```json
+{
+  "$schema": "./node_modules/pixelbolt/pixelbolt.build.schema.json",
+  "entries": [
+    { "name": "sign", "file": "art/sign.json",
+      "palette": { "$ref": "art/colors.json", "h": "#e8b060" },
+      "layerGroups": { "stand": ["post"] },
+      "metadata": {
+        "anchor": [2, 7],
+        "points": { "up": { "tip": [5, 1] }, "down": { "tip": [5, 2] } },
+        "animations": { "wave": { "frames": ["up", "down"], "direction": "forward", "loop": true } }
+      },
+      "outputs": [
+        { "sheet": "game", "filename": "signs.png", "scale": 2, "columns": 2,
+          "order": ["wave"], "background": "#203040", "godot": true },
+        { "sheet": "game", "filename": "post.png", "layers": ["stand"], "keepColors": ["k"] },
+        { "sheet": "game", "filename": "cloth.png", "omitColors": ["k"] },
+        { "still": "game/mark.png", "frame": "up", "scale": 4, "layers": ["flag"],
+          "keepColors": ["h"], "background": "#203040" },
+        { "still": "game/ink.png", "omitColors": ["h"] },
+        { "gif": "web/sign.gif", "animation": "wave", "scale": 4, "background": "#203040" },
+        { "still": "web/sign.png", "frame": "up" },
+        { "ico": "web/sign.ico", "frame": "up", "sizes": [8, { "size": 16, "entry": "copy", "frame": "down" }] },
+        { "svg": "web/sign.svg", "frame": "up", "blink": ["h"] },
+        { "aseprite": "work/sign.aseprite", "swatches": ["#445566", "#e8b060"],
+          "layers": [
+            { "name": "Base", "layers": ["stand"], "omitColors": ["h"] },
+            { "name": "Fabric", "keepColors": ["h"] },
+            { "name": "Guide", "entry": "copy", "frames": ["up", "down"], "visible": false }
+          ] }
+      ] },
+    { "name": "copy", "module": "art/sign.mjs", "palette": { "h": "#7799ee" },
+      "outputs": [ { "bundle": "review", "columns": 2, "scale": 2 },
+        { "still": "web/sign-16.png", "frame": "down", "scale": 2 } ] },
+    { "name": "actor", "preset": "hero", "compile": { "animation": ["idle"], "size": "32x32", "frames": 2 },
+      "outputs": [ { "sheet": "game" } ] },
+    { "name": "hill", "file": "art/hill.json",
+      "outputs": [ { "bundle": "level" }, { "gif": "web/hill.gif", "fps": 20, "scale": 2, "background": "#203040" } ] }
+  ]
+}
+```
+
+- **Colour and placement.** An entry's `palette` replaces existing keys before drawing or compiling. Supply colours inline or link a JSON palette relative to the manifest. Local values override linked ones. Use `metadata` to set a default `anchor`, add named `points` by frame or replace `animations` after compilation. Write coordinates in native pixels. See the [atlas contract](#atlas-contract).
+- **Sheets.** `filename` is a portable PNG name inside the folder. Here the build writes `signs.png`, `signs.atlas.json` and, with `godot: true`, `signs.tres` for Godot 4. SpriteFrames needs an animation. `order` packs the named clips in playback order, including holds, up to 256 frames. `columns` sets the number across. `scale` is a whole number from 1 to 16.
+- **Parts.** On a sheet or still, `layers` keeps named layers or groups. Define groups on the entry with `layerGroups` or use the recipe's groups. Choose either `keepColors` or `omitColors` to make the other or listed palette keys transparent before drawing. A hidden mark can reveal one below. Split sheets keep full cells so matching layouts line up. Composite disjoint parts in drawing order on a transparent canvas. Set `background` to an opaque hex colour or palette key to flatten a result.
+- **Icons.** An ICO holds one PNG per distinct size up to 256. Each size must be a whole 1–16× enlargement of a square frame. Omit `sizes` for native size or name another entry and frame for a separately drawn size. SVG uses crisp rectangles. Optional `blink` hides listed colours every other exposure, each lasting the frame's duration. Both formats default to the first frame.
+- **Working drawings.** An Aseprite file starts with the recipe's named layers or a single flat layer, frame durations, animation tags and palette. Use `swatches` for a different palette order. Each custom layer can keep parts or colours, or use another `entry` as a hidden reference on the same canvas. `frames` maps its frame names onto this timeline. `visible` overrides visibility. A hand-edited drawing is reported as kept, even with `--force`, and passes `--check`. Move it aside to generate a fresh drawing.
+- **Scenes.** A scene file or trusted module takes only a scene `bundle` folder and/or a `gif`. Its GIF accepts `scale`, `background` and `fps` (a positive rate up to 240, including fractions such as `"30000/1001"`). Sprite GIFs use frame durations.
+
+### Adopting existing art
+
+Run `pixelbolt build --adopt` to keep matching image bytes and record ownership. Without the flag a refusal counts how many unrecorded images have the same pixels. Adoption decodes supported PNG, GIF, ICO and rectangle SVG outputs. For a mismatch it leaves the file alone and reports the differing pixel count and first affected frame. Other files still need matching bytes or explicit replacement. Review the differences before using `--force`. A clean reply gives counts. Changed paths include bundle files, up to twenty names per list.
+
+`pixelbolt build --check` says the same before anything is written, so CI on a branch that adopts a manifest shows which files would change. For an output with unrecorded files it renders that output without writing it, and judges each file on disk as the build would: it has the bytes the build writes (the build records it), or an image has identical pixels (`--adopt` keeps it) or differs by a number of pixels from a first frame, with the build's `adoption` count. Other files keep the plain `unrecorded` message. A check whose record covers every file renders nothing.
 
 ## Atlas contract
 
@@ -308,7 +369,7 @@ The forest spirit's atlas, with the first of its six frames:
   },
   "meta": {
     "image": "forest-spirit.png", "size": { "w": 156, "h": 26 }, "scale": "1",
-    "frameTags": [{ "name": "bob", "from": 0, "to": 2, "direction": "pingpong" }]
+    "frameTags": [{ "name": "bob", "from": 0, "to": 2, "direction": "pingpong", "loop": true }]
   }
 }
 ```
@@ -317,6 +378,10 @@ Stills (a recipe whose `"animations"` is `{}`: icons, UI states, a 9-slice panel
 
 `frame` gives the exact source rectangle in the PNG, including export scale but excluding surrounding transparent padding. `meta.scale` records the scale already applied; do not multiply coordinates by it.
 
-`meta.frameTags` lists Aseprite-style tags for tools that read Aseprite's JSON: `from` and `to` index the atlas's frames in order, and `direction` is `forward`, `reverse` or `pingpong` (forward and back without repeating either end). A tag can only name one run of frames, so an animation that holds, skips or reorders frames, such as the forest spirit's `idle`, has none; `animations` lists every animation in full, with its loop flag.
+Every animation and each representable tag carries a boolean `loop`. `meta.frameTags` lists Aseprite-style tags for tools that read Aseprite's JSON: `from` and `to` index the atlas's frames in order, and `direction` is `forward`, `reverse` or `pingpong` (forward and back without repeating either end). A tag can only name one run of frames, so an animation that holds, skips or reorders frames, such as the forest spirit's `idle`, has none; `animations` lists every animation in full, with its loop flag.
 
-With `sheet.trim: true`, each `frame` rectangle holds only the visible pixels: `trimmed` is true, `spriteSourceSize` gives the rectangle's offset inside the unchanged `sourceSize`, and the frames/ PNGs stay full-canvas. Two frames that show the same picture (a hold, or one frame moved whole) have the same `frame` rectangle and their own `spriteSourceSize`, as TexturePacker's aliases do, so read each frame's rectangle by name rather than expecting one cell per frame. Recipes with an `anchor` (compiled poses always have one) add `anchorPx` in exported pixels. Both `anchor` and `pivot` give the anchor divided by the untrimmed source size, the normalized origin that Phaser reads. Frames with named `points` (pose markers such as a blade tip or foot contact, or glyph advances) list them in exported pixels. The bundled `player.js` exports `loadSpriteSheet`, `frameAt` and `drawFrame`, which honor all of these, and `nearestHeading`, `headingFrame`, `headingAnimation` and `headingToward` for an atlas with `meta.headings` ([facing and headings](#facing-and-headings)), and `drawStack` for a slice sheet ([stacking at run time](#stacking-at-run-time)). The TexturePacker-style frame layout is intended for existing atlas importers, but engine-specific integration should be checked in your target engine; this repository tests the bundled Canvas runtime and binary exports.
+With `sheet.trim: true`, each `frame` rectangle holds only the visible pixels: `trimmed` is true, `spriteSourceSize` gives the rectangle's offset inside the unchanged `sourceSize`, and the frames/ PNGs stay full-canvas. Two frames that show the same picture (a hold, or one frame moved whole) have the same `frame` rectangle and their own `spriteSourceSize`, as TexturePacker's aliases do, so read each frame's rectangle by name rather than expecting one cell per frame. Recipes with an `anchor` (compiled poses always have one) add `anchorPx` in exported pixels. Both `anchor` and `pivot` give the anchor divided by the untrimmed source size, the normalized origin that Phaser reads. Frames with named `points` (pose markers such as a blade tip or foot contact, or glyph advances) list them in exported pixels. The bundled `player.js` exports `loadSpriteSheet`, `frameAt` and `drawFrame`, which honor all of these, and `nearestHeading`, `headingFrame`, `headingAnimation` and `headingToward` for an atlas with `meta.headings` ([facing and headings](#facing-and-headings)), and `drawStack` for a slice sheet ([stacking at run time](#stacking-at-run-time)). The same coordinates apply to a renamed, recoloured or split sheet and the atlas in a bundle. A still or GIF alone has no atlas.
+
+`meta.image` names the adjacent PNG. A customized sheet records declared groups in `meta.layerGroups`, a chosen background in `meta.background` and, for an ordered strip, timing and counts in `meta.playback`. With both an origin and points it also gives frame `offsets` in exported pixels relative to that origin. For example, the sign's native tip at (5, 1) becomes (10, 2) at 2×, its anchor becomes (4, 14), and its offset is (6, −12).
+
+Phaser's JSON hash reader uses the normalized pivot. PixiJS accepts the frame map and expects a list of names per animation. Pass `Object.fromEntries(Object.entries(atlas.animations ?? {}).map(([name, clip]) => [name, clip.frames]))` as its animations. Keep the original durations and loop flags for playback. For a round trip through Pixelbolt's PNG importer, pass the untrimmed 1× sheet and its atlas with the `--atlas` option.

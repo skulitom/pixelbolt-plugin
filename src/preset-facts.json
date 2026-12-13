@@ -1,0 +1,1425 @@
+{
+  "engine": "408e220e952f84ecbbe32edb1bab49bf6eef996a00accac39e2f30163247044b",
+  "checksum": "ba0b00826b7eee59342838830955c80f3646f5ca4af9a48c253ada1c5d403945",
+  "facts": {
+    "9e44c140dd2998cf729a6fa008908a2762882a20f8f82e62c2acb4f72f779ff2": {
+      "for": "Aquarium bubbles: bubbles. A liquid, not a character.",
+      "size": "56x48",
+      "frames": 48,
+      "plays": "loop",
+      "colors": 17,
+      "animations": {
+        "aquarium": "48 frames, loop"
+      }
+    },
+    "a5e4e0a123120aa5fa2e835ea4b40d71fb156c54c196858e3da684208e4b7d20": {
+      "for": "A tattered banner with a stripe sways on its rod. Simulated rigid bodies: 1 box, with 1 cloth.",
+      "size": "48x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "banner": "24 frames, loop"
+      }
+    },
+    "baa5fea42fbedf07f2ff4f7916e9cb5e9e5751844857af297ae6d5909e717ffa": {
+      "for": "A turning sword cuts the balls dropped on it into pieces that fill a ring. Simulated rigid bodies: 1 hoop, 1 box and 1 circle.",
+      "size": "80x80",
+      "frames": 240,
+      "plays": "one-shot",
+      "colors": 17,
+      "animations": {
+        "blade-bloom": "240 frames, one-shot"
+      }
+    },
+    "18fdf623241fdf7d12b1e59541eef03dcdfd6bdf3c49fed8a43ffc0a1b2a4a89": {
+      "for": "Boiling pot: heat, vapour. A liquid, not a character.",
+      "size": "40x48",
+      "frames": 48,
+      "plays": "loop",
+      "colors": 14,
+      "animations": {
+        "boiling-pot": "48 frames, loop"
+      }
+    },
+    "a288a84339b6a02d7bc2746b1bd3665e7e14990975ffe1e8122cf93c618e0096": {
+      "for": "A pixel bounces round a room with a ledge and steps and comes to rest. Simulated rigid bodies: 1 circle.",
+      "size": "48x32",
+      "frames": 220,
+      "plays": "one-shot",
+      "colors": 4,
+      "animations": {
+        "bouncing-pixel": "220 frames, one-shot"
+      }
+    },
+    "a8d0465d24057cf1d6e6e3db14360a7a60e3c5d04b22b7a0d430606d05a4787f": {
+      "for": "Campfire: a flame on logs with dark smoke (no stones or firelight); for a fire in a ring of stones, use campfire-stones.",
+      "size": "32x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "campfire": "24 frames, loop"
+      }
+    },
+    "67be7c0a421b74f32817a328a51020c34a3cffe3396a158c9589fc8794b2a725": {
+      "for": "Campfire in a ring of stones: a broad flame behind crossed logs, embers, thin see-through smoke and firelight on the ground.",
+      "size": "64x96",
+      "frames": 32,
+      "plays": "loop",
+      "colors": 38,
+      "animations": {
+        "campfire-stones": "32 frames, loop"
+      }
+    },
+    "33460674cdeec396992f3b306e3e83cf899b7d6a3b5753279fd219873100b485": {
+      "for": "Cannon smoke: a muzzle flash, then thick see-through smoke that billows out of the barrel, lifts and thins away.",
+      "size": "128x64",
+      "frames": 44,
+      "plays": "one-shot",
+      "colors": 38,
+      "animations": {
+        "cannon-smoke": "44 frames, one-shot"
+      }
+    },
+    "2d299083bc4d82fdd5d1fc61628fc5efd167e052c2bb14df19f71b56eee50639": {
+      "for": "A cape trails behind a walking figure. Simulated rigid bodies: 1 box, with 1 cloth.",
+      "size": "80x64",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "cape": "120 frames, one-shot"
+      }
+    },
+    "a2183928dc04d2c59ff7dc18d167562ba8dc98b374d3579c9f559ca8c65dbb96": {
+      "for": "Chimney smoke: see-through smoke curling up from a brick chimney and thinning out.",
+      "size": "64x96",
+      "frames": 32,
+      "plays": "loop",
+      "colors": 15,
+      "animations": {
+        "chimney-smoke": "32 frames, loop"
+      }
+    },
+    "bc84ef6510e0462dd1ec8ccf10f6c40b980c65a7225478bbadd286c2263a8087": {
+      "for": "A hand-drawn recipe: spin.",
+      "size": "24x24",
+      "frames": 6,
+      "plays": "loop",
+      "colors": 4,
+      "animations": {
+        "spin": "6 frames, loop"
+      }
+    },
+    "be7d617c7d08fb8e21bbf665ae981a2ac254c5e804cfedd3bbef76ea89bd5e26": {
+      "for": "Coin sparkle: a flash and twinkles.",
+      "size": "64x64",
+      "frames": 14,
+      "plays": "one-shot",
+      "colors": 4,
+      "animations": {
+        "coin-sparkle": "14 frames, one-shot"
+      }
+    },
+    "ef17697d9fcb1a3d06aee54a9685573577cdadc30f5fd8f1b03a36b73f382ddc": {
+      "for": "A rally car: the vehicle to start a car, truck or tank from. A solid of 15 slices seen from every heading.",
+      "size": "250x210",
+      "frames": 60,
+      "plays": "loop",
+      "colors": 16,
+      "animations": {
+        "turn": "60 frames, loop"
+      }
+    },
+    "1eda737868957f416668d80a9d6bc57e4e9fed106d1ba235ac0b1f1081b3f09a": {
+      "for": "An iron ball thrown through a pane of glass into crates that break apart. Simulated rigid bodies: 1 circle and 11 boxes.",
+      "size": "112x64",
+      "frames": 152,
+      "plays": "one-shot",
+      "colors": 12,
+      "animations": {
+        "crate-smash": "152 frames, one-shot"
+      }
+    },
+    "9ee989bff94ee61c3d557dc4a98671be9e7d5c7b5ab6fcf896d64a17f62928f5": {
+      "for": "Crate splash: bodies in water. A liquid, not a character.",
+      "size": "192x144",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 13,
+      "animations": {
+        "crate-splash": "120 frames, one-shot"
+      }
+    },
+    "534b8deed5028f1364ba81f455c27dee238c7d628c5c8b46e3184b5f901b95d9": {
+      "for": "A heavy ball thrown into a pyramid of crates, which topples. Simulated rigid bodies: 1 circle and 6 boxes.",
+      "size": "224x96",
+      "frames": 140,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "crate-topple": "140 frames, one-shot"
+      }
+    },
+    "d1a74baf8426b6710ee68fca0b66f2ac34ac32b1ba3fd33b2fee039cce8f646e": {
+      "for": "Dam break: moving obstacle. A liquid, not a character.",
+      "size": "64x36",
+      "frames": 70,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "dam-break": "70 frames, one-shot"
+      }
+    },
+    "21a2cbf53facdad1b47512a6c1afbc4ed960c83341b4bcf40dcc63f3c415f53d": {
+      "for": "Drip: liquid. A liquid, not a character.",
+      "size": "16x32",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 4,
+      "animations": {
+        "drip": "24 frames, loop"
+      }
+    },
+    "5db2559e31bb8c9a956b3f433e03c726cd61ca29163cf5d93090c5373d5a8e55": {
+      "for": "Dry-ice fog: sublimation. A liquid, not a character.",
+      "size": "56x40",
+      "frames": 64,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "dry-ice": "64 frames, one-shot"
+      }
+    },
+    "590f62474ea86c312e79fe62c689693adea22f09a2f0ec64ef5a3fd8d8ef78ce": {
+      "for": "Dust wave: carried gas.",
+      "size": "64x32",
+      "frames": 26,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "dust-wave": "26 frames, one-shot"
+      }
+    },
+    "1c1c6432d887f96069e8b852dc3ca715c37bf90bc6878409d6fd8c0a12b3408e": {
+      "for": "Particles: sparks, embers, dust, leaves, shards.",
+      "size": "48x40",
+      "frames": 60,
+      "plays": "loops and one-shots",
+      "colors": 12,
+      "animations": {
+        "sparks": "9 frames, one-shot",
+        "embers": "16 frames, loop",
+        "dust": "11 frames, one-shot",
+        "leaves": "12 frames, one-shot",
+        "shatter": "12 frames, one-shot"
+      }
+    },
+    "bd11fc5841ba549e44aeffceb9c674b18e1dd2ab1a2d1ad862cfa0ac2c097d34": {
+      "for": "Electric arc: two prongs lit by their arc.",
+      "size": "96x72",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 37,
+      "animations": {
+        "electric-arc": "24 frames, loop"
+      }
+    },
+    "5d599cf7d6fe53687e68cc710a2724b79742079eae04719f4882c75dae91e232": {
+      "for": "A hand-drawn recipe: burn.",
+      "size": "24x24",
+      "frames": 4,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "burn": "4 frames, loop"
+      }
+    },
+    "fa81cc016d914eb7d290346a9189eaa106ed86d7075f131cc86ebc313d6b1c76": {
+      "for": "Explosion: gas.",
+      "size": "64x64",
+      "frames": 32,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "explosion": "32 frames, one-shot"
+      }
+    },
+    "43f8d66b234ed58d6af3fd6b9e7d1de310ab8e26469036cada001ef2008891ba": {
+      "for": "Fire explosion: fireball and smoke.",
+      "size": "96x96",
+      "frames": 19,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "fire-explosion": "19 frames, one-shot"
+      }
+    },
+    "0d85d1baa55818edeed4275cf876643588c3b9cc69b7fe0fccc072b1d69979bb": {
+      "for": "Fire spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 107,
+      "plays": "loops and one-shots",
+      "colors": 9,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "12 frames, one-shot",
+        "area": "19 frames, one-shot",
+        "buff": "12 frames, loop"
+      }
+    },
+    "4996e3af0e3940b04f82d3c509bb6c3bb57b3287de2face2b97c9389e2d3cf87": {
+      "for": "Fireball: eight directions.",
+      "size": "56x56",
+      "frames": 64,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "fireball-0": "8 frames, loop",
+        "fireball-45": "8 frames, loop",
+        "fireball-90": "8 frames, loop",
+        "fireball-135": "8 frames, loop",
+        "fireball-180": "8 frames, loop",
+        "fireball-225": "8 frames, loop",
+        "fireball-270": "8 frames, loop",
+        "fireball-315": "8 frames, loop"
+      }
+    },
+    "32612e4af3218ca1619a6efbb0c7ca974cdf9b8f72ce2ae1899ea6d771b1d880": {
+      "for": "Fireball explosion: a flash that swells into a ball of flame, throws sparks and burns out from its edge inward.",
+      "size": "96x96",
+      "frames": 30,
+      "plays": "one-shot",
+      "colors": 13,
+      "animations": {
+        "fireball-explosion": "30 frames, one-shot"
+      }
+    },
+    "c14b341b8df0c0fa169fa55d8b44c3702b764f396fef18f3ef2aea121bca857e": {
+      "for": "A flag waves on its pole. Simulated rigid bodies: 1 box, with 1 cloth.",
+      "size": "64x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 4,
+      "animations": {
+        "flag": "24 frames, loop"
+      }
+    },
+    "d88159b3a94d56568255153f155fc2a2b9c2f42005f3cf95416ef529b80a6750": {
+      "for": "Particles and effect shapes: blast.",
+      "size": "96x96",
+      "frames": 32,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "blast": "32 frames, one-shot"
+      }
+    },
+    "0e1d0a306822e52c36bde13788050e7339461646f08d04f8f7e4b4b9f7b37d00": {
+      "for": "Forest waterfall: water over a mossy ledge.",
+      "size": "96x112",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 31,
+      "animations": {
+        "forest-waterfall": "24 frames, loop"
+      }
+    },
+    "28434fdae85c3a80f6fcf98c2aa10e452ebcaec6f1f54174fe3af43f0cc72bd0": {
+      "for": "Posed parts: stand-down, stand-up, stand-right, stand-left, walk-down, walk-up and 2 more.",
+      "size": "24x24",
+      "frames": 36,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "stand-down": "1 frames, loop",
+        "stand-up": "1 frames, loop",
+        "stand-right": "1 frames, loop",
+        "stand-left": "1 frames, loop",
+        "walk-down": "8 frames, loop",
+        "walk-up": "8 frames, loop",
+        "walk-right": "8 frames, loop",
+        "walk-left": "8 frames, loop"
+      }
+    },
+    "5528eec8469b3b0ab6f4784ad10cb43802d24c1c60d1f7d1e11a4ed5f1a3ccb0": {
+      "for": "Posed parts: stand-down, stand-up, stand-right, stand-left, cast-down, walk-down and 3 more.",
+      "size": "24x24",
+      "frames": 38,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "stand-down": "1 frames, loop",
+        "stand-up": "1 frames, loop",
+        "stand-right": "1 frames, loop",
+        "stand-left": "1 frames, loop",
+        "cast-down": "4 frames, loop",
+        "walk-down": "8 frames, loop",
+        "walk-up": "8 frames, loop",
+        "walk-right": "8 frames, loop",
+        "walk-left": "8 frames, loop"
+      }
+    },
+    "964b77f68584ac7ee0a91b710f2ee55839fdef31a266c4e4e8c4d40466f56a4d": {
+      "for": "Posed parts: stand-down, stand-up, stand-right, stand-left, aim-right, aim-left and 4 more.",
+      "size": "24x24",
+      "frames": 38,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "stand-down": "1 frames, loop",
+        "stand-up": "1 frames, loop",
+        "stand-right": "1 frames, loop",
+        "stand-left": "1 frames, loop",
+        "aim-right": "2 frames, loop",
+        "aim-left": "2 frames, loop",
+        "walk-down": "8 frames, loop",
+        "walk-up": "8 frames, loop",
+        "walk-right": "8 frames, loop",
+        "walk-left": "8 frames, loop"
+      }
+    },
+    "9150914ded27ee080bc1bdb5083036e47722277ffafb4fd3b5534343567f8eb0": {
+      "for": "A four-legged animal rig whose motion templates make idle, walk, trot, run, jump, hurt.",
+      "size": "48x32",
+      "frames": 45,
+      "plays": "loops and one-shots",
+      "colors": 10,
+      "animations": {
+        "idle": "8 frames, loop",
+        "walk": "12 frames, loop",
+        "trot": "8 frames, loop",
+        "run": "8 frames, loop",
+        "jump": "7 frames, one-shot",
+        "hurt": "2 frames, one-shot"
+      }
+    },
+    "58c398ab55ce4aefbd202d16ac9666076a079a656f6618b61ddb2b483b8d3d80": {
+      "for": "Frost nova: a ring of frost and ice.",
+      "size": "144x96",
+      "frames": 24,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "frost-nova": "24 frames, one-shot"
+      }
+    },
+    "06785db4a5e6f740024c724db5d5a0258cb40b118b80137250fbb558251fe316": {
+      "for": "Frosted window: frost. A liquid, not a character.",
+      "size": "40x40",
+      "frames": 64,
+      "plays": "one-shot",
+      "colors": 3,
+      "animations": {
+        "frost-window": "64 frames, one-shot"
+      }
+    },
+    "94744e51668e90c78bfe47b479afbce21a9d8865946d44db42b687d9cc7a93ec": {
+      "for": "Crystals that grow and come to rest: 26 prisms.",
+      "size": "76x58",
+      "frames": 56,
+      "plays": "one-shot",
+      "colors": 14,
+      "animations": {
+        "geode": "56 frames, one-shot"
+      }
+    },
+    "b845988855e1af908dc63130497b2d073186fc9da365afbaac2ad5f0e10261ef": {
+      "for": "Glugging bottle: air pockets. A liquid, not a character.",
+      "size": "40x56",
+      "frames": 124,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "glug": "124 frames, one-shot"
+      }
+    },
+    "9ae4952603f48cae52020840bffc46228769cabea4220ba92a899e9ce9509a15": {
+      "for": "A tile set for a terrain brush (Godot TileSet, Tiled tileset): one terrain, blob tiles, with slopes, with collision.",
+      "size": "16x16",
+      "frames": 151,
+      "plays": "loop",
+      "colors": 10,
+      "animations": {
+        "default": "151 frames, loop"
+      }
+    },
+    "1f90602648b230bd299b2fe89fee36e829fae698a1c09cf9ddcfb2eeeefb0047": {
+      "for": "Healing circle: magic circle and pillar.",
+      "size": "96x72",
+      "frames": 21,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "healing-circle": "21 frames, one-shot"
+      }
+    },
+    "c8ef06571f353fbec7485c5c543797643847f46a243604a0be063c5a8f3cf86a": {
+      "for": "Posed parts: idle, peek, rise, walk-right, walk-left, hide.",
+      "size": "40x32",
+      "frames": 21,
+      "plays": "loops and one-shots",
+      "colors": 13,
+      "animations": {
+        "idle": "5 frames, loop",
+        "peek": "6 frames, one-shot",
+        "rise": "3 frames, one-shot",
+        "walk-right": "2 frames, loop",
+        "walk-left": "2 frames, loop",
+        "hide": "3 frames, one-shot"
+      }
+    },
+    "a48c8358b242f1de7e7b0ec8aa0aa32d7037083216f0556885a0a13d2c681280": {
+      "for": "A character rig whose motion templates make idle, walk, run, jump, attack, hurt.",
+      "size": "32x36",
+      "frames": 35,
+      "plays": "loops and one-shots",
+      "colors": 19,
+      "animations": {
+        "idle": "4 frames, loop",
+        "walk": "8 frames, loop",
+        "run": "10 frames, loop",
+        "jump": "7 frames, one-shot",
+        "attack": "5 frames, one-shot",
+        "hurt": "2 frames, one-shot"
+      }
+    },
+    "0687784beb2575abe232cd87990f648ecf1d0703bf10674aa4a427b2148c2d07": {
+      "for": "Particles and effect shapes: teleport, aura.",
+      "size": "40x52",
+      "frames": 30,
+      "plays": "loops and one-shots",
+      "colors": 22,
+      "animations": {
+        "teleport": "18 frames, one-shot",
+        "aura": "12 frames, loop"
+      }
+    },
+    "3ecc7f664ba732bd9aa3a79c3a960b9271cd37464fee16730c32bfd8b900aa60": {
+      "for": "A character rig whose motion templates make idle, walk, attack, with sword in hand.",
+      "size": "40x36",
+      "frames": 16,
+      "plays": "loops and one-shots",
+      "colors": 22,
+      "animations": {
+        "idle": "4 frames, loop",
+        "walk": "8 frames, loop",
+        "attack": "5 frames, one-shot"
+      }
+    },
+    "bebbf7fcd48110e6e2ce546cf981103f40ea98976d0b5bc133b2831d5a05b21d": {
+      "for": "Holy spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 124,
+      "plays": "loops and one-shots",
+      "colors": 6,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "14 frames, one-shot",
+        "area": "16 frames, one-shot",
+        "buff": "10 frames, loop",
+        "buff-back": "10 frames, loop"
+      },
+      "moreAnimations": 1
+    },
+    "14c50be6e6c7aba36cd6bd4d678651444a3ec7e58e98575fd6acd67db404e183": {
+      "for": "Honey: viscous liquid. A liquid, not a character.",
+      "size": "40x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "honey": "24 frames, loop"
+      }
+    },
+    "c69a964b1fb21caa8d0ddf5fe10fcea97114e8e7c018f66c522b99a59a46249b": {
+      "for": "Honey dipper: sticky moving obstacle. A liquid, not a character.",
+      "size": "40x60",
+      "frames": 56,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "honey-dipper": "56 frames, one-shot"
+      }
+    },
+    "691ae141956825bff547dbf90976e42bf5762314438201d4bd276da52bfe5e4f": {
+      "for": "Honey let-go: keyed liquid. A liquid, not a character.",
+      "size": "40x48",
+      "frames": 44,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "honey-drop": "44 frames, one-shot"
+      }
+    },
+    "a9f2c9bc0b0bdd146f86fea7cfe5218f2e479ff5ec092c9691e71149dd6dfe70": {
+      "for": "Hot stone: a hot body boils water · heat. A liquid, not a character.",
+      "size": "160x160",
+      "frames": 140,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "hot-stone": "140 frames, one-shot"
+      }
+    },
+    "91a9f83c984d9c0bd85b597b26bb3555e728adf7484aa334faf405634543044b": {
+      "for": "Hourglass: sand. A liquid, not a character.",
+      "size": "30x58",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "hourglass": "120 frames, one-shot"
+      }
+    },
+    "96c01a07d3267583a9fab155ed45dee9bcada08e44c4d16572b1631c2fcb251f": {
+      "for": "Hut fire: burning, collapse, floating. Falling sand of stone, water, oil, sand, moss, wood and 1 more.",
+      "size": "192x108",
+      "frames": 150,
+      "plays": "one-shot",
+      "colors": 67,
+      "animations": {
+        "hut-fire": "150 frames, one-shot"
+      }
+    },
+    "748141297d65e5004203ffc6015036522ea9c829ea96a8cce505b01c4e9ff78c": {
+      "for": "Ice crystal: a cluster with a pulse of cold light.",
+      "size": "96x80",
+      "frames": 32,
+      "plays": "loop",
+      "colors": 63,
+      "animations": {
+        "ice-crystal": "32 frames, loop"
+      }
+    },
+    "b8da07ba345de84fd84d261e0739a6b4ac403272ebff124e956a3a1a0ae618f8": {
+      "for": "Ice cube melting: heat. A liquid, not a character.",
+      "size": "48x40",
+      "frames": 72,
+      "plays": "one-shot",
+      "colors": 13,
+      "animations": {
+        "ice-melt": "72 frames, one-shot"
+      }
+    },
+    "f1aa5dea6b7fd77b8e6483441f016962c852a7becea17ccb828140b0a3936274": {
+      "for": "Ice spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 134,
+      "plays": "loops and one-shots",
+      "colors": 7,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "12 frames, one-shot",
+        "area": "22 frames, one-shot",
+        "buff": "12 frames, loop",
+        "buff-back": "12 frames, loop"
+      },
+      "moreAnimations": 1
+    },
+    "530be353640b5431cd2ace66cfe6edb85cc36287744cef3fae3917abf4b57e54": {
+      "for": "A looping wave pattern: resonate.",
+      "size": "48x30",
+      "frames": 40,
+      "plays": "loop",
+      "colors": 3,
+      "animations": {
+        "resonate": "40 frames, loop"
+      }
+    },
+    "d336189f6e9ea905ce35f900ed64dc783783025b59b67bedbe1d4eff9741a730": {
+      "for": "A barrel with iron hoops for an isometric map. A solid of 11 slices seen from every heading, shaded by its ramps.",
+      "size": "16x19",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 8,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "0e25fc5fa0e22eba7246a9aaf34d2eab35c1001bfd75a9b7e589303f0148dffe": {
+      "for": "A cannon that swivels and fires: the turret to start a gun from. A solid with 1 moving part; scan, fire at every heading.",
+      "size": "36x29",
+      "frames": 112,
+      "plays": "loops and one-shots",
+      "colors": 15,
+      "animations": {
+        "turn": "8 frames, loop",
+        "scan-0": "8 frames, loop",
+        "scan-45": "8 frames, loop",
+        "scan-90": "8 frames, loop",
+        "scan-135": "8 frames, loop",
+        "scan-180": "8 frames, loop",
+        "scan-225": "8 frames, loop",
+        "scan-270": "8 frames, loop",
+        "scan-315": "8 frames, loop",
+        "fire-0": "5 frames, one-shot",
+        "fire-45": "5 frames, one-shot",
+        "fire-90": "5 frames, one-shot"
+      },
+      "moreAnimations": 5
+    },
+    "558f60d4701194415757974bcb9632c139e8a1ebf20ab0e5c56634c12480a24d": {
+      "for": "A treasure chest whose lid opens, for an isometric map. A solid with 1 moving part; open at every heading.",
+      "size": "36x30",
+      "frames": 56,
+      "plays": "loops and one-shots",
+      "colors": 12,
+      "animations": {
+        "turn": "8 frames, loop",
+        "open-0": "6 frames, one-shot",
+        "open-45": "6 frames, one-shot",
+        "open-90": "6 frames, one-shot",
+        "open-135": "6 frames, one-shot",
+        "open-180": "6 frames, one-shot",
+        "open-225": "6 frames, one-shot",
+        "open-270": "6 frames, one-shot",
+        "open-315": "6 frames, one-shot"
+      }
+    },
+    "fde79d2f860c9f46aba5e9a65b56ad9d70aad768d0141578dc56a293182e5339": {
+      "for": "A cottage for an isometric map: the building to start a house, shop or hut from. A solid of 27 slices seen from every heading, shaded by its ramps.",
+      "size": "56x55",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 16,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "3396e479dbdfa00bab0a90d8696294a2c1b6df7a32f80bcee0440b7f96b35a9d": {
+      "for": "A wooden crate for an isometric map. A solid of 8 slices seen from every heading, shaded by its ramps.",
+      "size": "16x16",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "cd98fa095cfe0e5354bb675a98248bcc2c6836c9ef9d7618aacb7132c89700b6": {
+      "for": "A pine tree for an isometric map. A solid of 39 slices seen from every heading, shaded by its ramps.",
+      "size": "34x57",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 6,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "0436a3f8686d718702529aa3f60ba2536ab365ba2d3d02aeac450b6b7e86a94f": {
+      "for": "A hand-drawn recipe: water, water-late; stills turf, grass, grass-tufts, grass-flowers, paver, paver-worn and 9 more.",
+      "size": "32x64",
+      "frames": 19,
+      "plays": "loop",
+      "colors": 29,
+      "animations": {
+        "water": "4 frames, loop",
+        "water-late": "4 frames, loop"
+      }
+    },
+    "ecd36b42ae4a15a40494bc41bee82cbac5f389ece568aa198652f32289001418": {
+      "for": "A round stone watchtower with battlements for an isometric map. A solid of 36 slices seen from every heading, shaded by its ramps.",
+      "size": "32x52",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "c0a2d67578f3af928c1f9bec4c6df49e328f673e803ba817c0bec684ae802be8": {
+      "for": "A villager who walks and idles in eight directions: the isometric character to start from. 5 moving parts; walk, idle at every heading.",
+      "size": "24x27",
+      "frames": 88,
+      "plays": "loop",
+      "colors": 15,
+      "animations": {
+        "turn": "8 frames, loop",
+        "walk-sw": "8 frames, loop",
+        "walk-w": "8 frames, loop",
+        "walk-nw": "8 frames, loop",
+        "walk-n": "8 frames, loop",
+        "walk-ne": "8 frames, loop",
+        "walk-e": "8 frames, loop",
+        "walk-se": "8 frames, loop",
+        "walk-s": "8 frames, loop",
+        "idle-sw": "2 frames, loop",
+        "idle-w": "2 frames, loop",
+        "idle-nw": "2 frames, loop"
+      },
+      "moreAnimations": 5
+    },
+    "fc9368c0fa8a615edc21c01d593557dbed4b1a58745c6749684c30f363cd4dd9": {
+      "for": "A length of battlement wall one tile long, whose pieces join along an isometric map. A solid of 20 slices seen from every heading, shaded by its ramps.",
+      "size": "32x36",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 4,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "6e1f4e6962a545e0f8d0ede7d28d141a61f450c7e9f2f9811d5a240eaec32782": {
+      "for": "A windmill whose sails turn, for an isometric map. A solid with 1 moving part; spin at every heading.",
+      "size": "60x58",
+      "frames": 72,
+      "plays": "loop",
+      "colors": 14,
+      "animations": {
+        "turn": "8 frames, loop",
+        "spin-0": "8 frames, loop",
+        "spin-45": "8 frames, loop",
+        "spin-90": "8 frames, loop",
+        "spin-135": "8 frames, loop",
+        "spin-180": "8 frames, loop",
+        "spin-225": "8 frames, loop",
+        "spin-270": "8 frames, loop",
+        "spin-315": "8 frames, loop"
+      }
+    },
+    "4839216dd78e01592e57f606f02ddc5122a3b62638f4a87461f95220547e9915": {
+      "for": "Jacob's ladder: electric arc.",
+      "size": "40x64",
+      "frames": 22,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "jacobs-ladder": "22 frames, loop"
+      }
+    },
+    "471b4e6f042737691fc3568ad39e5c2be557f3248f451f9f3b9925fd4684d579": {
+      "for": "A character rig whose motion templates make idle, walk, attack, hurt, with sword in hand.",
+      "size": "32x32",
+      "frames": 18,
+      "plays": "loops and one-shots",
+      "colors": 10,
+      "animations": {
+        "idle": "4 frames, loop",
+        "walk": "8 frames, loop",
+        "attack": "5 frames, one-shot",
+        "hurt": "2 frames, one-shot"
+      }
+    },
+    "b28f10830606eead10707191b6ce9e764a8263a270f2f9a1fd36eef8903c66aa": {
+      "for": "A lantern on a chain swings and settles: what hangs from a beam, such as a sign or a pendulum. Simulated rigid bodies: 2 boxes, with 1 rope.",
+      "size": "48x64",
+      "frames": 76,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "lantern": "76 frames, one-shot"
+      }
+    },
+    "535bc3a13c958ff352261e07693c18c3fb5f1b63810c35a4e4c27a1d39cd9cd5": {
+      "for": "Lava falls: lava, moss and steam. Falling sand of stone, lava, moss, water, sand.",
+      "size": "128x96",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 44,
+      "animations": {
+        "lava-falls": "120 frames, one-shot"
+      }
+    },
+    "69488366d9cc035fe6a257a13342abcb22623dcc85d050806325cc76d4a15bf7": {
+      "for": "Lightning: electric gas.",
+      "size": "64x96",
+      "frames": 32,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "lightning": "32 frames, one-shot"
+      }
+    },
+    "ca0870bd50d0bb972a310f4949af52a21b7fdc292e611f0d8c78b2a0cdc2011a": {
+      "for": "Lightning into a pond: arcs into water. A liquid, not a character.",
+      "size": "64x72",
+      "frames": 48,
+      "plays": "one-shot",
+      "colors": 15,
+      "animations": {
+        "lightning-pond": "48 frames, one-shot"
+      }
+    },
+    "266645faebef24a519feb7e7084abe48bd6a60a33c8df124c87a93d32656843a": {
+      "for": "Lightning spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 106,
+      "plays": "loops and one-shots",
+      "colors": 5,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "10 frames, one-shot",
+        "area": "20 frames, one-shot",
+        "buff": "12 frames, loop"
+      }
+    },
+    "4a2a6dc13d09a23e133e4c0ec2481b2fec73aa08f2537a077047150036db721b": {
+      "for": "Lightning strike: bolt and flash.",
+      "size": "96x104",
+      "frames": 13,
+      "plays": "one-shot",
+      "colors": 5,
+      "animations": {
+        "lightning-strike": "13 frames, one-shot"
+      }
+    },
+    "a43a0c2f169ef92bf4f0e43b8a58f5f767dd4be1347bb36198ad07917a10e2bc": {
+      "for": "A crane with a turning reel and a glass grab: sockets, facets and moving parts. A solid of 9 slices seen from every heading.",
+      "size": "226x252",
+      "frames": 72,
+      "plays": "loop",
+      "colors": 812,
+      "animations": {
+        "turn": "72 frames, loop"
+      }
+    },
+    "dfdc142b3795d4ebc86955bb9a0fd7d3bb93c658da1fc92f9321499d7b721428": {
+      "for": "Magic swirl: gas.",
+      "size": "48x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "magic-swirl": "24 frames, loop"
+      }
+    },
+    "ca2b6deebc052d9e363712294f3b215be7fde51f0fc0d9a1cfa3c458fd2294f8": {
+      "for": "A tile set for a terrain brush (Godot TileSet, Tiled tileset): one terrain, blob tiles.",
+      "size": "16x16",
+      "frames": 188,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "default": "188 frames, loop"
+      }
+    },
+    "cb5d39f26b215e8620fcabe4f8d4d82d155b4adbce6e9bb688ba3a0d163eb83c": {
+      "for": "Meteor: moving emitters.",
+      "size": "64x64",
+      "frames": 23,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "meteor": "23 frames, one-shot"
+      }
+    },
+    "deeffa269f48f3e29467027fad20963ec86e9fd357ea77cd4d2b5118138ab469": {
+      "for": "Plank tip: sand weighs a plank down. A liquid, not a character.",
+      "size": "192x120",
+      "frames": 80,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "plank-tip": "80 frames, one-shot"
+      }
+    },
+    "61716d36b72f3c6b6bf17db6e1d6d450068c85680f0a2551284952e7138eff86": {
+      "for": "Plasma globe: electric gas.",
+      "size": "64x64",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "plasma-globe": "24 frames, loop"
+      }
+    },
+    "0d0276a6bd8b25be1c4e1a59d400412e9424904b5cbd232de649690b67bc88ca": {
+      "for": "Poison spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 110,
+      "plays": "loops and one-shots",
+      "colors": 10,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "12 frames, one-shot",
+        "area": "22 frames, one-shot",
+        "buff": "12 frames, loop"
+      }
+    },
+    "a2a3239bdbf3a67b1498cf543fee8a304926d132d2bc2d4709b01f18d7f98eb2": {
+      "for": "Pond freezing: heat. A liquid, not a character.",
+      "size": "56x36",
+      "frames": 80,
+      "plays": "one-shot",
+      "colors": 10,
+      "animations": {
+        "pond-freeze": "80 frames, one-shot"
+      }
+    },
+    "44ddba498c7d7e8896fa5088d909dac9674964e034c719861e307b486b4a47f0": {
+      "for": "A looping wave pattern: open.",
+      "size": "38x56",
+      "frames": 40,
+      "plays": "loop",
+      "colors": 8,
+      "animations": {
+        "open": "40 frames, loop"
+      }
+    },
+    "76c7c2aa7af170de65311abf58b505c44d4573896a92a78722e1190a86be7ff9": {
+      "for": "Bubbling potion: liquid. A liquid, not a character.",
+      "size": "32x40",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "potion": "24 frames, loop"
+      }
+    },
+    "abe26a18e9c43bb96981006e9ccff2725499c26e92a3bdf64baea5ea4b703a5c": {
+      "for": "Crystals that grow and come to rest: 6 cubes and 2 octahedra.",
+      "size": "56x44",
+      "frames": 52,
+      "plays": "one-shot",
+      "colors": 10,
+      "animations": {
+        "pyrite": "52 frames, one-shot"
+      }
+    },
+    "47ed1f5957d600d0fd2663f0807b45400c3542ab5271030333101228d71c860e": {
+      "for": "Quarry blast: a blast throws sand and water. Falling sand of stone, sand, ash, water.",
+      "size": "128x80",
+      "frames": 32,
+      "plays": "one-shot",
+      "colors": 16,
+      "animations": {
+        "quarry-blast": "32 frames, one-shot"
+      }
+    },
+    "46b49693f255553d9f3074e2f2cb4acf4071cff392ae1f1c54f9c1b1fcbfc82b": {
+      "for": "Crystals that grow and come to rest: 11 prisms.",
+      "size": "64x58",
+      "frames": 60,
+      "plays": "one-shot",
+      "colors": 10,
+      "animations": {
+        "quartz-cluster": "60 frames, one-shot"
+      }
+    },
+    "f015268e7905be95e1ddf1964fa99acc8ce9cf231e8fdf2afc38a7f9acc59bb9": {
+      "for": "A figure of six hinged blocks falls into a heap. Simulated rigid bodies: 6 boxes, with 5 joints.",
+      "size": "96x64",
+      "frames": 64,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "ragdoll": "64 frames, one-shot"
+      }
+    },
+    "e89930b30fe2a770495c3ef7485d0e4bd64479fa34d24ba555f3fecacff9930a": {
+      "for": "Rain on fire: wind, then rain on a campfire. Falling sand of stone, sand, wood.",
+      "size": "112x72",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 45,
+      "animations": {
+        "rain-on-fire": "120 frames, one-shot"
+      }
+    },
+    "268e70c96ddec3dcb198d70927406f24981adec62473748c9a8b3e50df1be247": {
+      "for": "A ball knocks its way out of a ring of blocks. Simulated rigid bodies: 1 circle and 42 boxes.",
+      "size": "96x96",
+      "frames": 256,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "ring-escape": "256 frames, one-shot"
+      }
+    },
+    "c1a2f34603d7261ef4bfd312bd1c9c6e49afbd2cd6729e4e50df9cbf7445af00": {
+      "for": "Snow off a roof: smooth obstacle. A liquid, not a character.",
+      "size": "56x44",
+      "frames": 48,
+      "plays": "one-shot",
+      "colors": 12,
+      "animations": {
+        "roof-snow": "48 frames, one-shot"
+      }
+    },
+    "f66ac7548980ef934517147f28203514c4850e76a692fefbb6de24fc808477af": {
+      "for": "Planks hung on ropes between two posts sag under a dropped crate. Simulated rigid bodies: 10 boxes, with 6 joints and 2 ropes.",
+      "size": "128x64",
+      "frames": 140,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "rope-bridge": "140 frames, one-shot"
+      }
+    },
+    "55de0e145400aefafcfc55eaa2661a400da576f7bd484a261ada2d63054a70c5": {
+      "for": "Sand gate: sand, moving obstacle. A liquid, not a character.",
+      "size": "64x40",
+      "frames": 64,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "sand-gate": "64 frames, one-shot"
+      }
+    },
+    "7125d5f6b8c5299e68d4a089ce98ac1ff2690f1e072b9ddf5b183a76b5ec37b1": {
+      "for": "Sand plough: sand, moving obstacle. A liquid, not a character.",
+      "size": "72x40",
+      "frames": 80,
+      "plays": "one-shot",
+      "colors": 10,
+      "animations": {
+        "sand-plough": "80 frames, one-shot"
+      }
+    },
+    "b9f7f7efb510243b577f8f0f5556ddfc787ce93ba51decf1cbd0a182a764e653": {
+      "for": "Sand slide: a body on sliding sand. A liquid, not a character.",
+      "size": "216x132",
+      "frames": 56,
+      "plays": "one-shot",
+      "colors": 13,
+      "animations": {
+        "sand-slide": "56 frames, one-shot"
+      }
+    },
+    "eec3291741dcc577c400269b16a949973f26e1fa51fc2b0630c8cb0bd0a4083c": {
+      "for": "Shadow spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 105,
+      "plays": "loops and one-shots",
+      "colors": 6,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "12 frames, one-shot",
+        "area": "19 frames, one-shot",
+        "buff": "10 frames, loop"
+      }
+    },
+    "2a3e692cabc97259519bcf840c721a455f850426019957496b181d8bb1e20bb5": {
+      "for": "Shield bubble: boiling ring and halo.",
+      "size": "48x48",
+      "frames": 12,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "shield": "12 frames, loop"
+      }
+    },
+    "80b4afd9a3fba91f618ded23b9f710559b1b18c0ea0b78c01c88422f6ca9829b": {
+      "for": "A tile set for a terrain brush (Godot TileSet, Tiled tileset): water, sand, grass and the tiles where they meet, with collision.",
+      "size": "16x16",
+      "frames": 90,
+      "plays": "loop",
+      "colors": 14,
+      "animations": {
+        "default": "90 frames, loop"
+      }
+    },
+    "f88ce9e3b058d49bd890bb0548a36b368a8f9f26481f131359addc839b1e80c1": {
+      "for": "A hand-drawn recipe: pulse.",
+      "size": "48x40",
+      "frames": 2,
+      "plays": "loop",
+      "colors": 15,
+      "animations": {
+        "pulse": "2 frames, loop"
+      }
+    },
+    "2a9c92d8092c38a67e2fbe7e2b324f2caca315ed6e471ff1cd593dcba98ee279": {
+      "for": "Slash hit: crescent and sparks.",
+      "size": "80x64",
+      "frames": 9,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "slash-hit": "9 frames, one-shot"
+      }
+    },
+    "a9e6508a558494a2c41357bba20795a70d38b4397c8b02fcfc8b8234688eff43": {
+      "for": "Slime: yield-stress liquid. A liquid, not a character.",
+      "size": "32x32",
+      "frames": 40,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "slime": "40 frames, one-shot"
+      }
+    },
+    "807180295827da2a809f315171224353fd0b1cd0f830fc59181baa78ae108307": {
+      "for": "Bursting slime: burst fill. A liquid, not a character.",
+      "size": "56x40",
+      "frames": 40,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "slime-burst": "40 frames, one-shot"
+      }
+    },
+    "273bccd0ccd02f16fefaab4d729032cdf6078575cb5e45690ee7797225bb5719": {
+      "for": "A character rig whose motion templates make idle.",
+      "size": "32x32",
+      "frames": 8,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "idle": "8 frames, loop"
+      }
+    },
+    "8645791e38da868c3cb6cda522190542c8c066680cb60171e5b0ddf34195782a": {
+      "for": "Smoke puff: gas.",
+      "size": "32x32",
+      "frames": 19,
+      "plays": "one-shot",
+      "colors": 5,
+      "animations": {
+        "smoke-puff": "19 frames, one-shot"
+      }
+    },
+    "3c1963d52ee2c0a4125a2b01bde9bdc712ea423e51e0f1e7cbb20b23e6f813f1": {
+      "for": "Crystals that grow and come to rest: 3 snowflakes.",
+      "size": "96x52",
+      "frames": 44,
+      "plays": "one-shot",
+      "colors": 4,
+      "animations": {
+        "snowflakes": "44 frames, one-shot"
+      }
+    },
+    "2de045e59544a82f945f7029e7463ccaf9efc003c40f2668f1305f5396a6775b": {
+      "for": "Three balls bounce in a turning hoop until each falls out through its gap. Simulated rigid bodies: 1 hoop and 3 circles.",
+      "size": "72x72",
+      "frames": 240,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "spinning-hoop": "240 frames, one-shot"
+      }
+    },
+    "8eec1ee9a098fc3e36c083799de9c22750de74f98df32be96f2a48dcf7bc68de": {
+      "for": "Splash: liquid. A liquid, not a character.",
+      "size": "48x40",
+      "frames": 40,
+      "plays": "one-shot",
+      "colors": 4,
+      "animations": {
+        "splash": "40 frames, one-shot"
+      }
+    },
+    "f6fa16ad7d9ff193d018f54054ad31ce88b3b2258f4698dab6ee049cf1df8914": {
+      "for": "A character rig whose motion templates make walk, idle.",
+      "size": "32x32",
+      "frames": 25,
+      "plays": "loop",
+      "colors": 20,
+      "animations": {
+        "stand": "1 frames, loop",
+        "walk": "8 frames, loop",
+        "idle": "4 frames, loop",
+        "walk-left": "8 frames, loop",
+        "idle-left": "4 frames, loop"
+      }
+    },
+    "67501932773af64b81f18712028be66a07910c90a1f70f5bf554627e8ee245bd": {
+      "for": "Steam vent: gas.",
+      "size": "32x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "steam-vent": "24 frames, loop"
+      }
+    },
+    "f98d8082fe919ce1784edccdb891b22db436d9b2c0f1bcd11f462c32febada58": {
+      "for": "Stilt hut: tumbling pieces, a hut topples. Falling sand of stone, sand, water, moss, wood.",
+      "size": "128x80",
+      "frames": 90,
+      "plays": "one-shot",
+      "colors": 47,
+      "animations": {
+        "stilt-hut": "90 frames, one-shot"
+      }
+    },
+    "0ff12dae440def44447cf272f4850ff27a5b9bb13ba575112697d8acfd0c88fc": {
+      "for": "Stone portal: an arch lit by its portal.",
+      "size": "72x88",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 31,
+      "animations": {
+        "stone-portal": "24 frames, loop"
+      }
+    },
+    "ef92fbd44a4714829bf193353115fb4e2fb48c425bb1f91112fa3ba82aad4fdb": {
+      "for": "Posed parts: swing.",
+      "size": "40x40",
+      "frames": 5,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "swing": "5 frames, one-shot"
+      }
+    },
+    "93d253173bff87fb9fa10380b981dc94f9534562fbd5707478f1a8c0bbe56434": {
+      "for": "Particles and effect shapes: swing.",
+      "size": "40x40",
+      "frames": 7,
+      "plays": "one-shot",
+      "colors": 12,
+      "animations": {
+        "swing": "7 frames, one-shot"
+      }
+    },
+    "c504d856a2c3ad4537b7fb51552d6bdc3ab90b6c9e82ab87ea4b64729c67e1cd": {
+      "for": "Teleport in: a column of light that bursts away.",
+      "size": "96x128",
+      "frames": 23,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "teleport-in": "23 frames, one-shot"
+      }
+    },
+    "498d81c723aa429ffd3dd00f7d9bf9eccad799d911ce59669d5b342ba5a91aad": {
+      "for": "Two teams of balls claim each other's ground, with pickups and a score. Simulated rigid bodies: 4 circles.",
+      "size": "72x128",
+      "frames": 256,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "territory": "256 frames, one-shot"
+      }
+    },
+    "08907761839fcd1d0a64f213c8c18e036ceec6ba2f0fcd4a65e1a9ad061da462": {
+      "for": "Torch: a bare flame on a wooden torch (no bracket, smoke or wall light); for a torch on a wall, use wall-torch.",
+      "size": "16x32",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "torch": "16 frames, loop"
+      }
+    },
+    "47ed169003f6c46a8811614f5777d06ec522bc6dfb5520d79099e28912fbf5ac": {
+      "for": "Vortex: swirl and turbulence.",
+      "size": "64x64",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "vortex": "16 frames, loop"
+      }
+    },
+    "b542b348c3ceb023bab0ee5dae632a7fe8f1b324a3cc4ee205b29f2910e8a397": {
+      "for": "Wall torch: flame, see-through smoke, embers and light on the wall, in an iron bracket.",
+      "size": "64x96",
+      "frames": 32,
+      "plays": "loop",
+      "colors": 46,
+      "animations": {
+        "wall-torch": "32 frames, loop"
+      }
+    },
+    "431956ae536499bf49c27e2cf94ce24d83156042473065ab7d4c9ae765a74b3b": {
+      "for": "Cel water: geyser, whip, ring, dome, curl.",
+      "size": "64x68",
+      "frames": 81,
+      "plays": "one-shot",
+      "colors": 5,
+      "animations": {
+        "geyser": "18 frames, one-shot",
+        "whip": "15 frames, one-shot",
+        "ring": "15 frames, one-shot",
+        "dome": "18 frames, one-shot",
+        "curl": "15 frames, one-shot"
+      }
+    },
+    "9215e235be6a079930e9200f5ce7781edf3908531dabb09ccffd46a26f6c74f0": {
+      "for": "Water spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 105,
+      "plays": "loops and one-shots",
+      "colors": 6,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "11 frames, one-shot",
+        "area": "20 frames, one-shot",
+        "buff": "10 frames, loop"
+      }
+    },
+    "4c341130331c3c7581c73ebb62de50aa9724ec509de80a796630ecfe93163a88": {
+      "for": "Water wheel: a turning paddle stirs a pool. A liquid, not a character.",
+      "size": "224x176",
+      "frames": 40,
+      "plays": "loop",
+      "colors": 10,
+      "animations": {
+        "water-wheel": "40 frames, loop"
+      }
+    },
+    "ae9597a0247097ae61fccab715d2d18d645a3904600f64f9da4eaa4dab08033d": {
+      "for": "Waterfall: liquid. A liquid, not a character.",
+      "size": "48x64",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "waterfall": "24 frames, loop"
+      }
+    },
+    "a30a7eb6f08523d37e21c6352d3fe9cb915105327675b8c4b32fc80ca6a2622a": {
+      "for": "A heavy ball on a rope swings into a pyramid of crates. Simulated rigid bodies: 2 circles and 6 boxes, with 1 rope.",
+      "size": "96x64",
+      "frames": 160,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "wrecking-ball": "160 frames, one-shot"
+      }
+    }
+  }
+}

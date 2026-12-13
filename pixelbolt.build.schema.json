@@ -1,0 +1,622 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pixelbolt project build",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "pixelbolt": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[\\w.-]+)?(?:\\+[\\w.-]+)?$"
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "required": [
+    "entries"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "file": {
+          "type": "string",
+          "pattern": "\\.[jJ][sS][oO][nN]$",
+          "not": {
+            "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+          }
+        },
+        "module": {
+          "type": "string",
+          "pattern": "\\.[mM]?[jJ][sS]$",
+          "not": {
+            "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+          }
+        },
+        "preset": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "compile": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "type": "string",
+              "pattern": "^\\s*[0-9]{1,4}[xX×][0-9]{1,4}\\s*$"
+            },
+            "frames": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "animation": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "palette": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "$ref": {
+              "type": "string",
+              "pattern": "\\S",
+              "not": {
+                "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+              }
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "layerGroups": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+            "not": {
+              "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/names"
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "anchor": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -4096,
+                "maximum": 4096
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+            },
+            "points": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+                "not": {
+                  "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+                }
+              },
+              "additionalProperties": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -4096,
+                    "maximum": 4096
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+                }
+              }
+            },
+            "animations": {
+              "type": "object",
+              "maxProperties": 65524,
+              "description": "Named animations; left out, one plays every frame in order. {} says the frames are stills (icons, UI states, tiles), exported with no animation. ZIP32 bundle budget: animation count + frame count + 10 support files must not exceed 65,535.",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+                "not": {
+                  "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+                }
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "frames": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                      "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+                      "not": {
+                        "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+                      }
+                    },
+                    "maxItems": 1024,
+                    "minItems": 1
+                  },
+                  "direction": {
+                    "enum": [
+                      "forward",
+                      "reverse",
+                      "pingpong"
+                    ]
+                  },
+                  "loop": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "frames"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "minProperties": 1
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/output"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "outputs"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "file"
+          ]
+        },
+        {
+          "required": [
+            "preset"
+          ]
+        },
+        {
+          "required": [
+            "module"
+          ]
+        }
+      ]
+    },
+    "output": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sheet": {
+              "$ref": "#/$defs/folder"
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "columns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            },
+            "filename": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.png$",
+              "not": {
+                "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])\\."
+              }
+            },
+            "background": {
+              "type": "string",
+              "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA.",
+              "pattern": "\\S"
+            },
+            "godot": {
+              "type": "boolean"
+            },
+            "order": {
+              "$ref": "#/$defs/names"
+            },
+            "keepColors": {
+              "$ref": "#/$defs/names"
+            },
+            "omitColors": {
+              "$ref": "#/$defs/names"
+            },
+            "layers": {
+              "$ref": "#/$defs/names"
+            }
+          },
+          "required": [
+            "sheet"
+          ],
+          "additionalProperties": false,
+          "not": {
+            "required": [
+              "keepColors",
+              "omitColors"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bundle": {
+              "$ref": "#/$defs/folder"
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "columns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            }
+          },
+          "required": [
+            "bundle"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "gif": {
+              "type": "string",
+              "pattern": "\\.[gG][iI][fF]$",
+              "not": {
+                "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+              }
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "background": {
+              "type": "string",
+              "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA.",
+              "pattern": "\\S"
+            },
+            "animation": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "fps": {
+              "oneOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 240
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(?:[0-9]{1,3}(?:\\.[0-9]{1,3})?|[0-9]{1,7}/[0-9]{1,7})\\s*$"
+                }
+              ]
+            }
+          },
+          "required": [
+            "gif"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "still": {
+              "type": "string",
+              "pattern": "\\.[pP][nN][gG]$",
+              "not": {
+                "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+              }
+            },
+            "frame": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "background": {
+              "type": "string",
+              "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA.",
+              "pattern": "\\S"
+            },
+            "keepColors": {
+              "$ref": "#/$defs/names"
+            },
+            "omitColors": {
+              "$ref": "#/$defs/names"
+            },
+            "layers": {
+              "$ref": "#/$defs/names"
+            }
+          },
+          "required": [
+            "still"
+          ],
+          "additionalProperties": false,
+          "not": {
+            "required": [
+              "keepColors",
+              "omitColors"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ico": {
+              "type": "string",
+              "pattern": "\\.[iI][cC][oO]$",
+              "not": {
+                "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+              }
+            },
+            "frame": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "sizes": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 256
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "size": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 256
+                      },
+                      "entry": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                      },
+                      "frame": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      }
+                    },
+                    "required": [
+                      "size"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "maxItems": 256,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "ico"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "svg": {
+              "type": "string",
+              "pattern": "\\.[sS][vV][gG]$",
+              "not": {
+                "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+              }
+            },
+            "frame": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "blink": {
+              "$ref": "#/$defs/names"
+            }
+          },
+          "required": [
+            "svg"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aseprite": {
+              "type": "string",
+              "pattern": "\\.[aA][sS][eE][pP][rR][iI][tT][eE]$",
+              "not": {
+                "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+              }
+            },
+            "layers": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/layer"
+              },
+              "maxItems": 64
+            },
+            "swatches": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^(transparent|#([a-fA-F0-9]{3,4}|[a-fA-F0-9]{6}|[a-fA-F0-9]{8}))$"
+              },
+              "maxItems": 65535
+            }
+          },
+          "required": [
+            "aseprite"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "names": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "layer": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 128
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "keepColors": {
+          "$ref": "#/$defs/names"
+        },
+        "omitColors": {
+          "$ref": "#/$defs/names"
+        },
+        "layers": {
+          "$ref": "#/$defs/names"
+        },
+        "entry": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "frames": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "keepColors",
+          "omitColors"
+        ]
+      },
+      "dependentRequired": {
+        "frames": [
+          "entry"
+        ]
+      },
+      "if": {
+        "required": [
+          "entry"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "keepColors"
+              ]
+            },
+            {
+              "required": [
+                "omitColors"
+              ]
+            },
+            {
+              "required": [
+                "layers"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "folder": {
+      "type": "string",
+      "pattern": "\\S",
+      "not": {
+        "pattern": "^(?:[/\\\\]|[A-Za-z]:)|(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)|\\u0000"
+      },
+      "allOf": [
+        {
+          "not": {
+            "pattern": "\\.(?:[pP][nN][gG]|[aA][pP][nN][gG]|[gG][iI][fF]|[iI][cC][oO]|[sS][vV][gG]|[aA][sS][eE][pP][rR][iI][tT][eE]|[jJ][pP][eE]?[gG]|[wW][eE][bB][pP]|[jJ][sS][oO][nN]|[tT][rR][eE][sS]|[tT][sS][xX]|[tT][mM][xX]|[mM][oO][vV]|[mM][pP]4)$"
+          }
+        }
+      ]
+    }
+  }
+}

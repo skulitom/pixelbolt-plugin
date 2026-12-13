@@ -1,5 +1,6 @@
+// Build deterministic sprite bundles and write their members together. Every animation reuses its frames' PNG streams.
 import { renderProject, buildAtlas, scalePixels, PixelError, isObject, animationFps, namesAnimations, exportsStill, exportAtlas, stillTileSet, largestScale } from './core.js';
-import { encodePNG, encodeAPNG, crc32 } from './png.js';
+import { encodePNG, pngFrameEncoder, animationFromPNGFrames, crc32 } from './png.js';
 import { readFile, readdir, mkdir, access, rmdir, stat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { writeFailure, writeFileGroup } from './write-group.js';
@@ -62,8 +63,8 @@ export function generateCSS(project, atlas) {
 // makes one). Its sheet is written beside the colour sheet on the same grid, as authored (+Y down) and with green
 // flipped as Godot and Unity read a normal map, with a Godot CanvasTexture pairing the two that the SpriteFrames then
 // draws through, so an AnimatedSprite2D with it takes light from Light2D nodes.
-export async function createBundle(spec, { normal } = {}) {
-  const project = renderProject(spec);
+export async function createBundle(spec, { normal, origins } = {}) {
+  const project = renderProject(spec, {}, origins);
   const { width, height, sheet, frames, name } = project;
   const atlas = buildAtlas(project);
   const tiles = godotTiles(spec, project, atlas);
@@ -126,17 +127,23 @@ export async function createBundle(spec, { normal } = {}) {
   if (godot?.approximate.length) notes.push(`${name}.tres: the frame times of ${godot.approximate.length === 1 ? 'animation' : 'animations'} ${godot.approximate.slice(0, 8).join(', ')}${godot.approximate.length > 8 ? ', …' : ''} share no step of 9 ms or more, so Godot gets fractional frame durations, kept as 32-bit floats: each frame plays within a ten-millionth of its length. Frame times in multiples of 10 ms are exact.`);
   files.set(`${name}.pixel.json`, Buffer.from(json(spec)));
   if (!still) files.set(`${name}.css`, Buffer.from(generateCSS(project, atlas)));
-  const scaledFrames = frames.map(f => ({ ...f, data: scalePixels(f.data, width, height, sheet.scale) }));
-  for (const frame of scaledFrames) files.set(`frames/${frame.name}.png`, encodePNG(frame.data, width * sheet.scale, height * sheet.scale));
+  const frameWidth = width * sheet.scale, frameHeight = height * sheet.scale;
+  const encodeFrame = pngFrameEncoder(frameWidth, frameHeight);
+  const encoded = frames.map(frame => {
+    const data = sheet.scale === 1 ? frame.data : scalePixels(frame.data, width, height, sheet.scale);
+    const { bytes, compressed } = encodeFrame(data);
+    files.set(`frames/${frame.name}.png`, bytes);
+    return { name: frame.name, duration: frame.duration, compressed };
+  });
   // Browsers play an animation frame of 10 ms or less at 100 ms, ten times too slow, so the APNGs give such frames
   // 11 ms, the shortest that plays as written. The atlas, CSS and Canvas player keep the exact durations.
   const raised = new Set();
-  if (!still) for (const [key, anim] of Object.entries(project.animations)) files.set(`animations/${key}.png`, encodeAPNG(anim.frames.map(i => {
-    const frame = scaledFrames[i];
+  if (!still) for (const [key, anim] of Object.entries(project.animations)) files.set(`animations/${key}.png`, animationFromPNGFrames(anim.frames.map(i => {
+    const frame = encoded[i];
     if (frame.duration > 10) return frame;
     raised.add(frame.name);
     return { ...frame, duration: 11 };
-  }), width * sheet.scale, height * sheet.scale, anim.loop));
+  }), frameWidth, frameHeight, anim.loop));
   if (raised.size) project.warnings.push(`${raised.size} frame${raised.size === 1 ? '' : 's'} of 10 ms or less (${[...raised].slice(0, 8).join(', ')}${raised.size > 8 ? ', …' : ''}) last 11 ms in the animated PNGs: browsers play such short frames at 100 ms. The atlas, CSS and player keep the exact durations.`);
   if (!still) files.set('player.js', await readFile(new URL('./runtime.js', import.meta.url)));
   files.set('preview.html', Buffer.from(still ? sheetHTML(project, Boolean(tiles)) : previewHTML(project)));

@@ -863,9 +863,13 @@ function sealAir(state, effect, dt) {
   // and then the air that passes, pair by pair in the order found. The open air gives and takes without changing.
   const stiffness = effect.air.stiffness, seals = new Map(), holds = r => regions[r].tracked || regions[r].open;
   const at = r => (regions[r].tracked ? stiffness * (regions[r].air / regions[r].volume - 1) : 0);
-  for (let c = 0; c < N; c++) {
+  // Both ways of exchanging air need a tracked pocket and a different open or tracked region.
+  // A thin seal starts only where the next cell along one of its two search directions is unlabelled.
+  const exchange = regions.some(region => region.tracked) && regions.filter(region => region.tracked || region.open).length > 1;
+  if (exchange) for (let c = 0; c < N; c++) {
     const r = label[c];
     if (r < 0 || !holds(r)) continue;
+    if ((c % W === W - 1 || label[c + 1] >= 0) && (c + W >= N || label[c + W] >= 0)) continue;
     for (const down of [false, true]) {
       for (let d = c, thick = 0; thick <= SEAL;) {
         const i = d % W, j = (d - i) / W;
@@ -894,7 +898,7 @@ function sealAir(state, effect, dt) {
   // Drawn air (see DRAW): down each column from a pocket, along gravity, through liquid that is held to air that pulls
   // less; then way by way, in the order found. `head` is a pixel of depth in the solver's pressure.
   const [gx, gy] = effect.gravity, pull = Math.sqrt(gx * gx + gy * gy), head = dt * Math.max(0.05, pull);
-  if (pull > 0) {
+  if (exchange && pull > 0) {
     const vertical = Math.abs(gy) >= Math.abs(gx), fall = vertical ? (gy > 0 ? W : -W) : gx > 0 ? 1 : -1, rise = effect.air.bubbles ? effect.air.bubbles.rise : null;
     const shut = d => { const i = d % W, j = (d - i) / W; return vertical ? (gy > 0 ? j === H - 1 || vFixed[d + W] : j === 0 || vFixed[d]) : gx > 0 ? i === W - 1 || uFixed[j * X + i + 1] : i === 0 || uFixed[j * X + i]; };
     // How fast the liquid in a cell ran along gravity at the end of the last step.

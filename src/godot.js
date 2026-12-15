@@ -27,7 +27,11 @@ export function godotTiming(durations) {
 }
 
 // Godot writes a float with a decimal point (1.0), and Rect2 components without one.
-const real = value => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+function real(value) {
+  if (Number.isSafeInteger(value)) return String(value) + '.0';
+  // For larger integers toFixed spells out the represented value, even when String rounds its trailing digits.
+  return Number.isInteger(value) ? value.toFixed(1) : String(value);
+}
 const quote = text => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
 
 // Sub-resource ids for names, `${prefix}_${name}`. Godot takes only ASCII letters, digits and underscores in an id
@@ -58,12 +62,13 @@ export function spriteFrames(atlas, { image = atlas.meta.image } = {}) {
   // Only frames an animation plays become textures, in recipe order.
   const used = new Set(animations.flatMap(([, animation]) => animation.frames));
   const names = Object.keys(atlas.frames).filter(name => used.has(name));
-  const ids = resourceIds(names, 'AtlasTexture'), id = name => ids.get(name);
+  // Generated texture identifiers contain only ASCII letters, digits and underscores.
+  const ids = resourceIds(names, 'AtlasTexture');
   // Laid out as Godot 4.5 and later save it (no load_steps; earlier 4.x versions read it the same).
   const lines = ['[gd_resource type="SpriteFrames" format=3]', '', `[ext_resource type="Texture2D" path=${quote(image)} id="1_sheet"]`, ''];
   for (const name of names) {
     const { frame, spriteSourceSize: offset, sourceSize } = atlas.frames[name];
-    lines.push(`[sub_resource type="AtlasTexture" id=${quote(id(name))}]`, 'atlas = ExtResource("1_sheet")', `region = Rect2(${frame.x}, ${frame.y}, ${frame.w}, ${frame.h})`);
+    lines.push(`[sub_resource type="AtlasTexture" id="${ids.get(name)}"]`, 'atlas = ExtResource("1_sheet")', `region = Rect2(${frame.x}, ${frame.y}, ${frame.w}, ${frame.h})`);
     // margin.position offsets the drawn rectangle and margin.size adds to the texture's size, so a trimmed frame
     // draws at its canvas position inside a texture the size of the whole canvas.
     const margin = [offset.x, offset.y, sourceSize.w - offset.w, sourceSize.h - offset.h];
@@ -74,7 +79,7 @@ export function spriteFrames(atlas, { image = atlas.meta.image } = {}) {
   const entries = animations.map(([key, animation]) => {
     const timing = godotTiming(animation.frames.map(name => atlas.frames[name].duration));
     if (!timing.exact) approximate.push(key);
-    const frames = animation.frames.map((name, index) => `{\n"duration": ${real(timing.durations[index])},\n"texture": SubResource(${quote(id(name))})\n}`);
+    const frames = animation.frames.map((name, index) => `{\n"duration": ${real(timing.durations[index])},\n"texture": SubResource("${ids.get(name)}")\n}`);
     return `{\n"frames": [${frames.join(', ')}],\n"loop": ${animation.loop ? 'true' : 'false'},\n"name": &${quote(key)},\n"speed": ${real(timing.speed)}\n}`;
   });
   lines.push('[resource]', `animations = [${entries.join(', ')}]`);

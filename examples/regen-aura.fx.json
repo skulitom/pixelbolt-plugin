@@ -1,0 +1,286 @@
+{
+  "format": "pixelforge-fx",
+  "version": 1,
+  "name": "regen-aura",
+  "width": 48,
+  "height": 58,
+  "anchor": [24, 46],
+  "palette": { "k": "#0c2418", "d": "#1b5e36", "g": "#2f9d4a", "m": "#6ccf52", "l": "#c0f07c", "W": "#f4ffdc" },
+  "symbols": {
+    "plus-9": [
+      "..kkkkk..",
+      "..kWWlk..",
+      "kkkWlmkkk",
+      "kWWlllWlk",
+      "kWlllllmk",
+      "klmlllmgk",
+      "kkkllmkkk",
+      "..klmgk..",
+      "..kkkkk.."
+    ],
+    "plus-8": [
+      "..kkkk..",
+      "..kWlk..",
+      "kkkWmkkk",
+      "kWWllWlk",
+      "klmllmgk",
+      "kkklmkkk",
+      "..kmgk..",
+      "..kkkk.."
+    ],
+    "plus-7": [
+      "..kkk..",
+      "..kWk..",
+      "kkklkkk",
+      "kWllmgk",
+      "kkkmkkk",
+      "..kgk..",
+      "..kkk.."
+    ],
+    "plus-5": [
+      "..k..",
+      ".kWk.",
+      "kWlmk",
+      ".kmk.",
+      "..k.."
+    ],
+    "plus-3": [
+      ".l.",
+      "lWm",
+      ".m."
+    ],
+    "mote-3": [
+      ".m.",
+      "mlg",
+      ".g."
+    ],
+    "mote-l": ["l"],
+    "mote-m": ["m"]
+  },
+  "effects": {
+    "regen-aura": {
+      "frames": 16,
+      "duration": [70, 70, 80, 90, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 90, 80],
+      "loop": true,
+      "seed": 5,
+      "looks": {
+        "ground-glow": { "colors": ["d", "g", "m", "l", "W"], "thresholds": [0.04, 0.27, 0.5, 0.74, 1.08], "hold": 0 }
+      },
+      "cleanup": { "corners": true, "strays": true },
+      "layers": [
+        {
+          "kind": "burst",
+          "look": "ground-glow",
+          "at": [24, 46],
+          "radius": [16.5, 20.5, 19.5, 18.5, 17.5, 17, 16.5, 16.5],
+          "power": [1, 1.6, 1.3, 1.02, 1, 0.98, 0.98, 1],
+          "noise": 0,
+          "squash": [1, 0.4],
+          "depth": "split"
+        }
+      ],
+      "emitters": [
+        {
+          "name": "plus-left",
+          "at": [8, 45],
+          "area": [2, 1],
+          "burst": 1,
+          "start": 1,
+          "angle": 270,
+          "speed": [3.25, 3.35],
+          "drag": 0.015,
+          "life": [12, 12],
+          "depth": "back",
+          "play": "life",
+          "shapes": [
+            [
+              "plus-3",
+              "plus-8",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-8",
+              "plus-7",
+              "plus-5"
+            ]
+          ]
+        },
+        {
+          "name": "plus-left-motes",
+          "from": "plus-left",
+          "when": "life",
+          "at": [0, 6],
+          "area": [5, 1],
+          "rate": 0.4,
+          "angle": 270,
+          "speed": [0.4, 0.7],
+          "life": [3, 3],
+          "play": "life",
+          "shapes": [["mote-3", "mote-l", "mote-m"], ["mote-l", "mote-l", "mote-m"]]
+        },
+        {
+          "name": "plus-right",
+          "at": [40, 45],
+          "area": [2, 1],
+          "burst": 1,
+          "start": 2,
+          "angle": 270,
+          "speed": [3.25, 3.35],
+          "drag": 0.015,
+          "life": [12, 12],
+          "depth": "front",
+          "play": "life",
+          "shapes": [
+            [
+              "plus-3",
+              "plus-8",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-8",
+              "plus-7",
+              "plus-5"
+            ]
+          ]
+        },
+        {
+          "name": "plus-right-motes",
+          "from": "plus-right",
+          "when": "life",
+          "at": [0, 6],
+          "area": [5, 1],
+          "rate": 0.4,
+          "angle": 270,
+          "speed": [0.4, 0.7],
+          "life": [3, 3],
+          "play": "life",
+          "shapes": [["mote-3", "mote-l", "mote-m"], ["mote-l", "mote-l", "mote-m"]]
+        },
+        {
+          "name": "plus-near-right",
+          "at": [35, 51],
+          "area": [2, 1],
+          "burst": 1,
+          "start": 4,
+          "angle": 270,
+          "speed": [3.3, 3.4],
+          "drag": 0.015,
+          "life": [10, 10],
+          "depth": "front",
+          "play": "life",
+          "shapes": [
+            ["plus-3", "plus-7", "plus-7", "plus-7", "plus-7", "plus-7", "plus-7", "plus-7", "plus-5", "plus-5"]
+          ]
+        },
+        {
+          "name": "plus-far-left",
+          "at": [19, 40],
+          "area": [2, 1],
+          "burst": 1,
+          "start": 6,
+          "angle": 270,
+          "speed": [3.25, 3.35],
+          "drag": 0.015,
+          "life": [12, 12],
+          "depth": "back",
+          "play": "life",
+          "shapes": [
+            [
+              "plus-3",
+              "plus-8",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-8",
+              "plus-7",
+              "plus-5"
+            ]
+          ]
+        },
+        {
+          "name": "plus-far-left-motes",
+          "from": "plus-far-left",
+          "when": "life",
+          "at": [0, 6],
+          "area": [5, 1],
+          "rate": 0.4,
+          "angle": 270,
+          "speed": [0.4, 0.7],
+          "life": [3, 3],
+          "play": "life",
+          "shapes": [["mote-3", "mote-l", "mote-m"], ["mote-l", "mote-l", "mote-m"]]
+        },
+        {
+          "name": "plus-near-left",
+          "at": [13, 51],
+          "area": [2, 1],
+          "burst": 1,
+          "start": 9,
+          "angle": 270,
+          "speed": [3.3, 3.4],
+          "drag": 0.015,
+          "life": [10, 10],
+          "depth": "front",
+          "play": "life",
+          "shapes": [
+            ["plus-3", "plus-7", "plus-7", "plus-7", "plus-7", "plus-7", "plus-7", "plus-7", "plus-5", "plus-5"]
+          ]
+        },
+        {
+          "name": "plus-far-right",
+          "at": [29, 40],
+          "area": [2, 1],
+          "burst": 1,
+          "start": 11,
+          "angle": 270,
+          "speed": [3.25, 3.35],
+          "drag": 0.015,
+          "life": [12, 12],
+          "depth": "back",
+          "play": "life",
+          "shapes": [
+            [
+              "plus-3",
+              "plus-8",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-9",
+              "plus-8",
+              "plus-7",
+              "plus-5"
+            ]
+          ]
+        },
+        {
+          "name": "plus-far-right-motes",
+          "from": "plus-far-right",
+          "when": "life",
+          "at": [0, 6],
+          "area": [5, 1],
+          "rate": 0.4,
+          "angle": 270,
+          "speed": [0.4, 0.7],
+          "life": [3, 3],
+          "play": "life",
+          "shapes": [["mote-3", "mote-l", "mote-m"], ["mote-l", "mote-l", "mote-m"]]
+        }
+      ]
+    }
+  }
+}

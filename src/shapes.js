@@ -6,10 +6,12 @@
 // ordinary recipe. Browser-compatible and deterministic: + − × ÷ and sqrt, craft's polynomial trigonometry and seeded
 // hashing, so every engine draws the same pixels.
 import { fail, isObject } from './core.js';
+import { codeGrid } from './light.js';
 import { fields, number, integer, pair } from './authoring.js';
-import { patternProblem, ditherThreshold, cleanupIds, traceLine, hash, random, sinDeg, cosDeg, ease, EASINGS } from './craft.js';
+import { patternProblem, ditherThreshold, cleanupIdsWithScratch, traceLine, hash, random, sinDeg, cosDeg, atan2Deg, ease, EASINGS } from './craft.js';
+export { atan2Deg };
 
-export const SHAPE_KINDS = ['ring', 'slash', 'beam', 'bolt', 'glyph', 'star', 'burst', 'stream', 'aura', 'trail'];
+export const SHAPE_KINDS = ['ring', 'slash', 'beam', 'bolt', 'glyph', 'star', 'burst', 'stream', 'aura', 'trail', 'sector'];
 const LIMITS = { layers: 16, looks: 8, colors: 8 };
 // A look's default hold (a share of the gap between thresholds; see readLook), and the band a pixel holds where the
 // look's field didn't reach it the frame before, so it has nothing to hold.
@@ -17,7 +19,7 @@ export const HOLD = 0.3;
 const UNSEEN = 255;
 const PI = 3.141592653589793;
 // Tilt and squash belong to the kinds drawn around a centre; bolts, streams and trails run between points and auras hug
-// a sprite, so they take neither.
+// a sprite, so they take neither. A sector is a wedge of a disc (a pie, a gauge, a cone of light, blades, a sweep).
 const SPECIFIC = {
   aura: ['symbol', 'around', 'disc', 'width', 'rise', 'noise', 'scale', 'boil'],
   trail: ['points', 'pivot', 'length', 'width', 'taper', 'fade', 'noise', 'flow', 'scale'],
@@ -28,6 +30,7 @@ const SPECIFIC = {
   glyph: ['radius', 'inner', 'points', 'step', 'runes', 'double', 'spin', 'reveal', 'glow', 'fill', 'noise', 'flow', 'scale', 'tilt', 'squash'],
   star: ['radius', 'points', 'ratio', 'width', 'core', 'angle', 'spin', 'jitter', 'noise', 'flow', 'scale', 'tilt', 'squash'],
   burst: ['radius', 'hole', 'noise', 'scale', 'boil', 'tilt', 'squash'],
+  sector: ['radius', 'inner', 'arc', 'spin', 'repeat', 'width', 'fade', 'soft', 'tail', 'box', 'noise', 'flow', 'scale', 'tilt', 'squash'],
   stream: ['through', 'width', 'taper', 'head', 'tail', 'sway', 'wavelength', 'waves', 'fade', 'noise', 'flow', 'scale']
 };
 const COMMON = ['kind', 'look', 'at', 'path', 'frames', 'ease', 'power', 'flicker', 'blend', 'drift', 'curve', 'floor', 'seed', 'cue', 'depth'];
@@ -64,23 +67,6 @@ function driftOf(value, path, most = 8) {
 // animation ends, or round again in a loop.
 export const sequenceFrame = (list, t, loop) => list[loop ? t % list.length : Math.min(t, list.length - 1)];
 const round = x => Math.floor(x + 0.5);
-
-// The angle of (x, y) in degrees clockwise from +x (y points down), in [0, 360). Two half-angle steps bring the
-// tangent under 0.2, where the Taylor series to t^21 is exact to double precision: + − × ÷ and sqrt only.
-export function atan2Deg(y, x) {
-  if (x === 0 && y === 0) return 0;
-  const ax = Math.abs(x), ay = Math.abs(y), small = ay <= ax;
-  let t = small ? ay / ax : ax / ay;
-  t = t / (1 + Math.sqrt(1 + t * t));
-  t = t / (1 + Math.sqrt(1 + t * t));
-  const t2 = t * t;
-  const series = t * (1 + t2 * (-1 / 3 + t2 * (1 / 5 + t2 * (-1 / 7 + t2 * (1 / 9 + t2 * (-1 / 11 + t2 * (1 / 13 + t2 * (-1 / 15 + t2 * (1 / 17 + t2 * (-1 / 19 + t2 / 21))))))))));
-  let a = 4 * series * 180 / PI;
-  if (!small) a = 90 - a;
-  if (x < 0) a = 180 - a;
-  if (y < 0) a = 360 - a;
-  return a >= 360 ? a - 360 : a;
-}
 
 // A number, or 2–8 keys spread evenly over the layer's frames (through its easing).
 export function tween(value, path, min, max) {
@@ -282,6 +268,27 @@ function readLayer(layer, path, context, index) {
     const radius = t('radius', required('radius'), 0, 512);
     Object.assign(out, { radius, hole: t('hole', 0, 0, 1), ...noisy(0.4), scale: integer(layer.scale ?? 4, `${path}.scale`, 1, 64), boil: number(layer.boil ?? maxKey(radius) * 0.5, `${path}.boil`, -512, 512) });
   }
+  if (kind === 'sector') {
+    // arc: [from, to], each a number or keys, so a wedge opens, closes or sweeps; spin turns both ends together.
+    const arc = required('arc'), ARC = 'expected [from, to] in degrees clockwise (0 right, 90 down), each a number or 2–8 keys spread over the layer\'s frames: the wedge is what lies clockwise from the first to the second';
+    if (!Array.isArray(arc) || arc.length !== 2) fail(`${path}.arc`, ARC);
+    const from = tween(arc[0], `${path}.arc[0]`, -3600, 3600), to = tween(arc[1], `${path}.arc[1]`, -3600, 3600);
+    // A wedge that is never open draws nothing: the second angle is the greater one ([300, 420], not [300, 60]).
+    let open = false;
+    for (let k = 0; k < t1 - t0 && !open; k++) { const q = ease(name, k / (t1 - t0)); open = sample(to, q) > sample(from, q); }
+    if (!open) fail(`${path}.arc`, `${ARC}; here the second never passes the first, so nothing is drawn (a wedge through 0 is [300, 420], not [300, 60])`);
+    const repeat = integer(layer.repeat ?? 1, `${path}.repeat`, 1, 16);
+    // spin: a number is how far the wedge turns over the window, steadily from where arc puts it (the arc already says
+    // where it starts, so a turn that never moved would say nothing); keys are turns to pass through.
+    const spin = Array.isArray(layer.spin) ? t('spin', 0, -3600, 3600) : [0, number(layer.spin ?? 0, `${path}.spin`, -3600, 3600)];
+    Object.assign(out, { radius: t('radius', required('radius'), 0, 512), inner: t('inner', 0, 0, 512), from, to, spin, repeat, width: number(layer.width ?? 0, `${path}.width`, 0, 64),
+      fade: number(layer.fade ?? 0, `${path}.fade`, 0, 1), soft: number(layer.soft ?? 0, `${path}.soft`, 0, 1), tail: number(layer.tail ?? 0, `${path}.tail`, -1, 1), box: layer.box === undefined ? null : pair(layer.box, `${path}.box`, 1, 1024) });
+    // Spanning a loop, the wedge must come back onto itself: as wide as it began, a whole turn on or the turn between two copies.
+    if (cycle) {
+      const turned = sample(from, 1) + sample(out.spin, 1) - sample(from, 0) - sample(out.spin, 0), step = 360 / repeat, off = Math.abs(turned / step - Math.round(turned / step));
+      out.loose = Math.abs((sample(to, 1) - sample(from, 1)) - (sample(to, 0) - sample(from, 0))) > 1e-6 || off > 1e-6;
+    }
+  }
   if (kind === 'stream') {
     if (!Array.isArray(layer.through) || !layer.through.length || layer.through.length > 7) fail(`${path}.through`, 'expected 1–7 more [x, y] points: the stream runs from at through each of them on a smooth curve');
     if (layer.taper !== undefined && !Array.isArray(layer.taper)) fail(`${path}.taper`, 'expected 2–8 width shares spread along the stream, from its tail to its head');
@@ -344,7 +351,7 @@ function readLayer(layer, path, context, index) {
   if ((kind === 'burst' || kind === 'aura' || kind === 'ring') && cycle && out.noise && out.boil) out.noiseLater = ditherThreshold('value', [0, 0], hash(out.seed, 1), out.scale);
   // A layer spanning a loop wraps what it reads at the end of each frame round the cycle: a stream's head and tail keys must
   // end where they start, and a reveal would draw the shape on again every cycle. compileEffects warns about these.
-  if (cycle) out.seams = [...(kind === 'stream' ? ['head', 'tail'].filter(key => sample(out[key], 0) !== sample(out[key], 1)) : []), ...(out.reveal > 0 ? ['reveal'] : [])];
+  if (cycle) out.seams = [...(kind === 'stream' ? ['head', 'tail'].filter(key => sample(out[key], 0) !== sample(out[key], 1)) : []), ...(out.reveal > 0 ? ['reveal'] : []), ...(out.loose ? ['turn'] : [])];
   return out;
 }
 
@@ -672,6 +679,44 @@ const PAINTERS = {
       return value;
     });
   },
+  // A wedge of a disc, from `inner` out to `radius`, between the angles of `arc` (each may be keyed, so it opens, closes
+  // or sweeps), turned by `spin` and drawn `repeat` times round the centre: a cooldown pie, a gauge, a radar sweep, fan
+  // blades, a cone of light. Flat inside with crisp sides and rim, so a look's lit and shade bands give a blade its
+  // light edge; `fade` dims it toward the rim and `soft` toward its two sides, which a look's bands turn into a cone
+  // of light that is brightest along its axis; `tail` dims it from its second angle back toward its first (the other
+  // way when negative), the fading wake of a sweep. `box` cuts it off outside a box centred on the layer (a square slot).
+  // `width` is the least it is across, however narrow its angles: a wedge of two degrees is a dotted line near its rim
+  // and nothing near its centre, and with a width it is a bar along its axis, a hand or a needle or a spoke.
+  sector(layer, s, put, W, H) {
+    const R = sample(layer.radius, s.q), inner = sample(layer.inner, s.q), turn = sample(layer.spin, s.q);
+    const from = sample(layer.from, s.q) + turn, span = Math.min(360, sample(layer.to, s.q) + turn - from), step = 360 / layer.repeat;
+    if (R <= 0 || span <= 0 || inner >= R) return;
+    const whole = span >= step, [bw, bh] = layer.box ?? [Infinity, Infinity], half = layer.width / 2;
+    paintArea(put, W, H, s.cx, s.cy, R * s.frame.reach + 2, s.frame, (u, v, i, j) => {
+      if (Math.abs(i - s.cx) * 2 > bw - 1 + 1e-9 || Math.abs(j - s.cy) * 2 > bh - 1 + 1e-9) return 0;
+      const d = Math.sqrt(u * u + v * v);
+      if (d > R || d < inner) return 0;
+      let side = 1, along = 1;
+      // The pixel at the very centre belongs to every wedge that reaches it.
+      if (!whole && d >= 0.75) {
+        let a = (atan2Deg(v, u) - from) % step;
+        if (a < 0) a += step;
+        if (a > span) {
+          // Past its angles it is still drawn within its least width of the nearest copy's axis, as on that axis.
+          let off = a - span / 2;
+          if (off > step / 2) off -= step;
+          if (!half || Math.abs(off) >= 90 || Math.abs(d * sinDeg(off)) > half) return 0;
+          along = 0.5;
+        } else {
+          side = Math.min(a, span - a) * 2 / span;
+          along = a / span;
+        }
+      }
+      let value = 1 - layer.fade * d / R;
+      if (layer.tail && !whole) value *= 1 - Math.abs(layer.tail) * (layer.tail > 0 ? 1 - along : along);
+      return layer.soft > 0 && !whole ? value * clamp01(side / layer.soft) : value;
+    });
+  },
   // A glow hugging a sprite: brightest on it, falling to nothing about `width` pixels out (`rise` times as far upward), with
   // seeded noise stretched upright and rising `boil` pixels over the window, so its edge licks up in flames. In a cycle
   // the noise rises steadily through the loop point (boilFields). `at` is the sprite's top-left corner.
@@ -872,7 +917,7 @@ function replayLook(look, lookIndex, record, memory, N, chars, owner, side) {
 // The look's field at (x, y), between pixels, zero off the canvas.
 function between(field, width, height, x, y) {
   const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
-  const v = (a, b) => (a >= 0 && b >= 0 && a < width && b < height ? field[b * width + a] : 0);
+  const v = (a, b) => (a >= 0 && b >= 0 && a < width && b < height ? (field[b]?.[a] ?? 0) : 0);
   return (v(i, j) * (1 - fx) + v(i + 1, j) * fx) * (1 - fy) + (v(i, j + 1) * (1 - fx) + v(i + 1, j + 1) * fx) * fy;
 }
 function band(value, thresholds) {
@@ -896,14 +941,21 @@ function band(value, thresholds) {
 // spanning the loop goes on to the end of its cycle (progress 1), and any other draws as it does in frame 0.
 // With `memory` (holdBands()), frames drawn one after another in order hold their bands: in a look with a hold, a pixel
 // goes back to the band it just left only once the field has passed the threshold between them by the look's margin.
-export function renderShapes(shapes, f, width, height, blobs = [], work = { spent: 0 }, front = false, split = false, wrap = 0, memory = null) {
-  const N = width * height, chars = new Uint16Array(N), owner = new Uint8Array(N), side = split ? new Uint8Array(N) : null;
+export function renderShapes(shapes, f, width, height, blobs = [], work = { spent: 0 }, front = false, split = false, wrap = 0, memory = null, canvas = {}) {
+  const N = width * height;
+  // One effect draws every frame at the same size. Only its editable grids and taped bands escape.
+  const chars = (canvas.chars ??= new Uint16Array(N)).fill(0);
+  const owner = (canvas.owner ??= new Uint8Array(N)).fill(0);
+  const side = split ? (canvas.side ??= new Uint8Array(N)).fill(0) : null;
+  const fieldRows = canvas.fieldRows ??= [], scratchRows = canvas.scratchRows ??= [];
+  // Each row starts clear on its first visit in this layer or look.
+  const clearRow = (rows, y) => (rows[y] ??= new Float64Array(width)).fill(0);
   let drawn = false;
   shapes.looks.forEach((look, lookIndex) => {
     if (look.front !== front) return;
     // A held loop's frame drawn from what painting it noted (memory.replay, see holdBands), without painting again.
     if (memory && memory.replay) { if (replayLook(look, lookIndex, memory.replay[lookIndex], memory, N, chars, owner, side)) drawn = true; return; }
-    const field = new Float64Array(N), scratch = new Float64Array(N), best = split ? new Float64Array(N) : null, from = split ? new Uint8Array(N) : null;
+    const field = [], best = split ? new Float64Array(N) : null, from = split ? new Uint8Array(N) : null;
     let any = false;
     for (const layer of shapes.layers) {
       const g = wrap && f >= wrap && !layer.cycle ? f - wrap : f;
@@ -914,10 +966,15 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
       const along = layer.curved ? curveSample : sample;
       const walked = layer.walk ? layer.walk(q) : null;
       const dx = walked ? walked[0] : layer.driftKeys ? along(layer.driftKeys[0], q) : layer.drift[0] * q, dy = walked ? walked[1] : layer.driftKeys ? along(layer.driftKeys[1], q) : layer.drift[1] * q, cx = layer.at[0] + dx, cy = layer.at[1] + dy;
-      scratch.fill(0);
+      const scratch = [];
       // A floor cuts the layer off below its row: a disc becomes a dome, a ring an arch.
       const bottom = layer.floor === null ? height - 1 : Math.min(height - 1, Math.floor(layer.floor));
-      const put = (i, j, value) => { if (i >= 0 && j >= 0 && i < width && j <= bottom) { const c = j * width + i; if (value > scratch[c]) scratch[c] = value; } };
+      const put = (i, j, value) => {
+        if (i >= 0 && j >= 0 && i < width && j <= bottom && value > 0) {
+          const row = scratch[j] ??= clearRow(scratchRows, j);
+          if (value > row[i]) row[i] = value;
+        }
+      };
       // Painters visit only the canvas (width × rows down to bottom) and count what they visit.
       put.width = width; put.bottom = bottom;
       put.spend = n => spendWork(work, n, layer.path);
@@ -928,17 +985,24 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
       // What a painter reads at the end of the frame (a stream's head and tail, a reveal) wraps round a cycle as well.
       const end = (k + 1) / (layer.t1 - layer.t0);
       PAINTERS[layer.kind](shaped, { k, p, end: wrap && layer.cycle && end > 1 ? end - 1 : end, q, cx, cy, dx, dy, f: g, noise, frame: frameOf(shaped, cx, cy) }, put, width, height);
-      for (let c = 0; c < N; c++) {
-        let value = scratch[c] * power;
-        if (value <= 0) continue;
-        if (layer.grain) {
-          // In a turned copy the grain turns too, so every direction breaks up as the drawn one does.
-          const [gx, gy] = layer.unturn ? layer.unturn([c % width - dx, Math.floor(c / width) - dy]) : [c % width - round(dx), Math.floor(c / width) - round(dy)];
-          value *= 1 - noise * (flow ? flowing(flow, gx, gy) : layer.grain(256 + gx, 256 + gy));
+      // A missing row holds only zero. Positive samples combine in their original layer and pixel order.
+      for (let j = 0; j < scratch.length; j++) {
+        const row = scratch[j];
+        if (!row) continue;
+        const values = field[j] ??= clearRow(fieldRows, j);
+        for (let i = 0; i < width; i++) {
+          const c = j * width + i;
+          let value = row[i] * power;
+          if (value <= 0) continue;
+          if (layer.grain) {
+            // In a turned copy the grain turns too, so every direction breaks up as the drawn one does.
+            const [gx, gy] = layer.unturn ? layer.unturn([c % width - dx, Math.floor(c / width) - dy]) : [c % width - round(dx), Math.floor(c / width) - round(dy)];
+            value *= 1 - noise * (flow ? flowing(flow, gx, gy) : layer.grain(256 + gx, 256 + gy));
+          }
+          values[i] = layer.blend === 'add' ? values[i] + value : Math.max(values[i], value);
+          if (split && value > best[c]) { best[c] = value; from[c] = layer.depth === 'back' || (layer.depth === 'split' && Math.floor(c / width) < cy) ? 1 : 2; }
+          any = true;
         }
-        field[c] = layer.blend === 'add' ? field[c] + value : Math.max(field[c], value);
-        if (split && value > best[c]) { best[c] = value; from[c] = layer.depth === 'back' || (layer.depth === 'split' && Math.floor(c / width) < cy) ? 1 : 2; }
-        any = true;
       }
     }
     for (const blob of blobs) {
@@ -949,7 +1013,8 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
         const dx = i - blob.x, dy = j - blob.y, d2 = dx * dx + dy * dy;
         if (d2 >= r2) continue;
         const k = 1 - d2 / r2, value = blob.power === undefined ? k * k : k * k * blob.power, c = j * width + i;
-        field[c] += value;
+        const values = field[j] ??= clearRow(fieldRows, j);
+        values[i] += value;
         if (split && value > best[c]) { best[c] = value; from[c] = blob.back ? 1 : 2; }
         any = true;
       }
@@ -969,52 +1034,62 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
       return;
     }
     const lowest = thresholds[0] - dither * gaps[0] - (held ? margins[0] : 0);
-    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-      const c = j * width + i, value = field[c];
-      if (value <= 0 || value < lowest) {
-        // Below every band: nothing to show, but a pixel the field reached is known to be empty.
-        if (held) { held.band[c] = value > 0 ? holdBand(held.band[c], 0, -1, false) : UNSEEN; if (shade) held.shade[c] = UNSEEN; if (lit) held.lit[c] = UNSEEN; }
-        if (reads && value > 0) reads.band[c] = 0;
+    for (let j = 0; j < height; j++) {
+      const values = field[j];
+      if (!values) {
+        if (held) for (const [name] of channels) held[name].fill(UNSEEN, j * width, (j + 1) * width);
         continue;
       }
-      const feather = (1 - threshold(i, j)) * dither, free = !held || (loose !== undefined && loose[c] === 1);
-      let level = 0;
-      while (level < thresholds.length && value >= thresholds[level] - feather * gaps[level]) level++;
-      if (held) {
-        // The threshold the field is within the margin of, if any: the last one it passed, or the first it missed.
-        const zone = level && value - (thresholds[level - 1] - feather * gaps[level - 1]) < margins[level - 1] ? level - 1
-          : level < thresholds.length && thresholds[level] - feather * gaps[level] - value <= margins[level] ? level : -1;
-        if (reads) reads.band[c] = level | ((zone + 1) << 4);
-        held.band[c] = holdBand(held.band[c], level, zone, free);
-        level = held.band[c] & 15;
-      } else if (plain) plain.band[c] = level;
-      // Lit and shade bands recolour the look's own pixels by how far its field falls two pixels toward the light
-      // (and away from it): a highlight on the rim that faces the light, a shadow side opposite. They hold as the bands
-      // do, and while a loop is being settled they are read under every pixel the look might draw.
-      let code = level ? codes[level - 1] : 0;
-      for (let k = 1; k < channels.length; k++) {
-        const [name, ring, toward] = channels[k];
-        if (!level && !reads) { if (held) held[name][c] = UNSEEN; continue; }
-        const share = 1 - between(field, width, height, i + toward * reach * lx, j + toward * reach * ly) / value;
-        let s = band(share, ring.thresholds);
+      for (let i = 0; i < width; i++) {
+        const c = j * width + i, value = values[i];
+        if (value <= 0 || value < lowest) {
+          // Below every band: nothing to show, but a pixel the field reached is known to be empty.
+          if (held) { held.band[c] = value > 0 ? holdBand(held.band[c], 0, -1, false) : UNSEEN; if (shade) held.shade[c] = UNSEEN; if (lit) held.lit[c] = UNSEEN; }
+          if (reads && value > 0) reads.band[c] = 0;
+          continue;
+        }
+        const feather = (1 - threshold(i, j)) * dither, free = !held || (loose !== undefined && loose[c] === 1);
+        let level = 0;
+        while (level < thresholds.length && value >= thresholds[level] - feather * gaps[level]) level++;
         if (held) {
-          const zone = shadingZone(share, s, ring);
-          if (reads) reads[name][c] = s | ((zone + 1) << 4);
-          held[name][c] = level ? holdBand(held[name][c], s, zone, free) : UNSEEN;
-          s = level ? held[name][c] & 15 : 0;
-        } else if (plain) plain[name][c] = s;
-        if (level && s) code = ring.codes[s - 1];
+          // The threshold the field is within the margin of, if any: the last one it passed, or the first it missed.
+          const zone = level && value - (thresholds[level - 1] - feather * gaps[level - 1]) < margins[level - 1] ? level - 1
+            : level < thresholds.length && thresholds[level] - feather * gaps[level] - value <= margins[level] ? level : -1;
+          if (reads) reads.band[c] = level | ((zone + 1) << 4);
+          held.band[c] = holdBand(held.band[c], level, zone, free);
+          level = held.band[c] & 15;
+        } else if (plain) plain.band[c] = level;
+        // Lit and shade bands recolour the look's own pixels by how far its field falls two pixels toward the light
+        // (and away from it): a highlight on the rim that faces the light, a shadow side opposite. They hold as the bands
+        // do, and while a loop is being settled they are read under every pixel the look might draw.
+        let code = level ? codes[level - 1] : 0;
+        for (let k = 1; k < channels.length; k++) {
+          const [name, ring, toward] = channels[k];
+          if (!level && !reads) { if (held) held[name][c] = UNSEEN; continue; }
+          const share = 1 - between(field, width, height, i + toward * reach * lx, j + toward * reach * ly) / value;
+          let s = band(share, ring.thresholds);
+          if (held) {
+            const zone = shadingZone(share, s, ring);
+            if (reads) reads[name][c] = s | ((zone + 1) << 4);
+            held[name][c] = level ? holdBand(held[name][c], s, zone, free) : UNSEEN;
+            s = level ? held[name][c] & 15 : 0;
+          } else if (plain) plain[name][c] = s;
+          if (level && s) code = ring.codes[s - 1];
+        }
+        if (!level) continue;
+        chars[c] = code; owner[c] = lookIndex + 1; drawn = true;
+        if (split) side[c] = from[c] || 2;
       }
-      if (!level) continue;
-      chars[c] = code; owner[c] = lookIndex + 1; drawn = true;
-      if (split) side[c] = from[c] || 2;
     }
     if (reads) memory.trace(lookIndex, reads);
     if (memory && memory.tape) memory.tape(lookIndex, { any: true, ...(reads ?? plain), from });
   });
   // A frame painted only to be taped is drawn later, from the tape.
   if (!drawn || (memory && memory.tape)) return null;
-  if (shapes.cleanup.strays || shapes.cleanup.corners) for (const change of cleanupIds(chars, width, height, shapes.cleanup)) chars[change.index] = change.id;
+  if (shapes.cleanup.strays || shapes.cleanup.corners) {
+    const work = canvas.cleanup ??= new Uint32Array(N);
+    for (const change of cleanupIdsWithScratch(chars, width, height, shapes.cleanup, work)) chars[change.index] = change.id;
+  }
   // A hole cleanup filled takes the side of a drawn pixel beside it.
   if (split) for (let c = 0; c < N; c++) {
     if (!chars[c] || side[c]) continue;
@@ -1027,7 +1102,9 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
   }
   // Each look's outline takes the empty pixels beside its own, in look order: only those still drawn after cleanup, so a
   // stray it removed leaves no outline behind.
-  const filled = owner.map((look, c) => (chars[c] ? look : 0)), haloed = shapes.looks.some(look => look.halo && look.front === front), rim = haloed ? new Uint8Array(N) : null;
+  const haloed = shapes.looks.some(look => look.halo && look.front === front), rim = haloed ? new Uint8Array(N) : null;
+  const bordered = haloed || shapes.looks.some(look => look.outline && look.front === front);
+  const filled = bordered ? owner.map((look, c) => (chars[c] ? look : 0)) : null;
   shapes.looks.forEach((look, lookIndex) => {
     if (!look.outline || look.front !== front) return;
     const mine = lookIndex + 1;
@@ -1056,18 +1133,10 @@ export function renderShapes(shapes, f, width, height, blobs = [], work = { spen
   });
   // The drawn pixels that pass `keep`, cropped to their bounds, or null.
   const grid = keep => {
-    let x0 = width, y0 = height, x1 = -1, y1 = -1;
-    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) { const c = j * width + i; if (chars[c] && keep(c)) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; } }
-    if (x1 < 0) return null;
-    const rows = [];
-    for (let j = y0; j <= y1; j++) {
-      let row = '';
-      for (let i = x0; i <= x1; i++) { const c = j * width + i, code = chars[c]; row += code && keep(c) ? String.fromCharCode(code) : '.'; }
-      rows.push(row);
-    }
-    return { x: x0, y: y0, rows };
+    const op = codeGrid(chars, width, height, keep);
+    return op && { x: op.x, y: op.y, rows: op.rows };
   };
-  const whole = grid(() => true);
+  const whole = grid(null);
   if (!whole || !split) return whole;
   return { ...whole, parts: { back: grid(c => side[c] === 1), front: grid(c => side[c] !== 1) } };
 }

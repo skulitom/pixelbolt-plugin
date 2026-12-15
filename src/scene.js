@@ -6,6 +6,7 @@
 import { renderProject, parseColor, fillColor, animationPosition, tileRepeat, tileReport, rampShifter, reviewPixels, scalePixels, readGuides, drawGuides, CANVAS_SIDE, FRAME_AREA, FRAME_PIXELS, frameFits, frameAreaProblem, fail, errorAt, sourceVersion } from './core.js';
 import { EASINGS, ease, pixelId, random, nearestColor, patternProblem, ditherThreshold } from './craft.js';
 import { fields, point, number, integer, compileNormals } from './authoring.js';
+import { normalProject } from './materials.js';
 import { compileStack } from './stack.js';
 import { expandTilemap, isoLayout } from './autotile.js';
 
@@ -195,7 +196,8 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
   // Bake stack assets once, as whole sprites with a ground pivot shared by every heading, and derive any
   // pixelforge-normals passes inline (omitting recipe derives from this asset's own colour recipe).
   const stackNames = new Set(), compiledWarnings = [...sourceWarnings];
-  const assetSpecs = { ...source.assets };
+  const assetSpecs = { ...source.assets }, automatic = new Set();
+  if (source.lighting?.normals !== undefined && typeof source.lighting.normals !== 'boolean') fail('scene.lighting.normals','expected true or false');
   let stackBudget = FRAME_AREA;
   for (const [id, value] of Object.entries(assetSpecs)) {
     const stack = value?.recipe ?? value;
@@ -206,6 +208,12 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
       stackNames.add(id);
     }
     const entry = assetSpecs[id];
+    const recipe = entry?.recipe ?? entry;
+    if (entry?.normal === undefined && (source.lighting?.normals ?? !!recipe?.materials)) {
+      // Reserve the same pass area as an authored map before rendering.
+      automatic.add(id);
+      assetSpecs[id] = { ...(entry?.recipe ? entry : { recipe }), normal:recipe };
+    }
     if (entry?.normal?.format === 'pixelforge-normals') {
       const normalSource = entry.normal.recipe === undefined ? { ...entry.normal, recipe: entry.recipe } : entry.normal;
       const compiled = readAsset(`scene.assets.${id}.normal`, () => compileNormals(normalSource));
@@ -255,7 +263,11 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
         fail(`scene.assets.${id}`, `a scene's assets render at most 4,194,304 pixels in all, every frame of every pass; ${uses}${needs}: ${fewer}`);
       }
       sourceArea += area; used.set(id, (used.get(id) ?? 0) + area);
-      passes[key] = readAsset(`scene.assets.${id}.${key}`, () => renderProject(spec));
+      if (automatic.has(id) && key === 'normal') {
+        passes.normal = normalProject(passes.recipe, false);
+        continue;
+      }
+      passes[key] = readAsset(`scene.assets.${id}.${key}`, () => renderProject(spec, key === 'recipe' && automatic.has(id) ? { normals:true } : {}));
       warnings.push(...passes[key].warnings.map(message => `${id}.${key}: ${message}`));
     }
     const base = passes.recipe;
@@ -274,7 +286,11 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
   source.instances.forEach((instance, i) => { if (typeof instance?.name === 'string') named.set(instance.name, named.has(instance.name) ? null : i); });
   const instances = source.instances.map((instance, i) => {
     const path = `scene.instances[${i}]`;
-    fields(instance, ['name', 'asset', 'at', 'on', 'cell', 'level', 'anchor', 'scale', 'frame', 'animation', 'hidden', 'repeat', 'step', 'sequence', 'trajectory', 'attach', 'sort', 'lift', 'shade', 'tilemap', 'lit', 'haze', 'parallax', 'shadow'], path);
+    fields(instance, ['name', 'asset', 'at', 'on', 'cell', 'level', 'anchor', 'scale', 'frame', 'animation', 'phase', 'hidden', 'repeat', 'step', 'sequence', 'trajectory', 'attach', 'sort', 'lift', 'shade', 'tilemap', 'lit', 'haze', 'parallax', 'shadow'], path);
+    if (instance.phase !== undefined) {
+      integer(instance.phase, path + '.phase', 0, 60000);
+      if (instance.animation === undefined && !(Array.isArray(instance.sequence) && instance.sequence.some(cue => cue?.animation !== undefined))) fail(path + '.phase', 'a playback offset needs an animation');
+    }
     if (instance.name !== undefined && typeof instance.name !== 'string') fail(`${path}.name`, 'expected a string label');
     // `lit: false` keeps a placement's authored colours under scene lighting: a fire, a lamp or a glow is a light
     // source, not something the scene's lights fall on.
@@ -337,7 +353,6 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
       const tilemap = sceneTilemap(instance.tilemap, project, `${path}.tilemap`);
       count += tilemap.cells.length; work += tilemap.cells.length * project.width * project.height * scale ** 2;
       if (count > MAX_DRAWS || work > MAX_WORK) fail(path, 'scene exceeds 4,096 draws or 4,194,304 drawing pixels');
-      if (scale !== 1) warnings.push(`${instance.name ?? i}: ${scale}× pixels; compare density against neighboring 1× assets.`);
       return { ...instance, ...fade, at, anchor, scale, shade, tilemap, parallax };
     }
     const repeat = point(instance.repeat ?? [1, 1], `${path}.repeat`, 32);
@@ -390,8 +405,7 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
     if (instance.attach !== undefined) {
       fields(instance.attach, ['instance', 'point'], `${path}.attach`);
       const index = named.get(instance.attach.instance), target = source.instances[index];
-      if (typeof instance.attach.instance !== 'string' || index === undefined || index === null || index === i || target.tilemap !== undefined || target.attach !== undefined || !Object.hasOwn(assets, target.asset)) fail(`${path}.attach.instance`, 'expected the name of another, uniquely named placement that is neither a tilemap nor attached itself');
-      if (instance.attach.point !== undefined && (typeof instance.attach.point !== 'string' || !assets[target.asset].recipe.frames.some(frame => frame.points && Object.hasOwn(frame.points, instance.attach.point)))) fail(`${path}.attach.point`, `no frame of ${target.asset} has a point named ${JSON.stringify(instance.attach.point)}`);
+      if (typeof instance.attach.instance !== 'string' || index == null || target.tilemap !== undefined || !Object.hasOwn(assets, target.asset)) fail(`${path}.attach.instance`, 'expected a uniquely named placement other than a tilemap');
       if (trajectory) fail(`${path}.trajectory`, 'an attached placement moves with its target; remove the trajectory');
       attach = { index, point: instance.attach.point ?? null };
     }
@@ -418,9 +432,34 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
       if (anchor !== 'frame' && anchor[1] <= 0) warnings.push(`${label}: shadow, but its anchor is on its top row, so it casts nothing; anchor it at its feet (anchor: "frame" or [x, bottom]).`);
       if (anchor === 'frame' && project.frames.some(frame => !(frame.anchor?.[1] > 0))) warnings.push(`${label}: shadow, but its anchor is on its top row, so it casts nothing; anchor ${instance.asset}'s frames at their feet.`);
     }
-    if (scale !== 1) warnings.push(`${instance.name ?? i}: ${scale}× pixels; compare density against neighboring 1× assets.`);
     return { ...instance, ...fade, at, anchor, scale, repeat, step, shade, attach, lift, parallax, ...(place && { place }), ...(instance.sequence && { sequence }), ...(trajectory && { trajectory }) };
   });
+  // At most 256 placements. Resolve identity before validating points, so a
+  // malformed cycle always reports the entire trail. Draw order stays authored.
+  const stateOrder = [], roots = [], visiting = [];
+  function schedule(i) {
+    if (roots[i] !== undefined) return roots[i];
+    const cycle = visiting.indexOf(i), path = `scene.instances[${i}].attach`;
+    if (cycle >= 0) fail(path + '.instance', 'attachment cycle: ' + [...visiting.slice(cycle), i].map(j => instances[j].name).join(' -> '));
+    const { attach } = instances[i];
+    visiting.push(i);
+    roots[i] = attach ? schedule(attach.index) : i;
+    visiting.pop();
+    if (attach && attach.point !== null) {
+      const target = instances[attach.index];
+      if (typeof attach.point !== 'string' || !assets[target.asset].recipe.frames.some(frame => frame.points && Object.hasOwn(frame.points, attach.point))) fail(path + '.point', `no frame of ${target.asset} has a point named ${JSON.stringify(attach.point)}`);
+    }
+    stateOrder.push(i);
+    return roots[i];
+  }
+  instances.forEach((_, i) => schedule(i));
+  // The scene and camera have a native 1× grid even with a single enlarged placement.
+  // Keep this first so a short sequence summary cannot lose it behind clipping notes.
+  const enlarged = instances.filter(p => !p.hidden && p.scale > 1);
+  if (enlarged.length) {
+    const first = enlarged[0], largest = enlarged.reduce((a, b) => a.scale >= b.scale ? a : b, first);
+    warnings.unshift(`mixed-size: ${enlarged.length} enlarged placement${enlarged.length === 1 ? '' : 's'} on the 1× scene grid. ${largest.name ?? largest.asset} uses ${largest.scale}× pixels.`);
+  }
   // A placement on a cell stands at the cell's ground point: the centre of an iso cell's diamond, or the middle of a
   // square cell's bottom edge. On a raised cell it is drawn `raise` pixels higher and keeps its place in the order.
   // It moves with its map as the camera does, and on a sorted iso map it is sorted too, so it is drawn with its cell.
@@ -437,7 +476,7 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
   }
   let lighting = null;
   if (source.lighting !== undefined) {
-    fields(source.lighting, ['ambient', 'bands', 'dither', 'pattern', 'lights', 'scope', 'mode', 'steps'], 'scene.lighting');
+    fields(source.lighting, ['ambient', 'bands', 'dither', 'pattern', 'lights', 'scope', 'mode', 'steps', 'normals'], 'scene.lighting');
     const { ambient = .35, bands = 5, dither = 0, pattern = 'bayer4', lights = [], scope = 'passes', mode = 'multiply' } = source.lighting;
     if (typeof ambient !== 'number' || !Number.isFinite(ambient) || ambient < 0 || ambient > 1) fail('scene.lighting.ambient', 'expected 0–1');
     integer(bands, 'scene.lighting.bands', 2, 16);
@@ -513,7 +552,7 @@ export function prepareScene(source, { sourceWarnings = [] } = {}) {
     if (casting * lighting.lights.length > MAX_CASTS) fail(first, `${casting} casting draws under ${lighting.lights.length} lights exceed 2,048 shadow casts; cast from fewer placements or lights`);
     if (lighting.scope === 'passes' && !instances.some(instance => !instance.shadow && (assets[instance.asset].normal || assets[instance.asset].emissive))) warnings.push('Shadows fall only on lit placements, and lighting.scope "passes" lights only assets with normal or emissive passes; set lighting.scope to "all" to shadow plain floors and walls.');
   }
-  return { source, width, height, duration, assets, shifts, instances, background, lighting, haze, camera, warnings: [...new Set(warnings)] };
+  return { source, width, height, duration, assets, shifts, instances, stateOrder, roots, background, lighting, haze, camera, warnings: [...new Set(warnings)] };
 }
 // Sets a prepared light's radius as prepareScene reads it from a scene: keys that set no radius of their own take the
 // light's. The studio's slider uses this, so its preview is what the saved scene shows.
@@ -555,7 +594,7 @@ export function sceneHaze(scene) {
   };
 }
 // How much of the camera's movement a placement follows: its own parallax, or its target's when it is attached.
-export const parallaxOf = (scene, i) => scene.instances[scene.instances[i].attach?.index ?? i].parallax;
+export const parallaxOf = (scene, i) => scene.instances[scene.roots[i]].parallax;
 // A plane's share of the camera (parallax × camera) in whole pixels: the nearest, a half rounded down, so a plane whose
 // share is 23.5 moves 23. Godot with Snap 2D Transforms to Pixel rounds a Parallax2D's place on screen to the nearest
 // pixel, a half up, which is its share rounded a half down, so with the camera on whole pixels it draws every plane
@@ -672,12 +711,29 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
   // Haze comes after lighting (see sceneHaze).
   const hazed = sceneHaze(scene);
   // Shadows (below): per light, the rank of the last-drawn caster shadowing each pixel, or nothing when none does.
-  let shadowMasks = [];
-  const drawFrame = (id, index, left, top, s, label, shade = null, unlit, entry, fade = 0, rank, within = null, only = null, moved = [0, 0]) => {
+  let shadowMasks = [], colorWords;
+  const drawFrame = (id, index, left, top, s, label, shade = null, unlit, entry, fade = 0, rank, within, only = null, moved) => {
     const asset = assets[id], shift = shifts[id], project = asset.recipe, frame = project.frames[index];
     const normal = asset.normal?.frames[index].data, emission = asset.emissive?.frames[index].data;
     const light = !shade && !unlit && lit && lighting && (normal || emission || lighting.scope === 'all') && (lighting.mode === 'multiply' || shift);
     const rgba = new Uint8ClampedArray(4);
+    // A contained picture at native size needs no clipping, scaling or depth bookkeeping.
+    // Read all four channels in order into our own clamped word, even for a caller-supplied frame.
+    if (s === 1 && !light && !shade && !fade && !owner && !only && left >= 0 && top >= 0 &&
+        Number.isInteger(left) && Number.isInteger(top) && left + project.width <= width && top + project.height <= height) {
+      const pixelWord = new Uint32Array(rgba.buffer);
+      colorWords ??= new Uint32Array(data.buffer);
+      for (let y = 0; y < project.height; y++) {
+        let to = (top + y) * width + left;
+        for (let x = 0; x < project.width; x++, to++) {
+          const at = (y * project.width + x) * 4;
+          for (let c = 0; c < 4; c++) rgba[c] = frame.data[at + c];
+          if (rgba[3] === 255) colorWords[to] = pixelWord[0];
+          else if (rgba[3]) alphaOver(data, to * 4, rgba);
+        }
+      }
+      return;
+    }
     for (let y = 0; y < project.height; y++) for (let x = 0; x < project.width; x++) {
       const at = (y * project.width + x) * 4;
       for (let c = 0; c < 4; c++) rgba[c] = frame.data[at + c];
@@ -743,15 +799,15 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
       }
     }
   };
-  // Each placement's state at this time: hidden or the frame it shows, and where. Attached placements come second,
-  // because they read their target's state.
+  // Read each parent before the children which inherit its state.
   const states = scene.instances.map(() => null);
-  for (const [i, instance] of [...scene.instances.entries()].sort((a, b) => Boolean(a[1].attach) - Boolean(b[1].attach) || a[0] - b[0])) {
+  for (const i of scene.stateOrder) {
+    const instance = scene.instances[i];
     if (instance.tilemap) continue;
     const project = assets[instance.asset].recipe;
     let choice = instance, start = 0, hidden = instance.hidden === true;
     for (const cue of instance.sequence ?? []) if (cue.time <= time) { if (cue.hide) hidden = true; else { hidden = false; choice = cue; start = cue.time; } }
-    const index = frameIndex(project, choice, start), frame = project.frames[index];
+    const index = frameIndex(project, choice, start - (instance.phase ?? 0)), frame = project.frames[index];
     let position = instance.at;
     if (instance.trajectory) {
       position = instance.trajectory.at(-1).at;
@@ -893,7 +949,7 @@ export function renderScene(scene, { time = 0, lit = true, density = false, dept
   shadowMasks = lights.map(() => null);
   const casts = new Map();
   if (lights.length && scene.instances.some(instance => instance.shadow)) {
-    const rootOf = i => scene.instances[i].attach?.index ?? i;
+    const rootOf = i => scene.roots[i];
     const cast = (c, light, li, rank, s, project) => {
       const w = project.width * s, h = project.height * s, tall = c.ground - c.top, edge = tall + 0.5;
       if (tall <= 0) return null;
@@ -1080,7 +1136,7 @@ export function sceneImage(view, { mode = 'color', scale = 1, guides } = {}) {
   if (!Number.isInteger(s) || s < 1 || s > 16) fail('scale', 'expected a whole number from 1 to 16');
   if (w * h > MAX_PLANE) fail('scale', `at ${s} times its size the ${width}×${height} scene is ${w}×${h}, more pixels than one image holds; ${Math.floor(Math.sqrt(MAX_PLANE / (width * height)))} or less fits`);
   const checked = guides === undefined || guides === null ? null : readGuides(guides, 'guides');
-  let native = mode === 'grayscale' ? reviewPixels(view.data, 'grayscale') : view.data, out;
+  let native = mode === 'grayscale' ? reviewPixels(view.data, 'grayscale') : view.data, out, marked = false;
   if (mode === 'depth') {
     if (!view.depthMap) fail('scene.view', 'render the scene with depth: true for the depth view');
     const { owner, entries } = view.depthMap, coloured = entries.filter(e => e.sorted || e.covers), tints = new Map();
@@ -1093,7 +1149,12 @@ export function sceneImage(view, { mode = 'color', scale = 1, guides } = {}) {
       else { const grey = Math.round(owner[i] < 0 ? 20 + value * 40 : 40 + value * 110); native.set([grey, grey, grey, 255], at); }
     }
     out = scalePixels(native, width, height, s);
-    const put = (x, y, color) => { if (x >= 0 && y >= 0 && x < w && y < h) out.set(color, (y * w + x) * 4); };
+    const put = (x, y, color) => {
+      if (x >= 0 && y >= 0 && x < w && y < h) {
+        out.set(color, (y * w + x) * 4);
+        marked = true;
+      }
+    };
     // A dark edge where one placement's visible pixels meet another's.
     if (s >= 2) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const o = owner[y * width + x];
@@ -1115,7 +1176,8 @@ export function sceneImage(view, { mode = 'color', scale = 1, guides } = {}) {
     }
   } else out = scalePixels(native, width, height, s);
   if (checked) drawGuides(out, w, { left: 0, top: 0, w, h }, s, { x: 0, y: 0 }, checked);
-  return { data: out, width: w, height: h, ...(checked && { guides: checked }) };
+  return { data: out, width: w, height: h, ...(checked && { guides: checked }),
+    ...(s > 1 && (marked || checked) && { mixedSize: true }) };
 }
 // Counts distinct visible RGB colours in an RGBA buffer, matching GIF's colour table when blended onto `background`
 // (or 1-bit alpha at 50% when omitted). Used for scene preview reporting and GIF 256-colour diagnostics.

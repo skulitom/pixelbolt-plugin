@@ -99,28 +99,93 @@
       "name": "raise",
       "duration": 180,
       "points": { "tip": [10, 14] },
-      "layers": [{ "name": "blade", "ops": [{ "op": "stamp", "symbol": "sword-r225", "x": 10, "y": 14 }] }]
+      "layers": [
+        {
+          "name": "blade",
+          "ops": [
+            {
+              "op": "stamp",
+              "symbol": "sword-r225",
+              "x": 10,
+              "y": 14,
+              "turn": { "source": "sword", "angle": 225, "pivot": [2, 3], "at": [10, 10] }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "strike",
       "duration": 90,
       "points": { "tip": [32, 31] },
-      "layers": [{ "name": "blade", "ops": [{ "op": "stamp", "symbol": "sword-r30", "x": 18, "y": 22 }] }]
+      "layers": [
+        {
+          "name": "blade",
+          "ops": [
+            {
+              "op": "stamp",
+              "symbol": "sword-r30",
+              "x": 18,
+              "y": 22,
+              "turn": { "source": "sword", "angle": 30, "pivot": [2, 3], "at": [2, 2] }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "swing-1",
       "duration": 50,
-      "layers": [{ "name": "blade", "ops": [{ "op": "stamp", "symbol": "sword-r231", "x": 11, "y": 13 }] }]
+      "layers": [
+        {
+          "name": "blade",
+          "ops": [
+            {
+              "op": "stamp",
+              "symbol": "sword-r231",
+              "x": 11,
+              "y": 13,
+              "turn": { "source": "sword", "angle": 231, "pivot": [2, 3], "at": [9, 11] }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "swing-2",
       "duration": 50,
-      "layers": [{ "name": "blade", "ops": [{ "op": "stamp", "symbol": "sword-r275", "x": 17, "y": 10 }] }]
+      "layers": [
+        {
+          "name": "blade",
+          "ops": [
+            {
+              "op": "stamp",
+              "symbol": "sword-r275",
+              "x": 17,
+              "y": 10,
+              "turn": { "source": "sword", "angle": 275, "pivot": [2, 3], "at": [3, 14] }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "follow",
       "duration": 160,
-      "layers": [{ "name": "blade", "ops": [{ "op": "stamp", "symbol": "sword-r50", "x": 18, "y": 22 }] }]
+      "layers": [
+        {
+          "name": "blade",
+          "ops": [
+            {
+              "op": "stamp",
+              "symbol": "sword-r50",
+              "x": 18,
+              "y": 22,
+              "turn": { "source": "sword", "angle": 50, "pivot": [2, 3], "at": [2, 2] }
+            }
+          ]
+        }
+      ]
     }
   ],
   "animations": { "swing": { "frames": ["raise", "swing-1", "swing-2", "strike", "follow"], "loop": false } }

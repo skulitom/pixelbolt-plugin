@@ -41,6 +41,407 @@
         "pattern": "^(transparent|#([a-fA-F0-9]{3,4}|[a-fA-F0-9]{6}|[a-fA-F0-9]{8}))$"
       }
     },
+    "stroke": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+          "not": {
+            "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+          }
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "duration": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": -512,
+            "maximum": 512
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "mirror": {
+          "type": "boolean"
+        },
+        "outline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "pattern": "^[^. ]$"
+        },
+        "drive": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              }
+            ]
+          },
+          "maxItems": 256,
+          "minItems": 1
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+              },
+              "parent": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+              },
+              "spine": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -512,
+                    "maximum": 512
+                  },
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "maxItems": 24,
+                "minItems": 2
+              },
+              "widths": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 128
+                },
+                "maxItems": 24,
+                "minItems": 2
+              },
+              "fill": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1,
+                "pattern": "^[^. ]$"
+              },
+              "paint": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "enum": [
+                        "polygon",
+                        "line",
+                        "pixel"
+                      ]
+                    },
+                    "color": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1,
+                      "pattern": "^[^. ]$"
+                    },
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -512,
+                          "maximum": 512
+                        },
+                        "maxItems": 2,
+                        "minItems": 2
+                      },
+                      "maxItems": 128,
+                      "minItems": 1
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "color",
+                    "points"
+                  ],
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "op": {
+                            "const": "line"
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "points": {
+                            "minItems": 2
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "op": {
+                            "const": "polygon"
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "points": {
+                            "minItems": 3
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "maxItems": 256
+              },
+              "points": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -512,
+                    "maximum": 512
+                  },
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "maxProperties": 64
+              },
+              "bias": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "maxItems": 24,
+                "minItems": 2
+              },
+              "swing": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "maxItems": 24,
+                "minItems": 2
+              },
+              "delay": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 256
+                },
+                "maxItems": 24,
+                "minItems": 2
+              },
+              "headings": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": -360,
+                    "maximum": 360
+                  },
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "maxItems": 24,
+                "minItems": 2,
+                "description": "Station tangent pairs at pressure -1 and +1, clockwise from +X or the parent tangent."
+              },
+              "edgeOn": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180,
+                "description": "Parent heading at which a fan closes. Child headings scale with the sine of the angle from here."
+              },
+              "follow": {
+                "type": "object",
+                "properties": {
+                  "stiffness": {
+                    "type": "number",
+                    "minimum": 4,
+                    "maximum": 2500
+                  },
+                  "damping": {
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 2
+                  },
+                  "inertia": {
+                    "type": "number",
+                    "minimum": 0.25,
+                    "maximum": 4
+                  },
+                  "falloff": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 4
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "pins": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "joint": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 23
+                    },
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "angle": {
+                      "type": "number",
+                      "minimum": -180,
+                      "maximum": 180
+                    },
+                    "hold": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 256
+                    },
+                    "blend": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 256
+                    }
+                  },
+                  "required": [
+                    "joint",
+                    "at",
+                    "angle",
+                    "blend"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "name",
+              "spine"
+            ],
+            "additionalProperties": false,
+            "dependentRequired": {
+              "edgeOn": [
+                "parent",
+                "headings"
+              ]
+            },
+            "dependentSchemas": {
+              "headings": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "bias"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "swing"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "if": {
+              "anyOf": [
+                {
+                  "required": [
+                    "widths"
+                  ]
+                },
+                {
+                  "required": [
+                    "fill"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "required": [
+                "widths",
+                "fill"
+              ]
+            },
+            "else": {
+              "required": [
+                "paint"
+              ],
+              "properties": {
+                "paint": {
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          "maxItems": 16,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "name",
+        "frames",
+        "duration",
+        "drive",
+        "branches"
+      ],
+      "additionalProperties": false
+    },
     "ramps": {
       "type": "array",
       "items": {
@@ -61,6 +462,14 @@
       "minimum": 0,
       "maximum": 359,
       "description": "Clockwise light direction: 0 right, 225 top left (default)."
+    },
+    "stableMotion": {
+      "type": "boolean",
+      "description": "Compose fractional placement before snapping and stabilize recurring layer details across playback. Off by default."
+    },
+    "stableRims": {
+      "type": "boolean",
+      "description": "Preserve colour counts during rotation cleanup and enable stable rims on the compiled recipe."
     },
     "innerLines": {
       "enum": [
@@ -1117,7 +1526,7 @@
           "origin": {
             "type": "array",
             "items": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -1201,7 +1610,7 @@
                 "at": {
                   "type": "array",
                   "items": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": -4096,
                     "maximum": 4096
                   },
@@ -1426,9 +1835,7 @@
     "version",
     "name",
     "width",
-    "height",
-    "parts",
-    "poses"
+    "height"
   ],
   "additionalProperties": false,
   "$defs": {
@@ -1443,5 +1850,115 @@
       "minItems": 1,
       "description": "Equal-width text rows. Every character is a palette key; dot and space skip a pixel."
     }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "stableMotion": {
+            "const": true
+          }
+        },
+        "required": [
+          "stableMotion"
+        ]
+      },
+      "else": {
+        "properties": {
+          "poses": {
+            "items": {
+              "properties": {
+                "origin": {
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "parts": {
+                  "items": {
+                    "properties": {
+                      "at": {
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "if": {
+    "required": [
+      "stroke"
+    ]
+  },
+  "then": {
+    "required": [
+      "palette"
+    ],
+    "not": {
+      "anyOf": [
+        {
+          "required": [
+            "parts"
+          ]
+        },
+        {
+          "required": [
+            "poses"
+          ]
+        },
+        {
+          "required": [
+            "animations"
+          ]
+        },
+        {
+          "required": [
+            "rig"
+          ]
+        },
+        {
+          "required": [
+            "motions"
+          ]
+        },
+        {
+          "required": [
+            "walkCycles"
+          ]
+        },
+        {
+          "required": [
+            "walkReview"
+          ]
+        },
+        {
+          "required": [
+            "motionInfo"
+          ]
+        },
+        {
+          "required": [
+            "light"
+          ]
+        },
+        {
+          "required": [
+            "innerLines"
+          ]
+        }
+      ]
+    }
+  },
+  "else": {
+    "required": [
+      "parts",
+      "poses"
+    ]
   }
 }

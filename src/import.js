@@ -4,6 +4,7 @@
 import { inflateSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { crc32 } from './png.js';
+import { pixelize } from './pixelize.js';
 import { PixelError, renderProject, isObject, FRAME_LIMIT, CANVAS_SIDE, FRAME_PIXELS, STILL_SIDE, FRAME_AREA, frameFits, frameAreaProblem, frameTotalProblem } from './core.js';
 
 const fail = message => { throw new PixelError('import', message); };
@@ -21,6 +22,8 @@ const COLOR_TYPES = { 0: ['greyscale', 1, [1, 2, 4, 8, 16]], 2: ['RGB', 3, [8, 1
 // greyscale below 8 bits becomes the 8-bit value the PNG specification gives it (4-bit 0x7 is 0x77).
 export function decodePNG(bytes) {
   const buffer = Buffer.from(bytes);
+  // A recipe handed over where a picture goes (a pixelized import on its way to a cutout) is told what to do next.
+  if (buffer[0] === 0x7b || buffer[0] === 0x5b) fail('expected a PNG, and this is JSON: to import a recipe’s drawing, write a frame of it with still <recipe.json> --out <new.png> and import that picture');
   if (buffer.length > PNG_BYTES || !buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) fail('expected a PNG no larger than 32 MiB');
   let header, palette, trns, ended = false, idatEnded = false; const chunks = [];
   for (let at = 8; at < buffer.length;) {
@@ -79,11 +82,19 @@ export function decodePNG(bytes) {
   for (let y = 0; y < height; y++) {
     const filter = raw[y * (stride + 1)], from = y * (stride + 1) + 1, row = y * stride, up = row - stride;
     if (filter > 4) fail('invalid PNG filter');
+    // None copies the stored bytes. Up adds the previous row, which is zero above the image.
+    if (filter === 0 || (filter === 2 && y === 0)) {
+      pixels.set(raw.subarray(from, from + stride), row);
+      continue;
+    }
+    if (filter === 2) {
+      for (let x = 0; x < stride; x++) pixels[row + x] = (raw[from + x] + pixels[up + x]) & 255;
+      continue;
+    }
     for (let x = 0; x < stride; x++) {
       const a = x >= bpp ? pixels[row + x - bpp] : 0, b = y ? pixels[up + x] : 0;
       let predictor = 0;
       if (filter === 1) predictor = a;
-      else if (filter === 2) predictor = b;
       else if (filter === 3) predictor = (a + b) >> 1;
       else if (filter === 4) {
         const c = y && x >= bpp ? pixels[up + x - bpp] : 0, p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
@@ -92,9 +103,9 @@ export function decodePNG(bytes) {
       pixels[row + x] = (raw[from + x] + predictor) & 255;
     }
   }
-  const data = new Uint8ClampedArray(width * height * 4);
-  if (type === 6) data.set(pixels);
-  else {
+  // The unfiltered RGBA rows already own their complete output buffer.
+  const data = type === 6 ? new Uint8ClampedArray(pixels.buffer) : new Uint8ClampedArray(width * height * 4);
+  if (type !== 6) {
     // Below 8 bits, samples pack most significant bits first and each row starts on a whole byte.
     const mask = (1 << depth) - 1, scale = 255 / mask, entries = palette ? palette.length / 3 : 0;
     const key = trns && type !== 3 ? [...Array(trns.length / 2).keys()].map(i => trns.readUInt16BE(i * 2)) : null;
@@ -198,7 +209,8 @@ function atlasAnimations(atlas, frames, name, renamed) {
     const sequence = frames.slice(tag.from, tag.to + 1).map(frame => frame.name);
     // Back and forth from the far end is the reversed run played back and forth.
     if (direction === 'reverse' || direction === 'pingpong_reverse') sequence.reverse();
-    return [names[i], { frames: sequence, ...(direction.startsWith('pingpong') && { direction: 'pingpong' }), loop }];
+    if (tag.loop !== undefined && typeof tag.loop !== 'boolean') fail(p + '.loop: expected true or false');
+    return [names[i], { frames: sequence, ...(direction.startsWith('pingpong') && { direction: 'pingpong' }), loop: tag.loop ?? loop }];
   }));
 }
 
@@ -247,8 +259,40 @@ function nativeHeadings(atlas, frames, animations) {
   return headings;
 }
 
-export function importPNG(bytes, { name = 'imported', atlas, frame, padding, frames: count } = {}) {
-  const image = decodePNG(bytes), keyed = image.encoding.tRNS;
+// `pixelize` (with its `colors` and `pitch`) is the one lossy way in, for pixel art enlarged or generated at many
+// screen pixels to an art pixel: src/pixelize.js finds the grid, the palette and the sprites, and they import as the
+// frames of an ordinary sheet. It finds the frames itself, so `frames` is then how many sprites the sheet holds.
+// `colors` is then the most colours to keep or the colours themselves, and `names` names the frames it finds.
+// What to check after a pixelized import: the frames it found, a grid it was not sure of, what a given pitch did to
+// a picture that has another grid or none, and the sprites that turned out to be drawn at a pixel size of their own.
+function pixelizeNotes({ grid, frames, frame }) {
+  const { pitch, canvas, colors, own } = grid, size = Math.round(pitch * 1000) / 1000;
+  return [
+    `pixelize: ${size} pixels to an art pixel, a ${canvas[0]}×${canvas[1]} canvas; ${frames} frame${frames === 1 ? '' : 's'} of ${frame[0]}×${frame[1]}; ${colors.found} colours made ${colors.kept}${colors.given ? ` of the ${colors.given} given${colors.spare.length ? ` (nothing in the picture is nearest to ${colors.spare.slice(0, 4).join(', ')}${colors.spare.length > 4 ? ` and ${colors.spare.length - 4} more` : ''})` : ''}` : ''}. Look at the frames (inspect) before building on them`,
+    ...(own ? [`${own.sprites} of the ${frames} sprites ${own.sprites === 1 ? 'is' : 'are'} drawn on a pixel grid of ${own.sprites === 1 ? 'its' : 'their'} own (${own.from === own.to ? own.from : `${own.from} to ${own.to}`} pixels to an art pixel) and read on it, so sprites the picture shows at one size can come out at slightly different ones`] : []),
+    ...(grid.found ? [`the picture has a clear pixel grid at ${grid.found} pixels to an art pixel: leave pitch out to use it`]
+      : grid.clear === false ? ['the picture has no pixel grid at this pitch, so each art pixel is the middle colour of its cell: expect softer, less even pixels than drawn pixel art, and try a pitch a little either side if lines double or break']
+        : grid.faint ? ['the grid is faint (soft or uneven pixels in the picture): compare the frames with the picture, and give pitch if pixels look doubled or smeared'] : [])
+  ];
+}
+
+export function importPNG(bytes, { name = 'imported', atlas, frame, padding, frames: count, pixelize: reduce, colors: limit, pitch, align, names: called } = {}) {
+  const source = decodePNG(bytes);
+  if (called !== undefined) {
+    if (atlas !== undefined) fail('names: an atlas already names its frames');
+    if (!Array.isArray(called) || !called.length || called.some(value => typeof value !== 'string')) fail('names: expected a name for each frame, in reading order');
+  }
+  if (reduce !== undefined && typeof reduce !== 'boolean') fail('pixelize: expected true or false');
+  let image = source, pixelized;
+  if (!reduce) for (const [key, value] of [['colors', limit], ['pitch', pitch], ['align', align]]) { if (value !== undefined) fail(`${key}: goes with pixelize, which turns enlarged pixel art into true pixels`); }
+  else {
+    for (const [key, value] of [['atlas', atlas], ['frame', frame], ['padding', padding]]) if (value !== undefined) fail(`${key}: pixelize finds the frames itself, at a size it reports; leave ${key} out (frames, their count, corrects it when it finds the wrong number)`);
+    pixelized = pixelize(source, { ...(limit !== undefined && { colors: limit }), ...(pitch !== undefined && { pitch }), ...(count !== undefined && { frames: count }), ...(align !== undefined && { align }) });
+    image = { ...pixelized.image, encoding: { ...source.encoding, tRNS: false } };
+    if (pixelized.frames > 1) atlas = gridFrames(image, name, pixelized.frame, 0);
+    count = undefined;
+  }
+  const keyed = image.encoding.tRNS;
   if (count !== undefined && atlas !== undefined) fail('frames: an atlas already says which frames to keep; give frame instead');
   if (frame !== undefined && atlas !== undefined) fail('frame: an atlas already says where the frames are; give one or the other');
   if (frame === undefined && padding !== undefined) fail('padding: goes with frame, the size of one frame in a sheet');
@@ -261,6 +305,12 @@ export function importPNG(bytes, { name = 'imported', atlas, frame, padding, fra
     return [entry.filename, entry];
   }) : atlas?.frames ? Object.entries(atlas.frames) : [['idle', { frame: { x: 0, y: 0, w: image.width, h: image.height }, duration: 100 }]];
   if (!entries.length || entries.length > 256) fail('expected 1–256 atlas frames');
+  if (called !== undefined) {
+    if (called.length !== entries.length) fail(`names: expected ${entries.length} name${entries.length === 1 ? '' : 's'}, one for each frame in reading order, and got ${called.length}`);
+    const taken = importNames(called), odd = called.findIndex((value, i) => taken[i] !== value);
+    if (odd >= 0) fail(`names[${odd}]: expected a name of its own that starts with a letter and holds letters, digits, - or _, at most 64; "${called[odd]}" would have to become "${taken[odd]}"`);
+    entries.forEach((entry, i) => { entry[0] = called[i]; });
+  }
   const first = entries[0][1]?.frame, width = first?.w, height = first?.h, names = importNames(entries.map(([frameName]) => frameName)), renamed = new Map();
   entries.forEach(([frameName], i) => { if (!renamed.has(frameName)) renamed.set(frameName, names[i]); });
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) fail('atlas frames need a whole-number width and height');
@@ -272,45 +322,59 @@ export function importPNG(bytes, { name = 'imported', atlas, frame, padding, fra
   const frames = entries.map(([, entry], i) => {
     const rect = entry?.frame;
     if (!rect || !Number.isInteger(rect.x) || !Number.isInteger(rect.y) || rect.x < 0 || rect.y < 0 || rect.w !== width || rect.h !== height || rect.x + width > image.width || rect.y + height > image.height || entry.rotated || entry.trimmed) fail('atlas needs equal-size, untrimmed, unrotated rectangles inside the PNG');
-    const pixels = [];
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const at = ((y + rect.y) * image.width + x + rect.x) * 4;
-      // Under tRNS a fully transparent pixel shows its palette entry's or key's colour, not one of its own, so it
-      // imports as plain transparency rather than a hidden-RGB correction on every empty pixel.
-      const color = keyed && !image.data[at + 3] ? '#00000000' : '#' + [...image.data.subarray(at, at + 4)].map(v => v.toString(16).padStart(2, '0')).join('');
-      if (color !== '#00000000') pixels.push({ x, y, color });
-    }
     const p = entry.anchorPx;
     const anchor = !nativeAtlas(atlas) && p && [p.x, p.y].every((n, axis) => Number.isInteger(n) && n >= 0 && n <= [width, height][axis]) ? [p.x, p.y] : undefined;
-    return { name: names[i], duration: entry.duration ?? 100, ...(anchor && { anchor }), ...(nativeAtlas(atlas) && nativeFrameData(entry, 'atlas.frames.' + entries[i][0])), pixels };
+    return { name: names[i], duration: entry.duration ?? 100, ...(anchor && { anchor }), ...(nativeAtlas(atlas) && nativeFrameData(entry, 'atlas.frames.' + entries[i][0])), pixels: [] };
   });
   // Typical pixel art should return as compact, palette-editable grids, not thousands of literal overrides.
   // ASCII keys first, then single-code-unit Latin letters, up to the 256-colour palette limit.
   const symbols = [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&*+-/:;<=>@^_~', ...Array.from({ length: 400 }, (_, i) => String.fromCharCode(0xc0 + i))].slice(0, 256);
-  const colors = new Map(); let compact = true;
-  for (const frame of frames) {
-    for (const pixel of frame.pixels) if (!pixel.color.endsWith('00') && !colors.has(pixel.color)) {
-      if (colors.size === symbols.length) { compact = false; break; }
-      colors.set(pixel.color, symbols[colors.size]);
+  // Read straight RGBA in network byte order. Only the first 256 visible colours need entries.
+  // Their first appearance in frame, row, column order assigns the editable palette keys.
+  const bytesView = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength);
+  const colors = new Map();
+  let compact = true;
+  palette: for (const [, { frame: rect }] of entries) {
+    for (let y = 0; y < height; y++) {
+      const start = ((rect.y + y) * image.width + rect.x) * 4;
+      for (let at = start, end = start + width * 4; at < end; at += 4) {
+        const rgba = bytesView.readUInt32BE(at);
+        if (!(rgba & 255) || colors.has(rgba)) continue;
+        if (colors.size === symbols.length) { compact = false; break palette; }
+        colors.set(rgba, symbols[colors.size]);
+      }
     }
-    if (!compact) break;
   }
-  if (compact) for (const frame of frames) {
-    const rows = Array.from({ length: height }, () => Array(width).fill('.')), hidden = [];
-    for (const pixel of frame.pixels) {
-      if (!pixel.color.endsWith('00')) rows[pixel.y][pixel.x] = colors.get(pixel.color);
-      else hidden.push(pixel); // Preserve meaningful RGB even under alpha zero.
+  const hex = rgba => '#' + rgba.toString(16).padStart(8, '0');
+  for (const [i, frame] of frames.entries()) {
+    const rect = entries[i][1].frame, rows = [];
+    const row = compact ? new Uint16Array(width) : null;
+    for (let y = 0; y < height; y++) {
+      row?.fill(46);
+      let at = ((rect.y + y) * image.width + rect.x) * 4;
+      for (let x = 0; x < width; x++, at += 4) {
+        const rgba = bytesView.readUInt32BE(at);
+        // tRNS supplies a key or palette entry for transparent pixels. Only native RGBA
+        // carries meaningful hidden RGB that needs an explicit correction.
+        if (!rgba || (keyed && !(rgba & 255))) continue;
+        if (compact && (rgba & 255)) row[x] = colors.get(rgba).charCodeAt(0);
+        else frame.pixels.push({ x, y, color: hex(rgba) });
+      }
+      if (compact) rows.push(String.fromCharCode(...row));
     }
-    // A still past what one grid holds is tiles of it, each at most CANVAS_SIDE rows of CANVAS_SIDE cells and
-    // FRAME_PIXELS cells in all, the empty ones left out.
-    const across = Math.min(width, CANVAS_SIDE), down = Math.min(height, CANVAS_SIDE, Math.floor(FRAME_PIXELS / across)), ops = [];
-    if (!still) ops.push({ op: 'grid', rows: rows.map(row => row.join('')) });
-    else for (let y = 0; y < height; y += down) for (let x = 0; x < width; x += across) {
-      const tile = rows.slice(y, y + down).map(row => row.slice(x, x + across).join(''));
-      if (tile.some(row => /[^.]/.test(row))) ops.push({ op: 'grid', x, y, rows: tile });
+    if (!compact) continue;
+    // A still past what one grid holds is cut into tiles in top-to-bottom, left-to-right order.
+    const ops = [];
+    if (!still) ops.push({ op: 'grid', rows });
+    else {
+      const across = Math.min(width, CANVAS_SIDE), down = Math.min(height, CANVAS_SIDE, Math.floor(FRAME_PIXELS / across));
+      for (let y = 0; y < height; y += down) for (let x = 0; x < width; x += across) {
+        const tile = rows.slice(y, y + down).map(line => line.slice(x, x + across));
+        if (tile.some(line => /[^.]/.test(line))) ops.push({ op: 'grid', x, y, rows: tile });
+      }
     }
     frame.ops = ops;
-    if (hidden.length) frame.pixels = hidden; else delete frame.pixels;
+    if (!frame.pixels.length) delete frame.pixels;
   }
   // Pixels a grid cannot carry (past 256 colours, or a colour hidden under full transparency) are a list, which holds
   // an animation frame's worth.
@@ -318,10 +382,10 @@ export function importPNG(bytes, { name = 'imported', atlas, frame, padding, fra
   if (still && listed > FRAME_PIXELS) fail(`a ${width}×${height} still has ${listed.toLocaleString('en-US')} pixels that ${compact ? 'keep a colour under full transparency' : 'need more than 256 colours'}, past the ${FRAME_PIXELS.toLocaleString('en-US')} a frame lists; give frame, the size of one frame in a sheet, to split it into an animation`);
   const animations = atlasAnimations(atlas, frames, name, renamed), pivot = atlas?.meta?.pixelfx?.pivot, grid = frame !== undefined && atlas.grid;
   const anchor = Array.isArray(pivot) && pivot.length === 2 && [pivot[0], pivot[1]].every((v, i) => Number.isInteger(v) && v >= 0 && v <= [width, height][i]) ? pivot : undefined;
-  const recipe = { version: 1, name, width, height, ...(compact && { palette: Object.fromEntries([...colors].map(([color, key]) => [key, color])) }), frames, ...(animations && { animations }), ...(anchor && { anchor }) };
+  const recipe = { version: 1, name, width, height, ...(compact && { palette: Object.fromEntries([...colors].map(([rgba, key]) => [key, hex(rgba)])) }), frames, ...(animations && { animations }), ...(anchor && { anchor }) };
   if (nativeAtlas(atlas) && atlas.meta.headings !== undefined) recipe.headings = nativeHeadings(atlas, renamed, animations);
   renderProject(recipe);
   // How many cells `frames` can keep: a recipe's 256 frames, and fewer where frames this size pass the frame total.
   const most = Math.min(256, Math.floor(FRAME_AREA / (width * height)));
-  return { recipe, provenance: { format: 'pixelforge-raster-import', version: 1, sha256: createHash('sha256').update(bytes).digest('hex'), width: image.width, height: image.height, encoding: image.encoding, lossless: true, ...(keyed && { hiddenRGB: 'not kept: tRNS gives a fully transparent pixel its palette entry\'s or key\'s colour' }), representation: compact ? 'palette grids with hidden-RGB corrections' : 'exact RGBA pixels', authoritative: 'The imported recipe. Original drawing operations cannot be reconstructed; rebuild generators must explicitly incorporate it.', ...(grid && { grid }) }, ...(grid && count === undefined && { notes: [`${grid.empty} of ${grid.cells} cells are empty and were left out; frames N (--frames N) keeps the first N cells, empty ones included${grid.cells <= most ? ` (${grid.cells} keeps them all)` : `, up to ${most}`}`] }) };
+  return { recipe, provenance: { format: 'pixelforge-raster-import', version: 1, sha256: createHash('sha256').update(bytes).digest('hex'), width: source.width, height: source.height, encoding: source.encoding, lossless: !pixelized, ...(pixelized && { pixelize: { pitch: pixelized.grid.pitch, canvas: pixelized.grid.canvas, colors: pixelized.grid.colors, ...(pixelized.grid.sure !== undefined && { sure: pixelized.grid.sure }), frames: pixelized.frames, frame: pixelized.frame } }), ...(keyed && { hiddenRGB: 'not kept: tRNS gives a fully transparent pixel its palette entry\'s or key\'s colour' }), representation: compact ? 'palette grids with hidden-RGB corrections' : 'exact RGBA pixels', authoritative: 'The imported recipe. Original drawing operations cannot be reconstructed; rebuild generators must explicitly incorporate it.', ...(grid && { grid }) }, ...(pixelized && { notes: pixelizeNotes(pixelized) }), ...(grid && count === undefined && { notes: [`${grid.empty} of ${grid.cells} cells are empty and were left out; frames N (--frames N) keeps the first N cells, empty ones included${grid.cells <= most ? ` (${grid.cells} keeps them all)` : `, up to ${most}`}`] }) };
 }

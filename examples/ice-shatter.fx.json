@@ -1,0 +1,1653 @@
+{
+  "format": "pixelforge-fx",
+  "version": 1,
+  "name": "ice-shatter",
+  "width": 64,
+  "height": 64,
+  "anchor": [32, 46],
+  "palette": { "n": "#1d2f6b", "B": "#2f5fb3", "b": "#4aa8e8", "c": "#8fe0ff", "p": "#d8f6ff", "W": "#ffffff" },
+  "symbols": {
+    "block": [
+      ".....nnnnnnnnnnnnnnn",
+      "....nWWWWpppppppppnn",
+      "...nWWpppppppppppnbn",
+      "..nppppppppWWpppnbbn",
+      ".npppppppWWpppcnbbbn",
+      "nWWWWWWWWWWWWWWbbbbn",
+      "ncccccWWccpcccpbbbbn",
+      "nccccWWccpccccpbbbbn",
+      "ncccWWccpcccccpbbbbn",
+      "nccWWccpcccccbpbbBBn",
+      "ncWWccpcccccbbpbBBBn",
+      "nWWccpcccccbbbcBBBBn",
+      "nWccpcccccbbbbcBBBBn",
+      "nccpcccccbbbbbcBBBBn",
+      "ncpcccccbbbbbBcBBBBn",
+      "npcccccbbbbbBBcBBBn.",
+      "nccccbbbbbBBBBcBBn..",
+      "ncccbbbbbBBBBBcBn...",
+      "nccbbbbbBBBBBBbn....",
+      "nnnnnnnnnnnnnnn....."
+    ],
+    "block-cracked": [
+      ".....nnnnnnnnnnnnnnn",
+      "....nWWWWpnWppppppnn",
+      "...nWWpppnpppppppnbn",
+      "..nppppppnWWWpppnbbn",
+      ".nppppppnWWpppcnbbbn",
+      "nWWWWWWWnWWWWWWbbbbn",
+      "ncccccWWnWpcccpbbbbn",
+      "nccccWWnWpccccpbbbbn",
+      "ncccWWcnpcccccpbbnnn",
+      "nccWWccpnWcnnbpnnBBn",
+      "ncWWccpccnncWnnbWBBn",
+      "nWWccpccncWbbbcBBBBn",
+      "nWnnpcnnWcbbbbcBBBBn",
+      "nnWpnncnWbbbbbcBBBBn",
+      "ncpcWcccnbbbbBcBBBBn",
+      "npcccccbnWbbBBcBBBn.",
+      "nccccbbnbbBBBBcBBn..",
+      "ncccbbnWbBBBBBcBn...",
+      "nccbbbnbBBBBBBbn....",
+      "nnnnnnnnnnnnnnn....."
+    ],
+    "shard-0": [
+      "..n.........",
+      ".npnnnn.....",
+      "npppWWpnnn..",
+      "nccccWppppn.",
+      "nbccccccccWn",
+      ".nbbbbbnnnn.",
+      "..nnnnn....."
+    ],
+    "shard-22h": [
+      "..nn........",
+      ".nppn.......",
+      ".ncppnn.....",
+      "nbccpWpn....",
+      "nbccccppn...",
+      ".nbbccccpn..",
+      "..nnbbbbccn.",
+      "....nnnnnnWn",
+      "..........n."
+    ],
+    "shard-45": [
+      "...n......",
+      ".nnpn.....",
+      "nccppn....",
+      "nbcppn....",
+      "nbccWWn...",
+      "nbbccppn..",
+      ".nbbccpn..",
+      "..nnbccpn.",
+      "....nnbcn.",
+      "......nbWn",
+      ".......nn."
+    ],
+    "shard-67h": [
+      "..nnn..",
+      ".nccbn.",
+      "npccbn.",
+      "npccbn.",
+      "nppcbn.",
+      "nWWccbn",
+      ".nppcbn",
+      "..npcbn",
+      "...npbn",
+      "...npcn",
+      "....nWn",
+      ".....n."
+    ],
+    "shard-90": [
+      "..nnn..",
+      ".npccn.",
+      "npccbbn",
+      "npccbn.",
+      "nWccbn.",
+      "nWccbn.",
+      "npccbn.",
+      ".npcn..",
+      ".npbn..",
+      ".npbn..",
+      ".nWn...",
+      "..n...."
+    ],
+    "shard-112h": [
+      "....nn...",
+      "...nppnn.",
+      "..nppccbn",
+      "..npccbbn",
+      ".nWWccbn.",
+      ".npWcbn..",
+      ".npccbn..",
+      ".npcbn...",
+      ".npbn....",
+      ".ncn.....",
+      "nWn......",
+      ".n......."
+    ],
+    "shard-135": [
+      ".....nnnn..",
+      "....npppcn.",
+      "...nWpcccn.",
+      "...nWWccbbn",
+      "..nppccbbn.",
+      "..npccbnn..",
+      ".npcbbn....",
+      "npcbnn.....",
+      "nWnn.......",
+      ".n........."
+    ],
+    "shard-157h": [
+      "......nnnn..",
+      ".....nWpppn.",
+      "....npWpcccn",
+      "..nnppcccccn",
+      ".nppcccbbbbn",
+      "nWcbbbbnnnn.",
+      ".nnnnnn....."
+    ],
+    "shard-180": [
+      ".....nnnnn..",
+      ".nnnnpWWppn.",
+      "nWpppcccccpn",
+      ".nbbcccccccn",
+      "..nnnbbbbbcn",
+      ".....nnnnbn.",
+      ".........n.."
+    ],
+    "shard-202h": [
+      ".n..........",
+      "nWnnnnnn....",
+      ".ncppppWnn..",
+      "..nbccWWppn.",
+      "...nbccccppn",
+      "....nbbcccpn",
+      ".....nnbbcn.",
+      ".......nbbn.",
+      "........nn.."
+    ],
+    "shard-225": [
+      ".nn.......",
+      "nWpn......",
+      ".ncpnn....",
+      ".nbcppnn..",
+      "..nbcpWWn.",
+      "..nbccWppn",
+      "...nbcccpn",
+      "....nbccpn",
+      "....nbbccn",
+      ".....nbnn.",
+      "......n..."
+    ],
+    "shard-247h": [
+      ".n.....",
+      "nWn....",
+      "npbn...",
+      "npcn...",
+      "npcbn..",
+      "npccbn.",
+      "npWcbbn",
+      ".nWccbn",
+      ".npccbn",
+      ".nppcbn",
+      ".npccn.",
+      "..nnn.."
+    ],
+    "shard-270": [
+      "....n..",
+      "...nWn.",
+      "..npcn.",
+      "..npcn.",
+      "..npcn.",
+      ".nppcbn",
+      ".nWWcbn",
+      ".nWccbn",
+      ".npccbn",
+      "nppccbn",
+      ".npcbn.",
+      "..nnn.."
+    ],
+    "shard-292h": [
+      ".......n.",
+      "......nWn",
+      ".....ncn.",
+      "....npcn.",
+      "...npcbn.",
+      "..nppcbn.",
+      "..nWccbn.",
+      ".nppccbn.",
+      "nppccbn..",
+      "npcccbn..",
+      ".nnbbn...",
+      "...nn...."
+    ],
+    "shard-315": [
+      ".........n.",
+      ".......nnWn",
+      ".....nnpcbn",
+      "....nppcbn.",
+      "..nnWpccn..",
+      ".nppWccbn..",
+      "npppccbn...",
+      ".ncccbbn...",
+      ".ncbbbn....",
+      "..nnnn....."
+    ],
+    "shard-337h": [
+      ".....nnnnnn.",
+      ".nnnnpppppWn",
+      "npppWWcccbn.",
+      "ncpccccbnn..",
+      "nccccbbn....",
+      ".nbbbbn.....",
+      "..nnnn......"
+    ],
+    "mid-0": [
+      ".nn.....",
+      "nppnnn..",
+      "ncppppn.",
+      "nccccbWn",
+      ".nbnnnn.",
+      "..n....."
+    ],
+    "mid-22h": [
+      "..n.....",
+      ".npn....",
+      "ncppn...",
+      "ncccpn..",
+      "nbbbccn.",
+      ".nnnnbWn",
+      ".....nn."
+    ],
+    "mid-45": [
+      "..nn....",
+      ".ncpn...",
+      "nbcpn...",
+      "nbccpn..",
+      ".nbbcpn.",
+      "..nnbcn.",
+      "....nnWn",
+      "......n."
+    ],
+    "mid-67h": [
+      ".nnn.",
+      "npcbn",
+      "npcbn",
+      "npcbn",
+      ".npcn",
+      "..ncn",
+      "..nWn",
+      "...n."
+    ],
+    "mid-90": [
+      "..nnn.",
+      ".npcbn",
+      "nppcbn",
+      ".npcn.",
+      ".npbn.",
+      ".npbn.",
+      ".nWn..",
+      "..n..."
+    ],
+    "mid-112h": [
+      "..nnn..",
+      ".nppcn.",
+      ".npcbbn",
+      ".npcbn.",
+      ".ncbn..",
+      "npcn...",
+      "nWn....",
+      ".n....."
+    ],
+    "mid-135": [
+      "....nn..",
+      "...nppn.",
+      "..nppccn",
+      "..npcbbn",
+      ".npcbnn.",
+      ".ncbn...",
+      "nWnn....",
+      ".n......"
+    ],
+    "mid-157h": [
+      "....nnn.",
+      "...npppn",
+      ".nnpcccn",
+      "nWccbbbn",
+      ".nnnnnn."
+    ],
+    "mid-180": [
+      ".....n..",
+      ".nnnnpn.",
+      "nWpppppn",
+      ".nbbcccn",
+      "..nnnbbn",
+      ".....nn."
+    ],
+    "mid-202h": [
+      ".nn.....",
+      "nWpnnnn.",
+      ".nccpppn",
+      "..nbccpn",
+      "...nbbcn",
+      "....nbn.",
+      ".....n.."
+    ],
+    "mid-225": [
+      ".n......",
+      "nWnn....",
+      ".ncpnn..",
+      ".nbcppn.",
+      "..nbcppn",
+      "...nbcpn",
+      "...nbcn.",
+      "....nn.."
+    ],
+    "mid-247h": [
+      ".n...",
+      "nWn..",
+      "ncn..",
+      "npbn.",
+      "npcbn",
+      "npccn",
+      "npcbn",
+      ".nnn."
+    ],
+    "mid-270": [
+      "...n..",
+      "..nWn.",
+      ".npbn.",
+      ".npcn.",
+      ".npcn.",
+      "nppcbn",
+      "npccn.",
+      ".nnn.."
+    ],
+    "mid-292h": [
+      ".....n.",
+      "....nWn",
+      "...ncbn",
+      "..npcn.",
+      ".npcbn.",
+      "nppcbn.",
+      ".nccbn.",
+      "..nnn.."
+    ],
+    "mid-315": [
+      "......n.",
+      "....nnWn",
+      "...npcn.",
+      ".nnpcbn.",
+      "nppcbn..",
+      "ncccbn..",
+      ".nbbn...",
+      "..nn...."
+    ],
+    "mid-337h": [
+      ".nnnnnn.",
+      "nppppcWn",
+      "ncccbnn.",
+      "nbcbn...",
+      ".nnn...."
+    ],
+    "chip-0": [
+      "ppp",
+      "ccW"
+    ],
+    "chip-22h": [
+      "p...",
+      "cpp.",
+      "cccW"
+    ],
+    "chip-45": [
+      "cp.",
+      "cpp",
+      ".cW"
+    ],
+    "chip-67h": [
+      "cc",
+      "pc",
+      "pc",
+      ".W"
+    ],
+    "chip-90": [
+      "pc",
+      "pc",
+      "Wc"
+    ],
+    "chip-112h": [
+      "ppc",
+      "pc.",
+      "pc.",
+      "W.."
+    ],
+    "chip-135": [
+      ".pp",
+      "pcc",
+      "Wc."
+    ],
+    "chip-157h": [
+      ".ppc",
+      "Wccc"
+    ],
+    "chip-180": [
+      "Wpp",
+      "ccc"
+    ],
+    "chip-202h": [
+      "Wppp",
+      ".ccp",
+      "...c"
+    ],
+    "chip-225": [
+      "Wp.",
+      "ccp",
+      ".cp"
+    ],
+    "chip-247h": [
+      "W.",
+      "pc",
+      "pc",
+      "pp"
+    ],
+    "chip-270": [
+      "pW",
+      "pc",
+      "pc"
+    ],
+    "chip-292h": [
+      "..W",
+      ".pc",
+      ".pc",
+      "pcc"
+    ],
+    "chip-315": [
+      ".pW",
+      "ppc",
+      "cc."
+    ],
+    "chip-337h": [
+      "pppW",
+      "pcc."
+    ],
+    "sliver-0": [
+      ".nnnnnnnnnn.",
+      "nppppcppppWn",
+      ".ncccbbbbbbn",
+      "..nnnnnnnnn."
+    ],
+    "sliver-22h": [
+      ".nn.........",
+      "nppnnn......",
+      "nccpppn.....",
+      ".nbcccpnn...",
+      "..nnbbccpnn.",
+      "....nnnnbcWn",
+      "........nnn."
+    ],
+    "sliver-45": [
+      ".nn.......",
+      "ncpnn.....",
+      "nbcppn....",
+      ".nbcpn....",
+      "..nbcpn...",
+      "...nbcpn..",
+      "....nbcpn.",
+      ".....nncn.",
+      ".......nWn",
+      "........n."
+    ],
+    "sliver-67h": [
+      ".nn....",
+      "npcn...",
+      "npcbn..",
+      "nppcbn.",
+      ".npcbn.",
+      "..npcn.",
+      "..npcn.",
+      "...ncbn",
+      "...npbn",
+      "....nWn",
+      ".....n."
+    ],
+    "sliver-90": [
+      "..n.",
+      ".nbn",
+      "npbn",
+      "npbn",
+      "npcn",
+      "npcn",
+      "npcn",
+      "npcn",
+      "npbn",
+      "npbn",
+      "nWbn",
+      ".nn."
+    ],
+    "sliver-112h": [
+      "....nn.",
+      "...npbn",
+      "..npcbn",
+      "..npcn.",
+      ".npcbn.",
+      ".npcbn.",
+      ".npbn..",
+      ".ncn...",
+      "npbn...",
+      "ncn....",
+      "nWn....",
+      ".n....."
+    ],
+    "sliver-135": [
+      ".......nn.",
+      "......npcn",
+      ".....npcbn",
+      "....npcbn.",
+      "...npccbn.",
+      "..npcbnn..",
+      "..ncbn....",
+      ".ncbn.....",
+      "nWnn......",
+      ".n........"
+    ],
+    "sliver-157h": [
+      ".......nnn.",
+      "......npppn",
+      "....nnppccn",
+      "..nnppccbn.",
+      ".npcccbbn..",
+      "nWbbnnnn...",
+      ".nnn......."
+    ],
+    "sliver-180": [
+      ".nnnnnnnnn..",
+      "nWppppppppn.",
+      "nbbbccccbbbn",
+      ".nnnnnnnnnn."
+    ],
+    "sliver-202h": [
+      ".nnn........",
+      "nWcpnnnn....",
+      ".nnbcpppnn..",
+      "...nnbccppn.",
+      ".....nbbccpn",
+      "......nnnbbn",
+      ".........nn."
+    ],
+    "sliver-225": [
+      ".n........",
+      "nWn.......",
+      ".ncnn.....",
+      ".nbcpn....",
+      "..nbcpn...",
+      "...nbcpn..",
+      "....nccpn.",
+      "....nbbcpn",
+      ".....nnbcn",
+      ".......nn."
+    ],
+    "sliver-247h": [
+      ".n.....",
+      "nWn....",
+      "npbn...",
+      "npcn...",
+      ".ncbn..",
+      ".npcn..",
+      ".npcbn.",
+      ".nppcbn",
+      "..npcbn",
+      "...npbn",
+      "....nn."
+    ],
+    "sliver-270": [
+      ".nn.",
+      "nWbn",
+      "npbn",
+      "npbn",
+      "npbn",
+      "npbn",
+      "ncbn",
+      "npcn",
+      "npcn",
+      "npcn",
+      "npn.",
+      ".n.."
+    ],
+    "sliver-292h": [
+      ".....n.",
+      "....nWn",
+      "....ncn",
+      "...npbn",
+      "...ncn.",
+      "..npcn.",
+      ".npcbn.",
+      ".npcbn.",
+      ".npcn..",
+      "npcbn..",
+      "npcn...",
+      ".nn...."
+    ],
+    "sliver-315": [
+      "........n.",
+      "......nnWn",
+      ".....npcn.",
+      "....npcn..",
+      "..nnpcbn..",
+      ".nppcbn...",
+      ".npcbn....",
+      "npcbn.....",
+      "ncbn......",
+      ".nn......."
+    ],
+    "sliver-337h": [
+      ".......nnn.",
+      "...nnnnppWn",
+      "..npppccbn.",
+      ".nppccbnn..",
+      "npccbnn....",
+      "nbbbn......",
+      ".nnn......."
+    ],
+    "bit-0": ["cp"],
+    "bit-45": [
+      "c.",
+      ".p"
+    ],
+    "bit-90": [
+      "c",
+      "p"
+    ],
+    "bit-135": [
+      ".c",
+      "p."
+    ],
+    "bit-180": ["pc"],
+    "bit-225": [
+      "p.",
+      ".c"
+    ],
+    "bit-270": [
+      "p",
+      "c"
+    ],
+    "bit-315": [
+      ".p",
+      "c."
+    ],
+    "chunk-0": [
+      "....nn....",
+      ".nnnppnn..",
+      "npppppppn.",
+      "nppccccppn",
+      "ncccccccn.",
+      "nbbbbbbbn.",
+      ".nbbbbbn..",
+      "..nnnnn..."
+    ],
+    "chunk-45": [
+      "...n.....",
+      "..npnn...",
+      ".ncpppn..",
+      "nbccpppn.",
+      "nbbcccppn",
+      ".nbbccppn",
+      "..nbbccpn",
+      "...nbbbbn",
+      "....nnnn."
+    ],
+    "chunk-90": [
+      "..nnnn..",
+      ".npccbn.",
+      "nppccbn.",
+      "nppccbn.",
+      "nppccbbn",
+      "nppcccbn",
+      "nppccbn.",
+      ".npccbn.",
+      "..nncn..",
+      "....n..."
+    ],
+    "chunk-135": [
+      "....nn...",
+      "...nppn..",
+      "..nppccn.",
+      ".nppcccbn",
+      "npppccbn.",
+      "npcccbbn.",
+      "npcccbn..",
+      "npbbbn...",
+      ".nnnn...."
+    ],
+    "chunk-180": [
+      "...nnnnn..",
+      "..npppppn.",
+      ".npppppppn",
+      ".ncccccccn",
+      "nccccccccn",
+      ".nbbcbbbbn",
+      "..nnbbnnn.",
+      "....nn...."
+    ],
+    "chunk-225": [
+      ".nnnn....",
+      "nppppn...",
+      "nbccppn..",
+      "nbccpppn.",
+      "nbccccppn",
+      ".nbbcccpn",
+      "..nbbccn.",
+      "...nnbn..",
+      ".....n..."
+    ],
+    "chunk-270": [
+      "...n....",
+      "..npnn..",
+      ".nppcbn.",
+      ".npccbbn",
+      "nppccbbn",
+      "nppccbbn",
+      ".npccbbn",
+      ".nppcbbn",
+      ".nppcbn.",
+      "..nnnn.."
+    ],
+    "chunk-315": [
+      "....nnnn.",
+      "...npppbn",
+      "..npppcbn",
+      ".nppcccbn",
+      ".nppccbbn",
+      "nppccbbn.",
+      ".nccbbn..",
+      "..nbbn...",
+      "...nn...."
+    ],
+    "chunk-mid": [
+      ".nnn.",
+      "nppcn",
+      "npcbn",
+      ".nnn."
+    ],
+    "chunk-small": [
+      "pc",
+      "cb"
+    ],
+    "glint-1": ["p"],
+    "glint-3": [
+      ".c.",
+      "cWc",
+      ".c."
+    ],
+    "glint-5": [
+      "..c..",
+      "..p..",
+      "cpWpc",
+      "..p..",
+      "..c.."
+    ],
+    "glint-7": [
+      "...c...",
+      "...p...",
+      "..cWc..",
+      "cpWWWpc",
+      "..cWc..",
+      "...p...",
+      "...c..."
+    ]
+  },
+  "effects": {
+    "ice-shatter": {
+      "frames": 16,
+      "duration": [100, 100, 80, 60, 40, 40, 45, 50, 60, 70, 80, 90, 90, 90, 90, 90],
+      "seed": 7,
+      "looks": {
+        "rays": { "colors": ["c", "p", "W"], "thresholds": [0.3, 0.55, 0.8] },
+        "flash": { "colors": ["c", "p", "W"], "thresholds": [0.3, 0.55, 0.8], "front": true }
+      },
+      "cleanup": { "corners": true, "strays": true },
+      "layers": [
+        {
+          "kind": "star",
+          "look": "flash",
+          "at": [31, 36],
+          "frames": [3, 4],
+          "points": 4,
+          "ratio": 1,
+          "radius": 5,
+          "width": 1,
+          "core": 1.5,
+          "power": 1.2
+        },
+        {
+          "kind": "star",
+          "look": "rays",
+          "at": [32, 36],
+          "frames": [4, 8],
+          "points": 8,
+          "ratio": 0.55,
+          "angle": 0,
+          "ease": "linear",
+          "radius": [16, 25, 17, 9, 4],
+          "width": [1.6, 1.8, 1.4, 1, 0.8],
+          "core": 0,
+          "power": [1.3, 1.5, 1.1, 0.8, 0.5]
+        },
+        {
+          "kind": "star",
+          "look": "flash",
+          "at": [32, 36],
+          "frames": [4, 8],
+          "points": 8,
+          "ratio": 0.6,
+          "angle": 22.5,
+          "ease": "linear",
+          "radius": [9, 13, 9, 5, 3],
+          "width": [3.5, 4.5, 3, 2, 1],
+          "core": [4, 7.5, 5, 2.5, 1],
+          "power": [1.4, 1.6, 1.2, 0.9, 0.6]
+        }
+      ],
+      "emitters": [
+        {
+          "name": "gleam",
+          "at": [26, 28],
+          "burst": 1,
+          "start": 0,
+          "life": 2,
+          "play": "once",
+          "shapes": ["glint-3", "glint-5"]
+        },
+        {
+          "name": "block",
+          "at": [32, 36],
+          "burst": 1,
+          "start": 0,
+          "life": 3,
+          "play": "once",
+          "shapes": ["block", "block", "block-cracked"]
+        },
+        { "name": "jolt", "at": [33, 36], "burst": 1, "start": 3, "life": 1, "shapes": ["block-cracked"] },
+        {
+          "name": "slivers",
+          "at": [32, 36],
+          "ring": { "radius": 5, "arc": [250, 290], "even": true, "outward": true },
+          "burst": 3,
+          "start": 4,
+          "cue": "break",
+          "angle": [-6, 6],
+          "speed": [9, 12],
+          "gravity": [0, 1.3],
+          "drag": 0.22,
+          "floor": 45,
+          "bounce": 0.25,
+          "rest": true,
+          "life": [8, 9],
+          "face": true,
+          "shapes": [
+            ["sliver-0", "sliver-0", "sliver-0", "sliver-0", "sliver-0", "sliver-0", "sliver-0", "mid-0", "chip-0"],
+            [
+              "sliver-22h",
+              "sliver-22h",
+              "sliver-22h",
+              "sliver-22h",
+              "sliver-22h",
+              "sliver-22h",
+              "sliver-22h",
+              "mid-22h",
+              "chip-22h"
+            ],
+            [
+              "sliver-45",
+              "sliver-45",
+              "sliver-45",
+              "sliver-45",
+              "sliver-45",
+              "sliver-45",
+              "sliver-45",
+              "mid-45",
+              "chip-45"
+            ],
+            [
+              "sliver-67h",
+              "sliver-67h",
+              "sliver-67h",
+              "sliver-67h",
+              "sliver-67h",
+              "sliver-67h",
+              "sliver-67h",
+              "mid-67h",
+              "chip-67h"
+            ],
+            [
+              "sliver-90",
+              "sliver-90",
+              "sliver-90",
+              "sliver-90",
+              "sliver-90",
+              "sliver-90",
+              "sliver-90",
+              "mid-90",
+              "chip-90"
+            ],
+            [
+              "sliver-112h",
+              "sliver-112h",
+              "sliver-112h",
+              "sliver-112h",
+              "sliver-112h",
+              "sliver-112h",
+              "sliver-112h",
+              "mid-112h",
+              "chip-112h"
+            ],
+            [
+              "sliver-135",
+              "sliver-135",
+              "sliver-135",
+              "sliver-135",
+              "sliver-135",
+              "sliver-135",
+              "sliver-135",
+              "mid-135",
+              "chip-135"
+            ],
+            [
+              "sliver-157h",
+              "sliver-157h",
+              "sliver-157h",
+              "sliver-157h",
+              "sliver-157h",
+              "sliver-157h",
+              "sliver-157h",
+              "mid-157h",
+              "chip-157h"
+            ],
+            [
+              "sliver-180",
+              "sliver-180",
+              "sliver-180",
+              "sliver-180",
+              "sliver-180",
+              "sliver-180",
+              "sliver-180",
+              "mid-180",
+              "chip-180"
+            ],
+            [
+              "sliver-202h",
+              "sliver-202h",
+              "sliver-202h",
+              "sliver-202h",
+              "sliver-202h",
+              "sliver-202h",
+              "sliver-202h",
+              "mid-202h",
+              "chip-202h"
+            ],
+            [
+              "sliver-225",
+              "sliver-225",
+              "sliver-225",
+              "sliver-225",
+              "sliver-225",
+              "sliver-225",
+              "sliver-225",
+              "mid-225",
+              "chip-225"
+            ],
+            [
+              "sliver-247h",
+              "sliver-247h",
+              "sliver-247h",
+              "sliver-247h",
+              "sliver-247h",
+              "sliver-247h",
+              "sliver-247h",
+              "mid-247h",
+              "chip-247h"
+            ],
+            [
+              "sliver-270",
+              "sliver-270",
+              "sliver-270",
+              "sliver-270",
+              "sliver-270",
+              "sliver-270",
+              "sliver-270",
+              "mid-270",
+              "chip-270"
+            ],
+            [
+              "sliver-292h",
+              "sliver-292h",
+              "sliver-292h",
+              "sliver-292h",
+              "sliver-292h",
+              "sliver-292h",
+              "sliver-292h",
+              "mid-292h",
+              "chip-292h"
+            ],
+            [
+              "sliver-315",
+              "sliver-315",
+              "sliver-315",
+              "sliver-315",
+              "sliver-315",
+              "sliver-315",
+              "sliver-315",
+              "mid-315",
+              "chip-315"
+            ],
+            [
+              "sliver-337h",
+              "sliver-337h",
+              "sliver-337h",
+              "sliver-337h",
+              "sliver-337h",
+              "sliver-337h",
+              "sliver-337h",
+              "mid-337h",
+              "chip-337h"
+            ]
+          ]
+        },
+        {
+          "name": "shards-left",
+          "at": [32, 36],
+          "ring": { "radius": 5, "arc": [206, 238], "even": true, "outward": true },
+          "burst": 2,
+          "start": 4,
+          "angle": [-8, 8],
+          "speed": [5, 6.6],
+          "kick": [0, -2],
+          "gravity": [-0.3, 1.3],
+          "drag": 0.22,
+          "floor": 45,
+          "bounce": 0.25,
+          "rest": true,
+          "life": [9, 10],
+          "face": true,
+          "shapes": [
+            ["shard-0", "shard-0", "shard-0", "shard-0", "shard-0", "shard-0", "shard-0", "mid-0", "mid-0", "chip-0"],
+            [
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "mid-22h",
+              "mid-22h",
+              "chip-22h"
+            ],
+            [
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "mid-45",
+              "mid-45",
+              "chip-45"
+            ],
+            [
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "mid-67h",
+              "mid-67h",
+              "chip-67h"
+            ],
+            [
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "mid-90",
+              "mid-90",
+              "chip-90"
+            ],
+            [
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "mid-112h",
+              "mid-112h",
+              "chip-112h"
+            ],
+            [
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "mid-135",
+              "mid-135",
+              "chip-135"
+            ],
+            [
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "mid-157h",
+              "mid-157h",
+              "chip-157h"
+            ],
+            [
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "mid-180",
+              "mid-180",
+              "chip-180"
+            ],
+            [
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "mid-202h",
+              "mid-202h",
+              "chip-202h"
+            ],
+            [
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "mid-225",
+              "mid-225",
+              "chip-225"
+            ],
+            [
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "mid-247h",
+              "mid-247h",
+              "chip-247h"
+            ],
+            [
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "mid-270",
+              "mid-270",
+              "chip-270"
+            ],
+            [
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "mid-292h",
+              "mid-292h",
+              "chip-292h"
+            ],
+            [
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "mid-315",
+              "mid-315",
+              "chip-315"
+            ],
+            [
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "mid-337h",
+              "mid-337h",
+              "chip-337h"
+            ]
+          ]
+        },
+        {
+          "name": "shards-right",
+          "at": [32, 36],
+          "ring": { "radius": 5, "arc": [302, 334], "even": true, "outward": true },
+          "burst": 2,
+          "start": 4,
+          "angle": [-8, 8],
+          "speed": [5, 6.6],
+          "kick": [0, -2],
+          "gravity": [0.3, 1.3],
+          "drag": 0.22,
+          "floor": 45,
+          "bounce": 0.25,
+          "rest": true,
+          "life": [9, 10],
+          "face": true,
+          "shapes": [
+            ["shard-0", "shard-0", "shard-0", "shard-0", "shard-0", "shard-0", "shard-0", "mid-0", "mid-0", "chip-0"],
+            [
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "shard-22h",
+              "mid-22h",
+              "mid-22h",
+              "chip-22h"
+            ],
+            [
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "shard-45",
+              "mid-45",
+              "mid-45",
+              "chip-45"
+            ],
+            [
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "shard-67h",
+              "mid-67h",
+              "mid-67h",
+              "chip-67h"
+            ],
+            [
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "shard-90",
+              "mid-90",
+              "mid-90",
+              "chip-90"
+            ],
+            [
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "shard-112h",
+              "mid-112h",
+              "mid-112h",
+              "chip-112h"
+            ],
+            [
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "shard-135",
+              "mid-135",
+              "mid-135",
+              "chip-135"
+            ],
+            [
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "shard-157h",
+              "mid-157h",
+              "mid-157h",
+              "chip-157h"
+            ],
+            [
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "shard-180",
+              "mid-180",
+              "mid-180",
+              "chip-180"
+            ],
+            [
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "shard-202h",
+              "mid-202h",
+              "mid-202h",
+              "chip-202h"
+            ],
+            [
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "shard-225",
+              "mid-225",
+              "mid-225",
+              "chip-225"
+            ],
+            [
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "shard-247h",
+              "mid-247h",
+              "mid-247h",
+              "chip-247h"
+            ],
+            [
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "shard-270",
+              "mid-270",
+              "mid-270",
+              "chip-270"
+            ],
+            [
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "shard-292h",
+              "mid-292h",
+              "mid-292h",
+              "chip-292h"
+            ],
+            [
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "shard-315",
+              "mid-315",
+              "mid-315",
+              "chip-315"
+            ],
+            [
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "shard-337h",
+              "mid-337h",
+              "mid-337h",
+              "chip-337h"
+            ]
+          ]
+        },
+        {
+          "name": "shards-side",
+          "at": [32, 36],
+          "ring": { "radius": 5, "arc": [188, 352], "even": true, "outward": true },
+          "burst": 2,
+          "start": 4,
+          "angle": [-5, 5],
+          "speed": [4.2, 4.8],
+          "kick": [0, -1],
+          "gravity": [0, 1.3],
+          "drag": 0.22,
+          "floor": 45,
+          "bounce": 0.25,
+          "rest": true,
+          "life": [8, 9],
+          "face": true,
+          "shapes": [
+            ["mid-0", "mid-0", "mid-0", "mid-0", "mid-0", "mid-0", "mid-0", "chip-0", "chip-0"],
+            ["mid-22h", "mid-22h", "mid-22h", "mid-22h", "mid-22h", "mid-22h", "mid-22h", "chip-22h", "chip-22h"],
+            ["mid-45", "mid-45", "mid-45", "mid-45", "mid-45", "mid-45", "mid-45", "chip-45", "chip-45"],
+            ["mid-67h", "mid-67h", "mid-67h", "mid-67h", "mid-67h", "mid-67h", "mid-67h", "chip-67h", "chip-67h"],
+            ["mid-90", "mid-90", "mid-90", "mid-90", "mid-90", "mid-90", "mid-90", "chip-90", "chip-90"],
+            [
+              "mid-112h",
+              "mid-112h",
+              "mid-112h",
+              "mid-112h",
+              "mid-112h",
+              "mid-112h",
+              "mid-112h",
+              "chip-112h",
+              "chip-112h"
+            ],
+            ["mid-135", "mid-135", "mid-135", "mid-135", "mid-135", "mid-135", "mid-135", "chip-135", "chip-135"],
+            [
+              "mid-157h",
+              "mid-157h",
+              "mid-157h",
+              "mid-157h",
+              "mid-157h",
+              "mid-157h",
+              "mid-157h",
+              "chip-157h",
+              "chip-157h"
+            ],
+            ["mid-180", "mid-180", "mid-180", "mid-180", "mid-180", "mid-180", "mid-180", "chip-180", "chip-180"],
+            [
+              "mid-202h",
+              "mid-202h",
+              "mid-202h",
+              "mid-202h",
+              "mid-202h",
+              "mid-202h",
+              "mid-202h",
+              "chip-202h",
+              "chip-202h"
+            ],
+            ["mid-225", "mid-225", "mid-225", "mid-225", "mid-225", "mid-225", "mid-225", "chip-225", "chip-225"],
+            [
+              "mid-247h",
+              "mid-247h",
+              "mid-247h",
+              "mid-247h",
+              "mid-247h",
+              "mid-247h",
+              "mid-247h",
+              "chip-247h",
+              "chip-247h"
+            ],
+            ["mid-270", "mid-270", "mid-270", "mid-270", "mid-270", "mid-270", "mid-270", "chip-270", "chip-270"],
+            [
+              "mid-292h",
+              "mid-292h",
+              "mid-292h",
+              "mid-292h",
+              "mid-292h",
+              "mid-292h",
+              "mid-292h",
+              "chip-292h",
+              "chip-292h"
+            ],
+            ["mid-315", "mid-315", "mid-315", "mid-315", "mid-315", "mid-315", "mid-315", "chip-315", "chip-315"],
+            [
+              "mid-337h",
+              "mid-337h",
+              "mid-337h",
+              "mid-337h",
+              "mid-337h",
+              "mid-337h",
+              "mid-337h",
+              "chip-337h",
+              "chip-337h"
+            ]
+          ]
+        },
+        {
+          "name": "chunks",
+          "at": [32, 38],
+          "ring": { "radius": 3, "arc": [225, 315], "even": true, "outward": true },
+          "burst": 3,
+          "start": 4,
+          "angle": [-12, 12],
+          "speed": [4.5, 7],
+          "gravity": [0, 1.3],
+          "drag": 0.22,
+          "floor": 45,
+          "bounce": 0.35,
+          "rest": true,
+          "life": [7, 9],
+          "play": "loop",
+          "shapes": [
+            ["chunk-0", "chunk-45", "chunk-90", "chunk-135", "chunk-180", "chunk-225", "chunk-270", "chunk-315"],
+            ["chunk-315", "chunk-270", "chunk-225", "chunk-180", "chunk-135", "chunk-90", "chunk-45", "chunk-0"]
+          ]
+        },
+        {
+          "name": "white",
+          "at": [31, 36],
+          "burst": 1,
+          "start": 4,
+          "life": 1,
+          "shapes": ["block-cracked"],
+          "tint": [{ "n": "b", "B": "c", "b": "p", "c": "W", "p": "W" }]
+        },
+        {
+          "name": "bits",
+          "at": [32, 36],
+          "ring": { "radius": 6, "arc": [195, 345], "even": true, "outward": true },
+          "burst": 8,
+          "start": 5,
+          "angle": [-10, 10],
+          "speed": [5, 9],
+          "gravity": [0, 0.6],
+          "drag": 0.22,
+          "life": [2, 4],
+          "face": true,
+          "shapes": [
+            ["bit-0"],
+            ["bit-45"],
+            ["bit-45"],
+            ["bit-90"],
+            ["bit-90"],
+            ["bit-135"],
+            ["bit-135"],
+            ["bit-180"],
+            ["bit-180"],
+            ["bit-225"],
+            ["bit-225"],
+            ["bit-270"],
+            ["bit-270"],
+            ["bit-315"],
+            ["bit-315"],
+            ["bit-0"]
+          ],
+          "trail": { "color": "b", "length": 1 }
+        },
+        {
+          "name": "frost",
+          "at": [32, 32],
+          "area": [32, 24],
+          "rate": [0, 0.8, 0.8, 0.5],
+          "start": 6,
+          "end": 11,
+          "life": [3, 4],
+          "shapes": [["glint-1", "glint-3", "glint-5", "glint-3", "glint-1"], ["glint-1", "glint-3", "glint-1"]]
+        },
+        {
+          "name": "heart",
+          "at": [32, 36],
+          "burst": 1,
+          "start": 8,
+          "life": 4,
+          "play": "once",
+          "shapes": ["glint-5", "glint-7", "glint-5", "glint-3"]
+        },
+        {
+          "name": "sliver-glints",
+          "from": "slivers",
+          "when": "death",
+          "burst": 1,
+          "life": 2,
+          "play": "once",
+          "shapes": ["glint-5", "glint-3"]
+        },
+        {
+          "name": "crumbs",
+          "from": "chunks",
+          "when": "death",
+          "burst": 1,
+          "life": 2,
+          "floor": 45,
+          "play": "once",
+          "shapes": ["chunk-mid", "chunk-small"]
+        }
+      ]
+    }
+  }
+}

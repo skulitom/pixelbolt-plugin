@@ -14,11 +14,12 @@
 // Left and right are alike to the cells: where a cell could go either way, a draw or the cells round it choose (the
 // nearer drop, the nearer bank), never the parity of its row or of the frame, and each row is read left to right or
 // right to left by a draw. So a source drawn mirrored runs the mirrored way as often, though not cell for cell.
-import { PixelError, parseColor, renderProject, FRAME_AREA, fail, isObject } from './core.js';
+import { PixelError, parseColor, FRAME_AREA, fail, isObject } from './core.js';
+import { validateCompiledGrids } from './recipe.js';
 import { hash, ditherThreshold, sinDeg, cosDeg } from './craft.js';
 import { atan2Deg } from './shapes.js';
-import { createBodyWorld, polygonPart, areaBeyond, turnBetween } from './bodies.js';
-import { number } from './authoring.js';
+import { createPrivateBodyWorld, polygonPart, areaBeyond, turnBetween } from './bodies.js';
+import { boolean, number } from './authoring.js';
 
 const known = (object, keys, path) => {
   for (const key of Object.keys(object)) if (!keys.includes(key)) fail(`${path}.${key}`, `unknown field; expected one of ${keys.join(', ')}`);
@@ -46,7 +47,7 @@ const ONE = 4294967296; // a chance of 1, as a threshold on a 32-bit draw
 const SUB = 256, TOP = 6 * SUB, SPLASH = 2 * SUB;
 // How far a resting liquid looks along its row for somewhere lower, or for more of its kind to join.
 const FAR = 40;
-const LIMITS = { side: 1024, materials: 200, reactions: 256, colors: 8, emits: 2, scene: 512, strokes: 65536, inputs: 512, clips: 16, frames: 256, steps: 20000, work: 200e6 };
+const LIMITS = { side: 1024, materials: 200, reactions: 256, colors: 8, emits: 2, scene: 512, strokes: 65536, inputs: 512, clips: 16, frames: 256, steps: 20000, work: 210e6 };
 // The work a compile may do (LIMITS.work) is counted in cell steps, a busy grid's step of one cell (about 60 ns). A
 // scripted input costs, each time it runs, these many for each cell of the box round its stroke (or each face of the
 // moving air): `plain` to erase, heat or paint speckled cells, `patterned` to paint blotch or grain (value noise per
@@ -67,6 +68,7 @@ const PLANS = new WeakMap();
 const MOST_PIECES = 128, SEARCH = 4096, SIDE = 4, REACH = 10, PARTED = 8, RESTED = 2, LIQUID_DRAG = 0.6, QUADRATIC = 1, SPLASH_UP = 0.9, SPLASH_OUT = 0.35, HOLD = 0.3, TURN_HOLD = 0.2;
 const NUDGES = [[0, 0], [0, -1], [-1, 0], [1, 0], [0, 1]];
 // Single-character palette keys. '.' marks an empty pixel.
+const EMPTY_KEY_CODE = '.'.charCodeAt(0);
 const KEY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#$%&*+-=?@^~!<>/|:;,_()[]{}';
 // Salts that keep the random streams apart.
 const SALT = { step: 1, input: 2, scene: 3, script: 5, way: 6 };
@@ -429,7 +431,8 @@ const pack = ([r, g, b, a]) => (LITTLE ? ((a << 24) | (b << 16) | (g << 8) | r) 
 const QUEUED = 4096;
 
 // A live grid of a source: step(n), the inputs (paint, erase, wall, heat, push, burst, queued for the next step), at(x, y),
-// measure(), render(). With { record: true }, `strokes` keeps every input as a stroke to replay (replayStrokes) or pack
+// measure() (with { moved: true }, the cells the last step moved), render(). With { record: true }, `strokes` keeps
+// every input as a stroke to replay (replayStrokes) or pack
 // into a link (packStrokes), up to LIMITS.strokes (65,536) of them. `recordedUntil` is null while every stroke so far is
 // recorded; once one is left out it is that stroke's frame, and nothing more is recorded: a replay is exact for that many
 // frames (replayStrokes(fresh, strokes, recordedUntil)), so cut a replay link there. Without a recording it stays null.
@@ -437,6 +440,14 @@ export function createLivePowder(source, options = {}) {
   known(options, ['record'], 'live');
   const T = readPowder(source), { width: W, height: H, M, seed, ambient, gravity: G, clings } = T, N = W * H, TUMBLE = T.tumble && T.anyFalls;
   const { aboveLatent, belowLatent, state, density, spread, speed, expand, still, drag, splash, falls, birth, conduct, cool, hold, lifeMin, lifeMax, lifeInto, lifeChance, aboveAt, aboveInto, aboveChance, belowAt, belowInto, belowChance, igniteAt, burnMin, burnMax, burnInto, burnChance, burnHeat, emitMat, emitChance, burnEmitMat, burnEmitChance, reactive, pair, reactions } = T;
+  // Inside this integer temperature interval an unlit cell has no phase, ignition, heat or emission update.
+  // Reactions and movement still visit every cell in their original order.
+  const quietFrom = new Int32Array(M), quietUntil = new Float64Array(M).fill(-Infinity);
+  for (let m = 1; m < M; m++) {
+    if (lifeMax[m] || emitMat[2 * m] || emitMat[2 * m + 1]) continue;
+    quietFrom[m] = Math.max(belowAt[m] - belowLatent[m] + 1, hold[m]);
+    quietUntil[m] = Math.min(aboveAt[m] + aboveLatent[m], igniteAt[m]);
+  }
   // Cells: material, colour shade, flags, frames of life (or of burning) left, the frame last moved, temperature,
   // and a velocity with the fraction of a pixel moved so far along each axis.
   const mat = new Uint8Array(N), shade = new Uint8Array(N), flag = new Uint8Array(N), life = new Uint16Array(N), stamp = new Uint16Array(N);
@@ -445,6 +456,8 @@ export function createLivePowder(source, options = {}) {
   let t = 0, tick = 0, r = 1;
   // Set when a solid appears or goes, so the pieces that fall are found again; and while any piece is loose.
   let supportChanged = T.anyFalls, loose = false;
+  // Blocks of 32 cells that have held a falling solid. Only a material change, a brush or a falling piece can put one there.
+  let fallBlocks = !TUMBLE && T.anyFalls ? new Uint8Array(Math.ceil(N / 32)) : null;
   // Settled regions. The grid is cut into 16 × 16 chunks, and a chunk is stepped (its cells and its heat) only while
   // something in it moved, changed or still might. A cell that moves or changes wakes its chunk for the next frame,
   // and the chunks beside it when it lies on an edge; a cell that is busy without changing (burning, ageing, a gas, a
@@ -483,11 +496,16 @@ export function createLivePowder(source, options = {}) {
   // it is the same in every engine.
   const F = T.flow, S = F ? F.cell : 1, GW = F ? Math.ceil(W / S) : 0, GH = F ? Math.ceil(H / S) : 0, G2 = GW * GH;
   const u = new Float64Array(F ? (GW + 1) * GH : 0), v = new Float64Array(F ? GW * (GH + 1) : 0), u2 = new Float64Array(u.length), v2 = new Float64Array(v.length);
+  const stride = GW + 2, pressure = new Float64Array(F ? stride * (GH + 2) : 0), adjacent = new Uint8Array(G2);
+  // An air cell that fits one chunk keeps its blockers and warmth if the chunk slept last step
+  // and no input woke it for this one. Tumbling pieces can cross chunks independently.
+  let previousAirChunks = F && !TUMBLE && 16 % S === 0 ? new Uint8Array(CW * CH).fill(1) : null;
   const q = new Float64Array(G2), div = new Float64Array(G2), wall = new Uint8Array(G2), warm = new Float64Array(G2), curl = new Float64Array(G2);
-  // Each cell's coarse cell, and the air at the centre of each coarse cell (in 256ths of a pixel a frame), for what
-  // falls through it.
-  const coarseOf = new Int32Array(F ? N : 0), centreU = new Float64Array(G2), centreV = new Float64Array(G2);
-  for (let c = 0; c < coarseOf.length; c++) { const x = c % W; coarseOf[c] = Math.floor((c - x) / W / S) * GW + Math.floor(x / S); }
+  // A falling cell already has its fine x and y. Their coarse column and row offset locate the same air sample.
+  const airColumn = new Int32Array(F ? W : 0), airRow = new Int32Array(F ? H : 0);
+  for (let x = 0; x < airColumn.length; x++) airColumn[x] = Math.floor(x / S);
+  for (let y = 0; y < airRow.length; y++) airRow[y] = Math.floor(y / S) * GW;
+  const centreU = new Float64Array(G2), centreV = new Float64Array(G2);
   const [windU, windV] = F ? F.wind : [0, 0], SWEEPS = 14, RELAX = 1.6, FASTEST = 4;
   // The air starts out blowing with the wind.
   u.fill(windU); v.fill(windV);
@@ -512,6 +530,13 @@ export function createLivePowder(source, options = {}) {
     let hot = false;
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       const y0 = j * S, y1 = y0 + S < H ? y0 + S : H, x0 = i * S, x1 = x0 + S < W ? x0 + S : W;
+      if (previousAirChunks) {
+        const chunk = (y0 >> 4) * CW + (x0 >> 4);
+        if (!awake[chunk] && !previousAirChunks[chunk]) {
+          if (warm[j * GW + i] > 1) hot = true;
+          continue;
+        }
+      }
       let full = 0, sum = 0;
       for (let y = y0; y < y1; y++) for (let c = y * W + x0, end = y * W + x1; c < end; c++) {
         const st = state[mat[c]];
@@ -523,6 +548,7 @@ export function createLivePowder(source, options = {}) {
       warm[k] = sum > 0 ? sum / (n * SIXTEENTHS) : 0;
       if (warm[k] > 1) hot = true;
     }
+    previousAirChunks?.set(awake);
     if (!stirred && !hot && !windU && !windV) return;
     // Heat lifts the air: `rise` pixels a frame², a frame, for a coarse cell a thousand degrees above ambient.
     if (hot && F.rise) for (let j = 1; j < GH; j++) for (let i = 0; i < GW; i++) {
@@ -567,17 +593,27 @@ export function createLivePowder(source, options = {}) {
     // Made divergence-free: q is the pressure (in pixels a frame), open above the top edge.
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       const k = j * GW + i;
+      // The outer ring supplies zero pressure beyond each edge. Left, right and top count as open faces.
+      const at = (j + 1) * stride + i + 1;
+      pressure[at] = wall[k] ? 0 : q[k];
+      adjacent[k] = (i === 0 || !wall[k - 1]) + (i === GW - 1 || !wall[k + 1])
+        + (j === 0 || !wall[k - GW]) + (j < GH - 1 && !wall[k + GW]);
       div[k] = wall[k] ? 0 : u[j * (GW + 1) + i + 1] - u[j * (GW + 1) + i] + v[(j + 1) * GW + i] - v[j * GW + i];
     }
-    for (let sweep = 0; sweep < SWEEPS; sweep++) for (let colour = 0; colour < 2; colour++) for (let j = 0; j < GH; j++) for (let i = (j + colour) & 1; i < GW; i += 2) {
+    for (let sweep = 0; sweep < SWEEPS; sweep++) for (let colour = 0; colour < 2; colour++) for (let j = 0; j < GH; j++) {
+      const first = (j + colour) & 1, end = (j + 1) * GW;
+      for (let k = j * GW + first, at = (j + 1) * stride + 1 + first; k < end; k += 2, at += 2) {
+        if (wall[k]) continue;
+        let sum = 0;
+        sum += pressure[at - 1]; sum += pressure[at + 1]; sum += pressure[at - stride]; sum += pressure[at + stride];
+        const n = adjacent[k];
+        pressure[at] = n ? pressure[at] + RELAX * ((sum - div[k]) / n - pressure[at]) : 0;
+      }
+    }
+    // A cell behind a wall keeps its old warm start until the wall opens again.
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       const k = j * GW + i;
-      if (wall[k]) continue;
-      let sum = 0, n = 0;
-      if (i === 0) n++; else if (!wall[k - 1]) { sum += q[k - 1]; n++; }
-      if (i === GW - 1) n++; else if (!wall[k + 1]) { sum += q[k + 1]; n++; }
-      if (j === 0) n++; else if (!wall[k - GW]) { sum += q[k - GW]; n++; }
-      if (j < GH - 1 && !wall[k + GW]) { sum += q[k + GW]; n++; }
-      q[k] = n ? q[k] + RELAX * ((sum - div[k]) / n - q[k]) : 0;
+      if (!wall[k]) q[k] = pressure[(j + 1) * stride + i + 1];
     }
     let fastest = 0;
     for (let j = 0; j < GH; j++) for (let i = 0; i <= GW; i++) {
@@ -664,6 +700,7 @@ export function createLivePowder(source, options = {}) {
   // A cell changes material in place and keeps its temperature (a phase change, burning out, a life ending).
   const become = (c, m) => {
     if (state[mat[c]] === SOLID || state[m] === SOLID) supportChanged = true;
+    if (fallBlocks && falls[m]) fallBlocks[c >>> 5] = 1;
     mat[c] = m; flag[c] = 0; shade[c] = m ? shadeAt(c, m) : 0; life[c] = lifeDraw(m);
     vx[c] = 0; vy[c] = 0; fx[c] = 0; fy[c] = 0;
     touch(c);
@@ -791,7 +828,7 @@ export function createLivePowder(source, options = {}) {
     // Through moving air it is carried toward the air's speed (at its coarse cell's centre), the more the lighter it
     // is (`carry` for a cell of density 1): ash drifts, sand barely leans.
     if (F && F.carry && stirred) {
-      const k = F.carry * AIR / density[m], g = coarseOf[c];
+      const k = F.carry * AIR / density[m], g = airRow[y] + airColumn[x];
       u += Math.round((centreU[g] - u) * k);
       v += Math.round((centreV[g] - v) * k);
     }
@@ -867,7 +904,16 @@ export function createLivePowder(source, options = {}) {
     const d = roll < 2 ? (y > 0 ? c - W : -1) : roll === 2 ? (x > 0 ? c - 1 : -1) : (x < W - 1 ? c + 1 : -1);
     if (d >= 0 && mat[d] === 0) born(d, m, temp[c]);
   };
-  const light = c => { flag[c] = BURNING; life[c] = burnMin[mat[c]] + rand() % (burnMax[mat[c]] - burnMin[mat[c]] + 1); touch(c); };
+  let lit;
+  const light = c => {
+    if (lit) {
+      if (lit.length >= 65536) fail('recordActivity', 'over 65,536 ignitions in one step');
+      lit.push(c);
+    }
+    flag[c] = BURNING;
+    life[c] = burnMin[mat[c]] + rand() % (burnMax[mat[c]] - burnMin[mat[c]] + 1);
+    touch(c);
+  };
 
   // A reaction between c (material m) and its neighbour d.
   const react = (c, d, index) => {
@@ -926,25 +972,27 @@ export function createLivePowder(source, options = {}) {
           const x = forward ? k : x0 + x1 - 1 - k, c = row + x;
           let m = mat[c];
           if (m === 0 || stamp[c] === tick) continue;
-          // Phase changes.
           const heat = temp[c];
-          if (heat >= aboveAt[m] + aboveLatent[m]) { if (aboveChance[m] === ONE || rand() < aboveChance[m]) { temp[c] = heat - aboveLatent[m]; m = become(c, aboveInto[m]); if (!m) continue; if (expand[m]) puff(c, m); } else keep(c); }
-          else if (heat <= belowAt[m] - belowLatent[m]) { if (belowChance[m] === ONE || rand() < belowChance[m]) { temp[c] = heat + belowLatent[m]; m = become(c, belowInto[m]); if (!m) continue; if (expand[m]) puff(c, m); } else keep(c); }
-          // Burning, or a life running out.
-          if (flag[c] & BURNING) {
-            keep(c);
-            if (temp[c] < burnHeat[m]) temp[c] = burnHeat[m];
+          if (!(heat < quietUntil[m] && heat >= quietFrom[m]) || (flag[c] & BURNING)) {
+            // Phase changes.
+            if (heat >= aboveAt[m] + aboveLatent[m]) { if (aboveChance[m] === ONE || rand() < aboveChance[m]) { temp[c] = heat - aboveLatent[m]; m = become(c, aboveInto[m]); if (!m) continue; if (expand[m]) puff(c, m); } else keep(c); }
+            else if (heat <= belowAt[m] - belowLatent[m]) { if (belowChance[m] === ONE || rand() < belowChance[m]) { temp[c] = heat + belowLatent[m]; m = become(c, belowInto[m]); if (!m) continue; if (expand[m]) puff(c, m); } else keep(c); }
+            // Burning, or a life running out.
+            if (flag[c] & BURNING) {
+              keep(c);
+              if (temp[c] < burnHeat[m]) temp[c] = burnHeat[m];
+              const e = m * 2;
+              if (burnEmitMat[e] && rand() < burnEmitChance[e]) emitInto(c, x, y, burnEmitMat[e]);
+              if (burnEmitMat[e + 1] && rand() < burnEmitChance[e + 1]) emitInto(c, x, y, burnEmitMat[e + 1]);
+              if (--life[c] === 0) { m = become(c, burnChance[m] === ONE || rand() < burnChance[m] ? burnInto[m] : 0); if (!m) continue; }
+            } else if (temp[c] >= igniteAt[m]) light(c);
+            else if (lifeMax[m]) { keep(c); if (--life[c] === 0) { m = become(c, lifeChance[m] === ONE || rand() < lifeChance[m] ? lifeInto[m] : 0); if (!m) continue; } }
+            if (hold[m] > temp[c]) { temp[c] = hold[m]; keep(c); }
             const e = m * 2;
-            if (burnEmitMat[e] && rand() < burnEmitChance[e]) emitInto(c, x, y, burnEmitMat[e]);
-            if (burnEmitMat[e + 1] && rand() < burnEmitChance[e + 1]) emitInto(c, x, y, burnEmitMat[e + 1]);
-            if (--life[c] === 0) { m = become(c, burnChance[m] === ONE || rand() < burnChance[m] ? burnInto[m] : 0); if (!m) continue; }
-          } else if (temp[c] >= igniteAt[m]) light(c);
-          else if (lifeMax[m]) { keep(c); if (--life[c] === 0) { m = become(c, lifeChance[m] === ONE || rand() < lifeChance[m] ? lifeInto[m] : 0); if (!m) continue; } }
-          if (hold[m] > temp[c]) { temp[c] = hold[m]; keep(c); }
-          const e = m * 2;
-          if (emitMat[e] || emitMat[e + 1]) keep(c);
-          if (emitMat[e] && rand() < emitChance[e]) emitInto(c, x, y, emitMat[e]);
-          if (emitMat[e + 1] && rand() < emitChance[e + 1]) emitInto(c, x, y, emitMat[e + 1]);
+            if (emitMat[e] || emitMat[e + 1]) keep(c);
+            if (emitMat[e] && rand() < emitChance[e]) emitInto(c, x, y, emitMat[e]);
+            if (emitMat[e + 1] && rand() < emitChance[e + 1]) emitInto(c, x, y, emitMat[e + 1]);
+          }
           // One neighbour, chosen at random, may react.
           if (reactive[m]) {
             const side = rand() & 3;
@@ -1080,6 +1128,7 @@ export function createLivePowder(source, options = {}) {
     if (tag > 2147480000) { seen.fill(0); tag = 0; }
     const held = ++tag;
     for (let c = 0; c < N; c++) {
+      if (!(c & 31) && fallBlocks && !fallBlocks[c >>> 5]) { c += 31; continue; }
       if (!falls[mat[c]] || seen[c] === held) continue;
       let anchored = c >= N - W;
       if (!anchored) { const count = around(c); for (let i = 0; i < count && !anchored; i++) { const n = mat[nb[i]]; anchored = state[n] === SOLID && !falls[n]; } }
@@ -1088,6 +1137,7 @@ export function createLivePowder(source, options = {}) {
       for (let k = 0; k < n; k++) if (vy[piece[k]]) { vy[piece[k]] = 0; fy[piece[k]] = 0; }
     }
     for (let c = 0; c < N; c++) {
+      if (!(c & 31) && fallBlocks && !fallBlocks[c >>> 5]) { c += 31; continue; }
       if (!falls[mat[c]] || seen[c] >= held) continue;
       const own = ++tag, n = flood(c, own);
       let weight = 0;
@@ -1125,7 +1175,11 @@ export function createLivePowder(source, options = {}) {
       }
       for (let k = cells.length - 1; k >= 0; k--) swap(cells[k], cells[k] + W);
       for (let k = 0; k < cells.length; k++) seen[cells[k]] = 0;
-      for (let k = 0; k < cells.length; k++) seen[cells[k] += W] = own;
+      for (let k = 0; k < cells.length; k++) {
+        const to = cells[k] += W;
+        seen[to] = own;
+        if (fallBlocks) fallBlocks[to >>> 5] = 1;
+      }
     }
     for (let k = 0; k < cells.length; k++) { vy[cells[k]] = v; fy[cells[k]] = v ? a & 255 : 0; }
   };
@@ -1179,7 +1233,7 @@ export function createLivePowder(source, options = {}) {
   };
   // A new piece from loose cells: its picture is the cells as they lie, turned about their centre of mass.
   const makePiece = (list, n) => {
-    if (!world) world = createBodyWorld({ substeps: 8, iterations: 6, gravity: [0, G / SUB], walls: { left: true, right: true, top: false, bottom: true }, obstacles: [], bodies: [] }, { width: W, height: H });
+    if (!world) world = createPrivateBodyWorld({ substeps: 8, iterations: 6, gravity: [0, G / SUB], walls: { left: true, right: true, top: false, bottom: true }, obstacles: [], bodies: [] }, { width: W, height: H });
     let x0 = W, y0 = H, mass = 0, sx = 0, sy = 0;
     for (let k = 0; k < n; k++) {
       const c = list[k], x = c % W, y = (c - x) / W, rho = density[mat[c]] / 100;
@@ -1713,6 +1767,7 @@ export function createLivePowder(source, options = {}) {
   };
   const place = (c, m, temperature) => {
     if (state[mat[c]] === SOLID || state[m] === SOLID) supportChanged = true;
+    if (fallBlocks && falls[m]) fallBlocks[c >>> 5] = 1;
     mat[c] = m; flag[c] = 0; shade[c] = m ? shadeAt(c, m) : 0; life[c] = m ? lifeDraw(m) : 0; temp[c] = m ? temperature ?? birth[m] : ambient; stamp[c] = 0;
     vx[c] = 0; vy[c] = 0; fx[c] = 0; fy[c] = 0;
     touch(c);
@@ -1898,22 +1953,34 @@ export function createLivePowder(source, options = {}) {
       const velocity = b ? [b.vx - b.w * (y + 0.5 - b.y), b.vy + b.w * (x + 0.5 - b.x)] : [vx[c] / SUB, vy[c] / SUB];
       return { material: T.names[mat[c]], temperature: temp[c] / SIXTEENTHS, life: life[c], burning: !!(flag[c] & BURNING), velocity, ...(p && { piece: { id: p.id, moving: !b.asleep, angle: Math.round(turnBetween(0, atan2Deg(b.s, b.c)) * 10) / 10 } }), ...(F && { air: [sampleU(x + 0.5, y + 0.5), sampleV(x + 0.5, y + 0.5)] }) };
     },
-    // How many cells of each material there are, and how many burn.
-    measure() {
+    // How many cells of each material there are, and how many burn. With { moved: true }, also `moved`: about how many
+    // cells the last step moved, threw, gave off or touched in a reaction, each counted once, where it ended. A grain
+    // sinking through water counts; the water it lifts may count too when the grain passed several cells in that step,
+    // so read it as 0, a few or many: a pile that has come to rest, a grain that still slips, a heap that still flows,
+    // without diffing frames. A cell that melts, freezes, boils or burns out isn't counted, but the gas a change puffs
+    // out beside it (its material's `expand`) is; heat, and paint, erase, wall and heat inputs, aren't (a burst's thrown
+    // cells are). A tumbling piece counts only on the steps its cells shift a whole pixel, so read `pieces.moving`
+    // beside it. Before the first step it is 0.
+    measure(options = {}) {
+      if (!isObject(options)) fail('measure', 'expected an object of options, such as { moved: true }');
+      known(options, ['moved'], 'measure');
+      if (options.moved !== undefined) boolean(options.moved, 'measure.moved');
       const counts = new Uint32Array(M);
-      let burning = 0;
-      for (let c = 0; c < N; c++) { counts[mat[c]]++; if (flag[c]) burning++; }
+      let burning = 0, moved = 0;
+      if (options.moved && t > 0) for (let c = 0; c < N; c++) { counts[mat[c]]++; if (flag[c]) burning++; if (mat[c] && stamp[c] === tick) moved++; }
+      else for (let c = 0; c < N; c++) { counts[mat[c]]++; if (flag[c]) burning++; }
       let stepped = 0;
       for (let k = 0; k < awake.length; k++) stepped += awake[k];
       // `chunks`: how many of the grid's 16 × 16 chunks the last step visited, of how many; with tumbling pieces, how
       // many of them move and how many rest.
       const moving = TUMBLE ? rigid.filter(p => p.n && !p.body.asleep).length : 0;
-      return { counts: Object.fromEntries(T.names.map((name, m) => [name, counts[m]]).filter(([, n]) => n)), burning, chunks: { stepped, of: awake.length }, ...(TUMBLE && { pieces: { moving, resting: rigid.filter(p => p.n).length - moving } }) };
+      return { counts: Object.fromEntries(T.names.map((name, m) => [name, counts[m]]).filter(([, n]) => n)), burning, chunks: { stepped, of: awake.length }, ...(TUMBLE && { pieces: { moving, resting: rigid.filter(p => p.n).length - moving } }), ...(options.moved && { moved }) };
     },
     render: target => render(target),
     // The cell arrays, for tests and for hooks that read the grid (temperatures in sixteenths of a degree, velocities in
     // 256ths of a pixel per frame).
-    get cells() { return { mat, shade, flag, life, temp, vx, vy }; }
+    // Held arrays can change the material or temperature in any sleeping chunk between steps.
+    get cells() { fallBlocks = null; previousAirChunks = null; return { mat, shade, flag, life, temp, vx, vy }; }
   };
 
   // ---- Drawing ----
@@ -2028,7 +2095,10 @@ export function createLivePowder(source, options = {}) {
       get keys() {
         if (!keys) {
           keys = [];
-          for (let j = 0; j < H; j++) { let row = ''; for (let x = 0; x < W; x++) { const i = index[j * W + x]; row += i === 255 ? '.' : KEY_CHARS[i]; } keys.push(row); }
+          // Once the image is drawn only this getter reads its colour indices. Turn
+          // them into the grid's character codes and form one flat string per row.
+          for (let c = 0; c < N; c++) index[c] = index[c] === 255 ? EMPTY_KEY_CODE : KEY_CHARS.charCodeAt(index[c]);
+          for (let j = 0; j < H; j++) keys.push(String.fromCharCode.apply(null, index.subarray(j * W, (j + 1) * W)));
         }
         return keys;
       }
@@ -2082,6 +2152,7 @@ export function createLivePowder(source, options = {}) {
   });
   PLANS.set(live, {
     script, tumble: TUMBLE,
+    observe(buffer) { lit = buffer; return flag; },
     falling: () => { let n = 0; for (let c = 0; c < N; c++) if (falls[mat[c]]) n++; for (const entry of script) if (entry.falls) n += entry.area; return n < N ? n / N : 1; }
   });
   return live;
@@ -2151,21 +2222,61 @@ function readClips(source, only) {
   }
   // A scripted input played only after the last step a clip samples changes no frame.
   const warnings = plan.script.filter(entry => entry.from >= steps).map(entry => `${entry.path} is played ${entry.from === entry.to ? 'on' : 'from'} step ${entry.from}, so it first shows on step ${entry.from + 1}, after the last step a clip samples (${steps}): no frame shows it; play it earlier, or sample later (a clip's start, frames and every)`);
-  return { name, live, W, H, clips: played, steps, warnings };
+  return { name, live, W, H, clips: played, steps, warnings, work: grid + inputs };
+}
+
+function activityInfo({ W, H, clips, steps, work }) {
+  if (clips.length !== 1) fail('powder.clips', 'record one finite clip');
+  const scans = W * H * steps;
+  if (scans > 64 * 1024 * 1024) fail('powder.clips', 'over 64 Mi cell comparisons for burn entries');
+  return { width: W, height: H, clip: clips[0], work, scans };
+}
+
+export function powderRouteInfo(source) {
+  return activityInfo(readClips(source));
+}
+
+// The solver owns its buffers. Reading live.cells would disable sleeping.
+// An ignition happens inside a step. A burning grain can enter another
+// cell without igniting, or leave its ignition site before publication.
+function recordBurn(run) {
+  const { live, W, H } = run, { scans, clip } = activityInfo(run);
+  const lit = [], entries = [], ignitions = [];
+  const flags = PLANS.get(live).observe(lit), last = new Uint8Array(W * H);
+  for (let c = 0; c < last.length; c++) last[c] = flags[c] & BURNING;
+  function add(to, c) {
+    if (entries.length + ignitions.length >= 65536) fail('recordActivity', 'over 65,536 burn events, shorten the recording');
+    to.push({ tick: live.frame, x: c % W, y: Math.floor(c / W) });
+  }
+  return { activity: { clip, scans, entries, ignitions }, advance(time) {
+    while (live.frame < time) {
+      live.step();
+      for (const c of lit) add(ignitions, c);
+      lit.length = 0;
+      for (let c = 0; c < last.length; c++) {
+        const hot = flags[c] & BURNING;
+        if (hot && !last[c]) add(entries, c);
+        last[c] = hot;
+      }
+    }
+  } };
 }
 // Bakes a source into an ordinary recipe: the grid runs from its scene, playing its scripted inputs, and each clip
 // samples it every `every` steps from `start` (60 steps a second), drawn exactly as render() draws it. Pixels that never
 // change in any sampled frame are drawn once, as the symbol `still`, stamped under every frame; each frame draws the
 // rest as one palette grid per 16-row band, cropped to where anything changes. Returns { recipe, metadata, warnings? }:
 // warnings (only when there are any) name scripted inputs played after the last step a clip samples.
-export function compilePowder(source) {
-  const { name, live, W, H, clips, steps, warnings } = readClips(source);
+export function compilePowder(source, { recordActivity = false } = {}) {
+  const run = readClips(source);
+  const { name, live, W, H, clips, steps, warnings } = run;
+  const recording = boolean(recordActivity, 'recordActivity') ? recordBurn(run) : undefined;
 
   // Every sampled moment, in time order, then each clip's frames from them.
   const times = [...new Set(clips.flatMap(c => Array.from({ length: c.frames }, (_, k) => c.start + k * c.every)))].sort((a, b) => a - b);
   const keys = new Map(), summaries = {};
   for (const time of times) {
-    live.step(time - live.frame);
+    if (recording) recording.advance(time);
+    else live.step(time - live.frame);
     keys.set(time, live.render().keys.join(''));
     for (const c of clips) if (c.last === time) {
       const { counts, chunks } = live.measure();
@@ -2175,9 +2286,17 @@ export function compilePowder(source) {
   // The still layer: pixels the same in every sampled frame.
   const first = keys.get(times[0]), moving = new Uint8Array(W * H);
   for (const time of times) { const k = keys.get(time); for (let c = 0; c < W * H; c++) if (k[c] !== first[c]) moving[c] = 1; }
-  const still = [];
+  // The palette's keys are ASCII. Each finished row owns its string, so the next row can reuse this buffer.
+  const still = [], row = new Uint8Array(W), used = new Uint8Array(128);
   let anyStill = false;
-  for (let y = 0; y < H; y++) { let row = ''; for (let x = 0; x < W; x++) { const c = y * W + x, key = moving[c] ? '.' : first[c]; if (key !== '.') anyStill = true; row += key; } still.push(row); }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const c = y * W + x, code = moving[c] ? EMPTY_KEY_CODE : first.charCodeAt(c);
+      row[x] = code;
+      if (code !== EMPTY_KEY_CODE) { anyStill = true; used[code] = 1; }
+    }
+    still.push(String.fromCharCode.apply(null, row));
+  }
   // Each band's box round its changing pixels.
   const boxes = [];
   for (let y0 = 0; y0 < H; y0 += 16) {
@@ -2185,12 +2304,18 @@ export function compilePowder(source) {
     for (let y = y0; y < Math.min(H, y0 + 16); y++) for (let x = 0; x < W; x++) if (moving[y * W + x]) { if (x < left) left = x; if (x > right) right = x; if (y < top) top = y; if (y > bottom) bottom = y; }
     if (right >= 0) boxes.push({ x: left, y: top, w: right - left + 1, h: bottom - top + 1 });
   }
-  const used = new Set();
   const frameOps = time => {
     const k = keys.get(time), ops = anyStill ? [{ op: 'stamp', symbol: 'still', x: 0, y: 0 }] : [];
     for (const box of boxes) {
-      const rows = [];
-      for (let y = box.y; y < box.y + box.h; y++) { let row = ''; for (let x = box.x; x < box.x + box.w; x++) { const c = y * W + x, key = moving[c] ? k[c] : '.'; if (key !== '.') used.add(key); row += key; } rows.push(row); }
+      const rows = [], band = row.subarray(0, box.w);
+      for (let y = box.y; y < box.y + box.h; y++) {
+        for (let x = 0; x < box.w; x++) {
+          const c = y * W + box.x + x, code = moving[c] ? k.charCodeAt(c) : EMPTY_KEY_CODE;
+          band[x] = code;
+          used[code] = 1;
+        }
+        rows.push(String.fromCharCode.apply(null, band));
+      }
       ops.push({ op: 'grid', x: box.x, y: box.y, rows });
     }
     return ops;
@@ -2201,12 +2326,12 @@ export function compilePowder(source) {
     for (let n = 0; n < c.frames; n++) { const frameName = `${c.clip}-${n}`; names.push(frameName); frames.push({ name: frameName, duration: c.duration, ops: frameOps(c.start + n * c.every) }); }
     animations[c.clip] = { frames: names, loop: false };
   }
-  for (const row of still) for (const key of row) if (key !== '.') used.add(key);
-  const palette = Object.fromEntries(Object.entries(live.palette).filter(([key]) => used.has(key)));
+  const palette = Object.fromEntries(Object.entries(live.palette).filter(([key]) => used[key.charCodeAt(0)]));
   const background = live.backgroundColor;
   const recipe = { version: 1, name, width: W, height: H, ...(background && { background }), palette, ...(anyStill && { symbols: { still } }), frames, animations };
-  renderProject(recipe);
-  return JSON.parse(JSON.stringify({ recipe, metadata: { format: 'pixelforge-powder-metadata', version: 1, steps, clips: summaries }, ...(warnings.length && { warnings }) }));
+  validateCompiledGrids(recipe);
+  return JSON.parse(JSON.stringify({ recipe, metadata: { format: 'pixelforge-powder-metadata', version: 1, steps, clips: summaries },
+    ...(recording && { activity: recording.activity }), ...(warnings.length && { warnings }) }));
 }
 
 /** One clip of a pixelforge-powder source stepped as it is shown, for numbered video frames: the clip may run up to

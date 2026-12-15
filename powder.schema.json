@@ -1022,7 +1022,7 @@
         "required": [],
         "additionalProperties": false
       },
-      "description": "One-shot animations sampled from the one run; default one clip named after the source. A recipe holds at most 256 frames and 4,194,304 pixels in all; a recipe or a clip written as video frames takes about 200 million cell steps, scripted inputs and tumbling pieces counted in."
+      "description": "One-shot animations sampled from the one run; default one clip named after the source. A recipe holds at most 256 frames and 4,194,304 pixels in all; a recipe or a clip written as video frames takes about 210 million cell steps, scripted inputs and tumbling pieces counted in."
     }
   },
   "required": [

@@ -12,7 +12,7 @@
 <body class="studio-page">
   <header class="app-header">
     <a class="brand" href="/" aria-label="Pixelbolt home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12v3h4v12h-4v3H4z" fill="currentColor"/><path d="M8 7h7v3h3v4h-7v4H8z" fill="#eef6e9"/></svg><span>Pixelbolt</span><span class="edition">Sprite studio</span></a>
-    <div class="header-actions"><span class="local"><i></i> Local workspace</span><button id="open" class="button quiet">Open project</button><button id="export" class="button primary">Export assets <span aria-hidden="true">↗</span></button></div>
+    <div class="header-actions"><label class="normal-export" title="Include matching normal maps and Godot CanvasTexture"><input id="normals" type="checkbox" checked> Normals</label><button id="open" class="button quiet">Open project</button><button id="export" class="button primary">Export assets <span aria-hidden="true">↗</span></button></div>
     <input id="file" type="file" accept=".json,application/json" hidden>
   </header>
   <div class="workspace">
@@ -30,12 +30,13 @@
     <main class="main-workspace">
       <div class="project-heading"><div><div class="project-kicker">Your canvas</div><h1 id="project-name">Forest spirit</h1></div><span id="dimensions" class="dimension-badge">24 × 24 px</span></div>
       <section class="artboard-section" aria-label="Sprite preview">
-        <div class="artboard-tools"><div class="segmented" aria-label="Preview mode"><button id="animation-view" class="active" aria-pressed="true">Animation</button><button id="sheet-view" aria-pressed="false">Sprite sheet</button><button id="motion-view" aria-pressed="false" disabled>Motion</button></div><div class="view-options"><label><span class="sr-only">Review view</span><select id="review-view"><option value="color">Color</option><option value="silhouette">Silhouette</option><option value="grayscale">Grayscale</option><option value="parts">Parts</option></select></label><button id="grid" class="icon-button" aria-pressed="false" title="Toggle pixel grid">▦ <span>Grid</span></button><button id="onion" class="icon-button" aria-pressed="false" title="Previous pose pink, next pose cyan">◉ <span>Onion</span></button><label class="zoom-label"><span class="sr-only">Zoom</span><select id="zoom"><option value="fit">Fit</option><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option><option value="12" selected>12×</option><option value="16">16×</option><option value="24">24×</option><option value="32">32×</option></select></label><button id="zoom-out" class="icon-button" title="Zoom out (−)" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in (+)" aria-label="Zoom in">+</button><button id="fullscreen" class="icon-button" aria-pressed="false" title="Full screen (F)">⛶ <span>Full screen</span></button></div></div>
+        <div class="artboard-tools"><div class="segmented" aria-label="Preview mode"><button id="animation-view" class="active" aria-pressed="true">Animation</button><button id="sheet-view" aria-pressed="false">Sprite sheet</button><button id="motion-view" aria-pressed="false" disabled>Motion</button></div><div class="view-options"><label><span class="sr-only">Review view</span><select id="review-view"><option value="color">Color</option><option value="silhouette">Silhouette</option><option value="grayscale">Grayscale</option><option value="parts">Parts</option><option value="normals">Normals</option><option value="relight" title="Move the pointer over the sprite">Relight</option></select></label><button id="grid" class="icon-button" aria-pressed="false" title="Toggle pixel grid">▦ <span>Grid</span></button><button id="onion" class="icon-button" aria-pressed="false" title="Previous pose pink, next pose cyan">◉ <span>Onion</span></button><label class="zoom-label"><span class="sr-only">Zoom</span><select id="zoom"><option value="fit">Fit</option><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option><option value="12" selected>12×</option><option value="16">16×</option><option value="24">24×</option><option value="32">32×</option></select></label><button id="zoom-out" class="icon-button" title="Zoom out (−)" aria-label="Zoom out">−</button><button id="zoom-in" class="icon-button" title="Zoom in (+)" aria-label="Zoom in">+</button><button id="fullscreen" class="icon-button" aria-pressed="false" title="Full screen (F)">⛶ <span>Full screen</span></button></div></div>
+        <div id="trail-tools" hidden><button id="trail-open" class="icon-button">Trace and compare</button><span id="trail-names"></span></div>
         <div id="motion-tools" class="motion-tools" hidden><label>Travel (px/s) <input id="motion-speed" type="number" min="-1024" max="1024" placeholder="Not set"></label><label>Ground row <input id="motion-ground" type="number" min="0" max="4095" placeholder="Not set"></label><button id="contacts" class="icon-button" aria-pressed="false" disabled>Show contacts</button></div><p id="motion-summary" class="motion-summary" role="status" hidden></p><div id="parts-legend" class="parts-legend" role="status" hidden><ul id="parts-list" aria-label="Parts by colour"></ul><details><summary>The same view from the command line, or from an agent through MCP</summary><p class="frames-call-label">In the portable folder, type .\pixelbolt (Windows) or ./pixelbolt (macOS, Linux) and give the source’s full path.</p><code id="parts-call"></code></details></div>
         <div class="artboard" id="artboard" title="Scroll to zoom · drag to pan · double-click to fit"><div class="canvas-wrap" id="canvas-wrap"><canvas id="canvas" width="24" height="24" aria-label="Current sprite frame"></canvas></div><span class="artboard-caption" id="artboard-caption">Transparent background</span></div>
         <div class="playback"><button id="play" class="play-button" aria-label="Pause animation">Ⅱ</button><label id="animation-label"><span class="sr-only">Animation</span><select id="animation"></select></label><span id="timing" class="timing"></span><span title="Native pixels, no scaling"><canvas id="native-canvas" aria-label="Native-size sprite"></canvas></span><div class="playback-right"><button id="gif" class="icon-button" title="Download this animation as a GIF at the current zoom">GIF <span aria-hidden="true">↓</span></button><button id="frames" class="icon-button" title="Export this animation as numbered PNG frames for a video editor" aria-haspopup="dialog">Frames <span aria-hidden="true">↓</span></button><label><span class="sr-only">Playback speed</span><select id="speed"><option value="0.5">0.5× speed</option><option value="1" selected>1× speed</option><option value="2">2× speed</option></select></label><span id="frame-counter"></span></div></div>
       </section>
-      <section class="timeline-section" aria-label="Frame timeline"><div class="section-heading"><h2>Frames</h2><span id="frame-count"></span></div><div class="timeline" id="timeline"></div></section>
+      <section class="timeline-section" aria-label="Frame timeline"><div class="section-heading"><h2>Frames</h2><button id="layers-open" class="text-button" aria-haspopup="dialog">Layers</button><span id="frame-count"></span></div><div class="timeline" id="timeline"></div></section>
       <div class="workspace-footer"><span id="compile-status" role="status"><i></i> Ready to render</span><span>Whole pixels. Every time.</span></div>
     </main>
     <aside class="inspector" aria-label="Project source and palette">
@@ -86,5 +87,53 @@
     <pre id="frames-call"></pre>
     <button id="frames-export" class="button primary">Export frames</button></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="trail-dialog" aria-labelledby="trail-title">
+    <div class="dialog-header"><h2 id="trail-title">Trace and compare</h2><button type="button" id="trail-close" aria-label="Close motion comparison">✕</button></div>
+    <p>Order points from root to tip. A relative point removes translation. Pick another recipe or pose file for B.</p>
+    <label>Track JSON <input id="trail-options" type="text" spellcheck="false"></label>
+    <div class="trail-controls"><label>Reference <input id="trail-file" type="file" accept=".json,application/json"></label>
+      <button id="trail-run" type="button">Review</button><button id="trail-clear" type="button">Clear B</button></div>
+    <div id="trail-message" role="status"></div><div id="trail-review"></div>
+    <details><summary>Trajectories and timing</summary><canvas id="trail-image"></canvas><pre id="trail-report"></pre></details>
+  </dialog>
+  <dialog id="layers-dialog" aria-labelledby="layers-title">
+    <div class="dialog-header"><h2 id="layers-title">Layer inspector</h2><button id="layers-close" class="text-button">Close</button></div>
+    <div class="depth-toolbar">
+      <label>Inspect <select id="depth-target"></select></label>
+      <label>Covered by <select id="depth-by"></select></label>
+      <label><input type="checkbox" id="depth-tint"> Mark overlap</label>
+      <button id="depth-next-issue">Next issue</button>
+    </div>
+    <div class="depth-layout">
+      <div>
+        <div id="depth-board"><div id="depth-wrap"><canvas id="depth-image" aria-label="Click a pixel to inspect its layer stack"></canvas><i id="depth-pin"></i></div></div>
+        <div class="depth-toolbar">
+          <button id="depth-play">Play</button><button id="depth-prev" aria-label="Previous frame">←</button>
+          <span id="depth-frame"></span><button id="depth-next" aria-label="Next frame">→</button>
+          <input id="depth-time" type="range" min="1" aria-label="Playback position">
+          <select id="depth-speed" aria-label="Playback speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1">1×</option></select>
+        </div>
+        <div class="depth-stats"><b>Covered</b><span id="depth-cover-count"></span></div><div id="depth-cover" class="depth-track"></div>
+        <div class="depth-stats"><b>Clipped</b><span id="depth-clip-count"></span></div><div id="depth-clip" class="depth-track"></div>
+        <div class="depth-stats" title="One-pixel reversals of drawing coordinates in playback order. Some turns are intentional."><b>Reversals</b><span id="depth-jitter-count"></span></div><div id="depth-jitter" class="depth-track"></div>
+        <div id="depth-status" role="status"></div>
+      </div>
+      <div class="depth-rail">
+        <div class="depth-stats"><b>Pixel stack</b><span id="depth-xy"></span><button id="depth-follow">Follow</button></div>
+        <div class="depth-hit"><canvas id="depth-loupe" width="19" height="15"></canvas><div id="depth-stack"></div></div>
+        <div class="depth-stats"><b>Front to back</b><button id="depth-reset">Show all</button></div>
+        <div id="depth-list"></div>
+      </div>
+    </div>
+    <div class="depth-toolbar depth-rules">
+      <strong>Preview rule</strong><select id="depth-action" aria-label="Depth rule"><option value="">Original</option><option value="protectFrom">Protect from</option><option value="inFrontOf">In front of</option><option value="behind">Behind</option></select>
+      <select id="depth-other" aria-label="Other layer"></select>
+      <label><input type="checkbox" id="depth-watch"> Require visible</label>
+      <label title="Settle repeated one-pixel reversals and brief exchanges of neighbouring colours. Applies to the whole recipe."><input type="checkbox" id="depth-stabilize"> Stabilize motion</label>
+      <button id="depth-download">Save recipe copy</button>
+    </div>
+    <p id="depth-note"></p>
+    <details><summary>Recipe settings and inspection</summary><pre id="depth-code"></pre></details>
+  </dialog>
 </body>
 </html>

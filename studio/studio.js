@@ -1,5 +1,6 @@
 // Run the Studio editor and its previews. Recover unsaved text from this browser and keep each tab’s draft separate.
-import { renderProject, buildAtlas, portableName, parseColor, reviewPixels, onionPixels, partColors, animationPosition, animationNeighbors, inlineSharedPalette, MAX_REQUEST_BYTES } from '/core.js';
+import { renderProject, buildAtlas, displayPixels, hasDrawing, portableName, parseColor, reviewPixels, onionPixels, partColors, animationPosition, animationNeighbors, inlineSharedPalette, MAX_REQUEST_BYTES } from '/core.js';
+import { normalProject, relight } from '/materials.js';
 import { animationGIF } from '/gif.js';
 import { createDraftStore, claimTab, openTabs } from '/draft.js';
 import { compilePoses } from '/authoring.js';
@@ -7,7 +8,10 @@ import { compileStack, prepareStack } from '/stack.js';
 import { stackEditor } from '/stack-editor.js';
 import { compileWaves } from '/wave.js';
 import { inspectMotion } from '/motion.js';
-import { $, toast, download, playButton } from '/page.js';
+import { positionAt } from '/trail-view.js';
+import { openLayerReview } from '/layer-review.js';
+import { mountReview } from '/review-player.js';
+import { $, toast, download, playButton, screenZoom, alignScreen } from '/page.js';
 
 const source = $('source'), canvas = $('canvas'), context = canvas.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17,6 +21,7 @@ let poseMetadata = null, motionReview = null;
 // The Parts view: the recipe rendered again with what drew each pixel, only once Parts is picked, and its colours for
 // the current animation, as pixelbolt inspect --view parts --animation gives them.
 let ownedProject = null, partsView = null;
+let mapped, normalSheet, light = [-.8,-.65];
 // The editor holds the recipe as written, and Save JSON writes it, so a palette that links a shared file keeps its
 // `$ref`. Only the drawing puts the file's colours in. The page reads no file: `pixelbolt preview` sends the one file
 // the recipe it opened links, and a recipe that names another file, or any file when there is none, is not drawn.
@@ -149,8 +154,6 @@ function render() {
   catch (error) { $('motion-summary').textContent = error.message; return; }
   const motionSheet = review?.nativeSheet ?? review?.sheet;
   const width = isMotion ? motionSheet.width : isSheet ? atlas.width : project.width, height = isMotion ? motionSheet.height : isSheet ? atlas.height : project.height;
-  canvas.width = width; canvas.height = height;
-  context.imageSmoothingEnabled = false;
   const animation = project.animations[$('animation').value], view = $('review-view').value;
   // Parts colours one frame at a time, onion skin or not; the sheet and the motion review stay in colour.
   // Scrubbing during a paint bake gives that heading priority too.
@@ -160,12 +163,30 @@ function render() {
     project.frames[selected] = fresh;
     frameImages[selected] = imageCanvas(fresh.data, width, height);
     pendingStack.shown.add(selected);
-    ownedProject = null; partsView = null;
+    ownedProject = null; partsView = null; mapped = normalSheet = null;
   }
   const parts = view === 'parts' && !isSheet && !isMotion;
   $('parts-legend').hidden = !parts;
-  const pixels = parts ? reviewParts().pixels.get(selected) ?? project.frames[selected].data : isMotion ? motionSheet.data : isSheet ? atlas.data : $('onion').getAttribute('aria-pressed') === 'true' ? onionPixels(project, animation, position) : project.frames[selected].data;
-  context.putImageData(new ImageData(new Uint8ClampedArray(view === 'parts' ? pixels : reviewPixels(pixels, view)), width, height), 0, 0);
+  let pixels = parts ? reviewParts().pixels.get(selected) ?? project.frames[selected].data : isMotion ? motionSheet.data : isSheet ? atlas.data : $('onion').getAttribute('aria-pressed') === 'true' ? onionPixels(project, animation, position) : project.frames[selected].data;
+  const materialView = view === 'normals' || view === 'relight';
+  if (materialView && !isMotion) {
+    mapped ??= normalProject(renderProject(spec, { normals:true }));
+    const normals = isSheet ? (normalSheet ??= buildAtlas(mapped).data) : mapped.frames[selected].data;
+    pixels = view === 'normals' ? normals : relight(isSheet ? atlas.data : project.frames[selected].data, normals, ...light);
+  }
+  const fit = Math.max(1, Math.floor(($('artboard').clientWidth - 48) / width));
+  const requested = zoom === 'fit' ? fittedScale(width, height) : isSheet || isMotion ? Math.min(zoom, fit) : zoom;
+  const displayScale = screenZoom(requested, zoom === 'fit');
+  const device = Math.round(displayScale * (window.devicePixelRatio || 1));
+  const pitch = requested > 1 && hasDrawing(pixels) && view === 'color' && $('grid').getAttribute('aria-pressed') !== 'true'
+    ? Math.max(1, Math.min(device, 16, Math.floor(Math.sqrt(16777216 / (width * height))))) : 1;
+  const image = pitch > 1 ? displayPixels(pixels, width, height, pitch)
+    : new Uint8ClampedArray(view === 'parts' || materialView ? pixels : reviewPixels(pixels, view));
+  canvas.width = width * pitch; canvas.height = height * pitch;
+  canvas.dataset.pitch = pitch;
+  context.imageSmoothingEnabled = false;
+  context.setTransform(pitch, 0, 0, pitch, 0, 0);
+  context.putImageData(new ImageData(image, canvas.width, canvas.height), 0, 0);
   if (!isSheet && !isMotion && poseMetadata && $('contacts').getAttribute('aria-pressed') === 'true') {
     const pose = poseMetadata.poses[project.frames[selected].name], ground = $('motion-ground').value;
     context.fillStyle = '#506473';
@@ -178,15 +199,14 @@ function render() {
   const native = $('native-canvas');
   native.parentElement.hidden = isLarge(project) || project.height > 38; // 59 px bar minus padding and border.
   if (!native.parentElement.hidden) { native.width = project.width; native.height = project.height; native.getContext('2d').drawImage(frameImages[selected], 0, 0); }
-  const fit = Math.max(1, Math.floor(($('artboard').clientWidth - 48) / width));
-  const displayScale = zoom === 'fit' ? fittedScale(width, height) : isSheet || isMotion ? Math.min(zoom, fit) : zoom;
-  shownScale = displayScale;
-  canvas.style.width = `${width * displayScale}px`; canvas.style.height = `${height * displayScale}px`;
-  canvas.classList.toggle('smooth', displayScale < 1 && !stackOpen);
+  shownScale = requested;
+  canvas.style.width = `${width * requested}px`; canvas.style.height = `${height * requested}px`;
+  canvas.classList.toggle('smooth', requested < 1 && !stackOpen);
+  alignScreen($('canvas-wrap'), requested, displayScale);
   if (stackOpen) stackTools.heading(selected, !isSheet && !isMotion ? context : null);
   const board = $('artboard');
   board.classList.toggle('pannable', board.scrollWidth > board.clientWidth || board.scrollHeight > board.clientHeight);
-  $('canvas-wrap').style.setProperty('--pixel-size', `${displayScale}px`);
+  $('canvas-wrap').style.setProperty('--pixel-size', `${requested}px`);
   $('canvas-wrap').classList.toggle('grid', $('grid').getAttribute('aria-pressed') === 'true' && displayScale >= 1);
   $('frame-counter').textContent = `${String(position + 1).padStart(2, '0')} / ${String(animation.frames.length).padStart(2, '0')}`;
   const neighbors = animationNeighbors(animation, position);
@@ -238,7 +258,7 @@ function compile() {
     stackOpen = isStack;
     stackTools.update(isStack ? nextSpec : null, model, resolved?.palette);
     spec = compiled.recipe; poseMetadata = compiled.metadata?.format === 'pixelforge-pose-metadata' ? compiled.metadata : null; project = nextProject; atlas = nextAtlas;
-    motionReview = null; ownedProject = null; partsView = null;
+    motionReview = null; ownedProject = null; partsView = null; mapped = normalSheet = null;
     // Individual stills and tiles keep their timeline for manual stepping.
     const stills = project.stills === true || project.stillTiles === true, reviewable = Boolean(poseMetadata) && !stills;
     $('play').disabled = stills;
@@ -251,6 +271,9 @@ function compile() {
     }
     $('motion-view').disabled = !reviewable; $('contacts').disabled = !poseMetadata;
     $('motion-tools').hidden = !poseMetadata;
+    const markers = [...new Set(project.frames.flatMap(f => Object.keys(f.points ?? {})))];
+    $('trail-tools').hidden = stills || !markers.length;
+    $('trail-names').textContent = markers.join(', ');
     $('motion-ground').value = poseMetadata?.rig?.ground ?? '';
     if (!reviewable && mode === 'motion') mode = 'animation';
     frameImages = project.frames.map(f => imageCanvas(f.data, project.width, project.height));
@@ -275,6 +298,8 @@ function compile() {
     $('error').hidden = true;
     const warnings = [...(compiled.warnings ?? []), ...project.warnings];
     $('compile-status').textContent = warnings.length ? warnings.join(' ') : '● All pixels accounted for';
+    $('layers-open').textContent = nextProject.visibility?.length ? `Layers · ${nextProject.visibility.length} warnings` : 'Layers';
+    $('layers-open').classList.toggle('has-issues', Boolean(nextProject.visibility?.length));
     valid = true; showExport(); animationChanged(); setMode(mode);
     if (keepHeading) {
       const index=nextProject.frames.findIndex(f=>f.name===keepHeading);
@@ -410,7 +435,7 @@ function zoomTo(next, clientX, clientY) {
 // Steps stop where the enlarged picture would pass 32,768 px, which browsers draw unreliably.
 function zoomStep(direction, clientX, clientY) {
   if (!project) return;
-  const s = shownScale, width = canvas.width, height = canvas.height, fits = z => width * z <= 32768 && height * z <= 32768;
+  const s = shownScale, width = canvas.width / canvas.dataset.pitch, height = canvas.height / canvas.dataset.pitch, fits = z => width * z <= 32768 && height * z <= 32768;
   let next = direction > 0 ? ZOOMS.find(z => z > s + 1e-9 && fits(z)) : [...ZOOMS].reverse().find(z => z < s - 1e-9);
   if (next === undefined && direction < 0 && fittedScale(width, height) < s - 1e-9) next = 'fit';
   if (next !== undefined) zoomTo(next, clientX, clientY);
@@ -464,6 +489,48 @@ function toggleFullscreen() {
 $('fullscreen').addEventListener('click', toggleFullscreen);
 // Esc in the browser's full screen leaves it; leave the window view with it.
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && stage.classList.contains('expanded')) setExpanded(false); else render(); });
+let stopReview, comparisonRequest = 0;
+async function compareMotion() {
+  const request = ++comparisonRequest, file = $('trail-file').files[0];
+  try {
+    const track = JSON.parse($('trail-options').value);
+    if (!Array.isArray(track?.chain)) throw Error('Give chain as a list of point names.');
+    if (file && file.size > MAX_REQUEST_BYTES) throw Error('Reference exceeds the 16 MiB input limit.');
+    const raw = file && JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+    if (request !== comparisonRequest) return;
+    const reference = raw?.format === 'pixelforge-poses' ? compilePoses(raw).recipe : raw;
+    const result = inspectMotion(project, {animation: $('animation').value, track, scale:1}, spec, reference);
+    const { sheet, motion } = result, image = $('trail-image');
+    image.width = sheet.width; image.height = sheet.height;
+    image.getContext('2d').putImageData(new ImageData(sheet.data,sheet.width,sheet.height),0,0);
+    $('trail-report').textContent = JSON.stringify(motion,null,2);
+    $('trail-message').textContent = motion.traces.map(t => t.name+' ΔY '+(t.y?.range ?? 'gap')+' px'+
+      (t.fromPreviousY ? ' ('+t.fromPreviousY.min+' to '+t.fromPreviousY.max+' from preceding point)' : '')).join(' · ');
+    stopReview?.(); stopReview = mountReview($('trail-review'),result.playback,positionAt);
+  } catch(error) {
+    if (request !== comparisonRequest) return;
+    stopReview?.(); $('trail-review').replaceChildren();
+    $('trail-image').width = 0; $('trail-report').textContent = '';
+    $('trail-message').textContent = error.message;
+  }
+}
+$('layers-open').onclick = () => {
+  if (!valid || pendingStack) compile();
+  if (!valid) return;
+  playing = false; playState();
+  try { openLayerReview(spec, $('animation').value, position); }
+  catch (error) { toast(error.message); }
+};
+$('trail-open').onclick = () => {
+  const clip = project.animations[$('animation').value];
+  const names = [...new Set(clip.frames.flatMap(i => Object.keys(project.frames[i].points ?? {})))];
+  $('trail-options').value = JSON.stringify({ chain: names.slice(0,16) });
+  $('trail-dialog').showModal(); compareMotion();
+};
+$('trail-run').onclick = $('trail-file').onchange = compareMotion;
+$('trail-clear').onclick = () => { $('trail-file').value = ''; compareMotion(); };
+$('trail-close').onclick = () => $('trail-dialog').close();
+$('trail-dialog').onclose = () => { comparisonRequest++; stopReview?.(); $('trail-review').replaceChildren(); $('trail-file').value = ''; };
 // + and − zoom, 0 fits and F toggles full screen, except while typing in a field or with a dialog open; Esc leaves
 // full screen.
 document.addEventListener('keydown', event => {
@@ -473,6 +540,12 @@ document.addEventListener('keydown', event => {
   if (action) { event.preventDefault(); action(); }
 });
 $('review-view').addEventListener('change', render);
+canvas.addEventListener('pointermove', event => {
+  if ($('review-view').value !== 'relight' || event.buttons || mode === 'motion') return;
+  const box = canvas.getBoundingClientRect();
+  light = [(event.clientX-box.left)*2/box.width-1, (event.clientY-box.top)*2/box.height-1];
+  render();
+});
 for (const id of ['grid', 'onion', 'contacts']) $(id).addEventListener('click', () => { $(id).setAttribute('aria-pressed', String($(id).getAttribute('aria-pressed') !== 'true')); render(); });
 $('animation-view').addEventListener('click', () => setMode('animation'));
 $('sheet-view').addEventListener('click', () => setMode('sheet'));
@@ -572,7 +645,7 @@ $('export').addEventListener('click', async () => {
   const packed = JSON.stringify(spec), filename = `${project.name}.zip`;
   exporting = true; showExport();
   try {
-    const response = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: packed });
+    const response = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Pixelbolt-Plain': String(!$('normals').checked) }, body: packed });
     if (!response.ok) { const body = await response.text(); try { throw new Error(JSON.parse(body).error); } catch (error) { if (error instanceof SyntaxError) throw new Error(body); throw error; } }
     download(await response.blob(), filename); toast('Your sprite bundle is ready');
   } catch (error) { toast(error.message); }

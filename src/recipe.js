@@ -1,8 +1,18 @@
 // Browser-compatible, deterministic recipe validation, rasterization, guide overlays and atlas packing.
 // No I/O and no dependencies. Shared primitives here are imported by src/inspect.js and re-exported by src/core.js.
-import { patternProblem, ditherThreshold, traceLine, pixelId, colorOf, idsOf, ruleVariants, rewriteIds, ease } from './craft.js';
+import { patternProblem, ditherThreshold, traceLine, paintLine, pixelId, colorOf, idsOf, ruleVariants, rewriteIds, ease } from './craft.js';
 import { AUTOTILE_MODES, tilePieces, templatePiece, expandTilemap, isoLayout, autotileFrames } from './autotile.js';
 import { layoutText } from './font.js';
+import { motionPlan, paintBands, sampleMotion, settlePaint } from './temporal.js';
+import { DISPLAY_SCALE, drawDetail, hasDrawing, rememberDrawing, localGrid, rigidMotion, texture, turnTexture } from './detail.js';
+export { DISPLAY_SCALE, hasDrawing };
+import { FINISHES, STATES, shadeObject, finishTexture, paletteLock, stateAmount, erode, fracture, crackPaint } from './finishes.js';
+import { physicsProbe } from './material-physics.js';
+import { placeMaterial, paintRunoff } from './material-support.js';
+import { materialClocks, contactProbe, makeRoom, respond } from './material-motion.js';
+import { retainedMaterials, surfaceSettings, surfacePatch, throughSurface, paintNormals } from './materials.js';
+import { sampleInk, rimGroups, rimRules } from './ink.js';
+import { layerOrder, depthFrame, captureLayer, measureDepth, visibilityWarning, showDepth } from './depth.js';
 export class PixelError extends Error {
   constructor(path, message) { super(`${path}: ${message}`); this.name = 'PixelError'; this.path = path; }
 }
@@ -95,14 +105,15 @@ export function name(value, path) {
   return value;
 }
 export { name as portableName };
-function point(value, path) {
+export function point(value, path) {
   if (!Array.isArray(value) || value.length !== 2) fail(path, 'expected [x, y]');
   return [integer(value[0], `${path}[0]`), integer(value[1], `${path}[1]`)];
 }
 // Layers in a frame group take its translation on top of their own. The compositor, canvas
 // resize and canvas-space patch advice all need the same effective offset.
-export function layerOffset(layer, groups, path = 'layer') {
-  const x = integer(layer.x ?? 0, `${path}.x`), y = integer(layer.y ?? 0, `${path}.y`);
+export function layerOffset(layer, groups, path = 'layer', fractional = false) {
+  const read = fractional ? number : integer;
+  const x = read(layer.x ?? 0, `${path}.x`, -4096,4096), y = read(layer.y ?? 0, `${path}.y`, -4096,4096);
   if (layer.group === undefined) return [x, y];
   const group = name(layer.group, `${path}.group`);
   if (!groups || !own(groups, group)) fail(`${path}.group`, `unknown layer group "${group}"; declare it in this frame's groups`);
@@ -172,10 +183,18 @@ export function parseColor(value, palette = {}, path = 'color') {
   if (own(palette, value)) value = palette[value];
   if (value === 'transparent') return [0, 0, 0, 0];
   if (typeof value !== 'string' || !/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) fail(path, `unknown color ${JSON.stringify(value)}; use a palette name or #RGB, #RGBA, #RRGGBB, #RRGGBBAA`);
-  let hex = value.slice(1);
-  if (hex.length < 5) hex = [...hex].map(c => c + c).join('');
-  if (hex.length === 6) hex += 'ff';
-  return [0, 2, 4, 6].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const hex = parseInt(value.slice(1), 16);
+  // A short channel repeats its nibble. Both forms return fresh straight RGBA bytes.
+  if (value.length === 4) return [(hex >>> 8) * 17, (hex >>> 4 & 15) * 17, (hex & 15) * 17, 255];
+  if (value.length === 5) return [(hex >>> 12) * 17, (hex >>> 8 & 15) * 17, (hex >>> 4 & 15) * 17, (hex & 15) * 17];
+  if (value.length === 7) return [hex >>> 16, hex >>> 8 & 255, hex & 255, 255];
+  return [hex >>> 24, hex >>> 16 & 255, hex >>> 8 & 255, hex & 255];
+}
+
+// A colour given as an option, not written in a document. A shell reads # as a comment, so the six or eight hex digits
+// of a colour may come without it, where they are no palette name.
+export function optionColor(value, palette = {}, path = 'color') {
+  return parseColor(typeof value === 'string' && /^(?:[\da-f]{6}|[\da-f]{8})$/i.test(value) && !own(palette, value) ? `#${value}` : value, palette, path);
 }
 
 // Moves an exact colour (a pixel id) along the ramp that lists it, clamped at the ramp's ends: shift(id, -1) is one
@@ -306,7 +325,9 @@ const AREA = new Set(['clear', 'fill', 'replace', 'tilemap', 'outline', 'dither'
 // `stills: false` keeps a document to the animation limit even with one frame, and `side` gives a source that keeps a
 // smaller canvas its own (pose sources compile to animations at most POSE_SIDE a side).
 function readProject(spec, { stills = true, side: most = CANVAS_SIDE } = {}) {
-  object(spec, 'project', ['$schema', 'version', 'name', 'width', 'height', 'palette', 'ramps', 'background', 'symbols', 'parts', 'scaleTracks', 'frames', 'animations', 'sheet', 'anchor', 'headings']);
+  object(spec, 'project', ['$schema', 'version', 'name', 'width', 'height', 'palette', 'ramps', 'background', 'symbols', 'parts', 'scaleTracks', 'frames', 'animations', 'sheet', 'anchor', 'headings', 'stableRims', 'stableMotion', 'depth', 'materials', 'materialStyle']);
+  if (spec.stableMotion !== undefined) boolean(spec.stableMotion, 'project.stableMotion');
+  if (spec.stableRims !== undefined) boolean(spec.stableRims, 'project.stableRims');
   if (spec.version !== 1) fail('project.version', 'expected 1');
   const projectName = name(spec.name, 'project.name');
   const frameCount = Array.isArray(spec.frames) ? spec.frames.length : 0, still = stills && frameCount === 1;
@@ -372,6 +393,42 @@ export function inlineSharedPalette(document, { palette, ramps = null }) {
   return { ...document, palette: { ...palette, ...local }, ...(inherit && { ramps }) };
 }
 
+// Trace a continuous segment through pixel centres. Only the endpoints must land
+// on their snapped positions. Between them sample the original slope, constrained
+// to a connected one-pixel staircase. Consume rows once, from the top down.
+function sampledEdge(x, y, endX, endY) {
+  if (y > endY) { [x,endX] = [endX,x]; [y,endY] = [endY,y]; }
+  const top = Math.round(y), bottom = Math.round(endY);
+  const first = Math.round(x), last = Math.round(endX), step = Math.sign(last - first);
+  const dx = Math.abs(last - first), dy = bottom - top;
+  if (!dy) return { top, bottom, span: () => [Math.min(first,last),Math.max(first,last)] };
+  if (dy > dx) return { top, bottom, span(row) {
+    const at = Math.round(x + (row-y) * (endX-x) / (endY-y));
+    const col = Math.max(first-(row-top), last-(bottom-row), Math.min(at, first+(row-top), last+(bottom-row)));
+    return [col,col];
+  }};
+  let k = 0;
+  return { top, bottom, span(row) {
+    const start = first + step*k;
+    while (k < dx) {
+      const at = Math.round(y + (first+step*(k+1)-x) * (endY-y) / (endX-x));
+      if (Math.max(bottom-(dx-k-1), Math.min(at,top+k+1,bottom)) > row) break;
+      k++;
+    }
+    const end = first + step*k;
+    k++;
+    return [Math.min(start,end),Math.max(start,end)];
+  }};
+}
+
+function sampledLine([start,end], visit) {
+  const trace = sampledEdge(...start,...end);
+  for (let row = trace.top; row <= trace.bottom; row++) {
+    const [left,right] = trace.span(row);
+    for (let col = left; col <= right; col++) visit(col,row);
+  }
+}
+
 // Emit disjoint inclusive spans, so translucent edges and shared vertices paint each pixel once.
 // Vertices and the traced boundary sit on pixel centres, so the interior must be sampled on the
 // same grid: crossings are taken on the row itself (each side counts from its upper end up to,
@@ -381,17 +438,26 @@ export function inlineSharedPalette(document, { palette, ramps = null }) {
 // left edge sloping that way. Every boundary pixel lies within half a pixel of its crossing, so
 // the boundary and interior meet with no gap. Trace each boundary from its upper endpoint so a
 // Bresenham tie selects the same pixel when the vertex order is reversed.
-function polygonSpans(points, filled, spend, visit) {
-  const ys = points.map(([, y]) => y), top = Math.min(...ys), bottom = Math.max(...ys);
+export function polygonSpans(points, filled, spend, visit, prepareRow) {
+  const ys = points.map(([, y]) => Math.round(y)), top = Math.min(...ys), bottom = Math.max(...ys);
   const sides = points.map(([x, y], i) => {
     let [endX, endY] = points[(i + 1) % points.length];
     if (y > endY || (y === endY && x > endX)) { [x, endX] = [endX, x]; [y, endY] = [endY, y]; }
+    if (![x,y,endX,endY].every(Number.isInteger)) {
+      spend(Math.abs(Math.round(endX)-Math.round(x)) + 1);
+      return { x, y, endX, endY, trace: sampledEdge(x,y,endX,endY) };
+    }
     return { x, y, endX, endY, dx: Math.abs(endX - x), dy: endY - y, step: Math.sign(endX - x) };
   });
   spend((bottom - top + 1) * sides.length);
   for (let row = top; row <= bottom; row++) {
     const edges = [], crossings = [];
-    for (const { x, y, endX, endY, dx, dy, step } of sides) {
+    for (const { x, y, endX, endY, dx, dy, step, trace } of sides) {
+      if (trace) {
+        if (row >= trace.top && row <= trace.bottom) edges.push(trace.span(row));
+        if (filled && row >= y && row < endY) crossings.push(x + (row-y) * (endX-x) / (endY-y));
+        continue;
+      }
       if (row < y || row > endY) continue;
       if (!dy) { edges.push([x, endX]); continue; }
       const k = row - y;
@@ -408,6 +474,7 @@ function polygonSpans(points, filled, spend, visit) {
       }
     }
     crossings.sort((a, b) => a - b);
+    prepareRow?.(row, sides, crossings);
     for (let i = 0; i < crossings.length; i += 2) {
       const left = Math.floor(crossings[i]) + 1, right = Math.ceil(crossings[i + 1]) - 1;
       if (left <= right) edges.push([left, right]);
@@ -423,8 +490,35 @@ function polygonSpans(points, filled, spend, visit) {
   }
 }
 
+// Probe a small square around the pixel centre. Use half-open crossings as
+// in polygonSpans, so touching fills share a sample without leaving a crack.
+// Spans visit cells left to right, even when clipped or split by concavities.
+function coverageRow(row, sides, crossings) {
+  const radius = 1/4;
+  function scan(y) {
+    const cuts = [];
+    for (const side of sides) {
+      if (y >= side.y && y < side.endY) cuts.push(side.x + (y-side.y)*(side.endX-side.x)/(side.endY-side.y));
+    }
+    cuts.sort((a,b) => a-b);
+    let i = 0;
+    return x => {
+      while (i < cuts.length && cuts[i] <= x-radius) i++;
+      const left = i & 1;
+      while (i < cuts.length && cuts[i] <= x+radius) i++;
+      return left | ((i & 1) << 1);
+    };
+  }
+  const above = scan(row-radius), below = scan(row+radius);
+  let i = 0;
+  return x => {
+    while (i < crossings.length && crossings[i] <= x) i++;
+    return above(x) | (below(x) << 2) | ((i & 1) << 4);
+  };
+}
+
 // A part keeps its original vertices, including negative coordinates. Its instance scales around
-// the local pivot, rasterizes on an unbounded integer grid, then reflects spans into canvas space.
+// the local pivot. Fractional placement reflects the path before sampling the pixel grid.
 const partFields = { pixel: [], line: ['x2', 'y2'], polygon: ['points', 'filled'] };
 const trackEases = ['linear', 'hold', 'in', 'out', 'inOut'];
 const trackLimit = 256 * 60000;
@@ -493,8 +587,221 @@ function sampleTrack({ keys, loop, easing }, time) {
   return a.scale.map((start, axis) => start + t * (b.scale[axis] - start));
 }
 
-export function renderProject(spec, options = {}) {
-  object(options, 'render', ['layers', 'stats', 'owners']);
+// Depth references are project-wide, with one unambiguous instance per participating frame.
+// Each frame resolves its own order because a beam or a foreground prop may come and go.
+function readStyle(spec) {
+  const p='project.materialStyle', s=spec.materialStyle ?? {};
+  if (spec.materialStyle !== undefined) object(spec.materialStyle,p,['light','sun','bounce','resolution','pitch','palette']);
+  const tint = (key,fallback) => {
+    if (s[key] === undefined) return fallback;
+    const c=parseColor(s[key],spec.palette,p+'.'+key);
+    if (c[3]!==255) fail(p+'.'+key,'use an opaque colour');
+    return c;
+  };
+  if (s.resolution!==undefined && !['auto','low','high'].includes(s.resolution)) fail(p+'.resolution','expected auto, low or high');
+  let lock;
+  if (s.palette!==undefined && boolean(s.palette,p+'.palette')) {
+    const colours=Object.values(spec.palette ?? {}).map(c=>parseColor(c)).filter(c=>c[3]===255);
+    if (!colours.length) fail(p+'.palette','add opaque colours to the project palette');
+    lock=paletteLock(colours);
+  }
+  return { light:s.light===undefined ? null : point(s.light,p+'.light'), sun:tint('sun',[255,248,221]),
+    bounce:tint('bounce',[85,178,213]), resolution:s.resolution ?? 'auto', lock,
+    pitch:s.pitch===undefined ? 1 : integer(s.pitch,p+'.pitch',1,8) };
+}
+
+function readMaterials(spec) {
+  if (spec.materials === undefined) return null;
+  const path = 'project.materials', known = new Set(spec.frames.flatMap(f => Array.isArray(f?.layers) ? f.layers.map(l => l?.name) : []));
+  const ref = (key,p) => {
+    if (!known.has(name(key,p))) fail(p, `unknown layer "${key}"`);
+  };
+  object(spec.materials,path);
+  return definitions(spec.materials, path, (rule,p) => {
+    const key = p.slice(path.length+1);
+    ref(key,p);
+    const fields = ['type','bevel','detail'];
+    const medium=['water','smoke','fog','glass'].includes(rule?.type);
+    const finish=FINISHES.includes(rule?.type);
+    if (!['smoke','fog'].includes(rule?.type)) fields.push('physics');
+    if (medium || finish) fields.push('strength','period','state');
+    if (medium) fields.push('affects','surfaceY','refraction','tint','paintSurface');
+    if (medium && rule.type!=='glass') fields.push('react');
+    object(rule,p,fields);
+    if (!medium && !finish && rule.type!=='solid') fail(p+'.type','expected solid, water, glass, fog, smoke or '+FINISHES.join(', '));
+    if (rule.physics!==undefined && typeof rule.physics!=='boolean') {
+      const q=p+'.physics', config=object(rule.physics,q,['temperature','power','range','group','breakSpeed','support']);
+      if (config.support!==undefined) {
+        const at=q+'.support', target=config.support;
+        if (medium) fail(at,'only solid objects can request support');
+        if (typeof target!=='boolean') {
+          ref(target,at);
+          if (target===key) fail(at,'a layer cannot support itself');
+          const other=spec.materials[target];
+          if (['water','glass','fog','smoke'].includes(other?.type)) fail(at,'choose a solid support layer');
+          if (other?.physics && other.physics.group!==config.group) fail(at,'support must be in the same physics group');
+        }
+      }
+      if (config.temperature!==undefined) number(config.temperature,q+'.temperature',-1,4);
+      if (config.power!==undefined) number(config.power,q+'.power',-4,4);
+      if (config.range!==undefined) number(config.range,q+'.range',0,1024);
+      if (config.group!==undefined) name(config.group,q+'.group');
+      if (config.breakSpeed!==undefined) {
+        if (!['glass','crystal','ice'].includes(rule.type)) fail(q+'.breakSpeed','only glass, crystal and ice can fracture');
+        number(config.breakSpeed,q+'.breakSpeed',1,4096);
+      }
+    }
+    if (rule.physics && rule.state!==undefined) fail(p+'.state','choose physics or a timed state on this layer');
+    if (rule.react!==undefined) boolean(rule.react,p+'.react');
+    if (rule.state!==undefined) {
+      const q=p+'.state', state=object(rule.state,q,['kind','from','to','start','duration','repeat']);
+      const kinds=medium ? ['crack'] : STATES;
+      if ((medium && rule.type!=='glass') || !kinds.includes(state.kind)) fail(q+'.kind',medium ? 'only glass supports crack' : 'expected '+kinds.join(', '));
+      for (const k of ['from','to']) if (state[k]!==undefined) number(state[k],q+'.'+k,0,1);
+      if (state.start!==undefined) integer(state.start,q+'.start',0,15360000);
+      if (state.duration!==undefined) integer(state.duration,q+'.duration',1,15360000);
+      if (state.repeat!==undefined) boolean(state.repeat,q+'.repeat');
+    }
+    if (rule.bevel !== undefined) integer(rule.bevel,p+'.bevel',0,32);
+    if (rule.detail !== undefined) number(rule.detail,p+'.detail',0,1);
+    if (rule.strength !== undefined) number(rule.strength,p+'.strength',0,1);
+    if (rule.refraction !== undefined) integer(rule.refraction,p+'.refraction',0,2);
+    if (rule.period !== undefined) integer(rule.period,p+'.period',0,60000);
+    if (rule.paintSurface !== undefined) boolean(rule.paintSurface,p+'.paintSurface');
+    if (rule.surfaceY !== undefined) integer(rule.surfaceY,p+'.surfaceY');
+    if (rule.affects !== undefined) {
+      const targets = list(rule.affects,p+'.affects',64);
+      if (!targets.length || new Set(targets).size !== targets.length) fail(p+'.affects','expected distinct layer names');
+      for (const other of targets) {
+        ref(other,p+'.affects');
+        if (other === key) fail(p+'.affects','a medium cannot affect itself');
+      }
+    }
+    const settings = finish ? { bevel:5, detail:.32, strength:1, ...rule } : surfaceSettings(rule);
+    settings.autoPeriod = rule.period===undefined && (rule.react || (spec.materialStyle && medium && rule.type!=='glass'));
+    if (rule.tint !== undefined) {
+      settings.tint = parseColor(rule.tint,spec.palette,p+'.tint');
+      if (settings.tint[3] !== 255) fail(p+'.tint','use an opaque tint and adjust strength');
+    }
+    return settings;
+  });
+}
+
+function readDepth(spec) {
+  if (spec.depth === undefined) return null;
+  const path = 'project.depth', names = new Set(), protectedBy = new Map();
+  const known = new Set(spec.frames.flatMap(frame => Array.isArray(frame?.layers) ? frame.layers.map(l => l?.name) : []));
+  const ref = (key, p) => {
+    if (!known.has(name(key, p))) fail(p, `unknown layer "${key}"`);
+    names.add(key);
+  };
+  const lists = ['inFrontOf', 'behind', 'protectFrom', 'allowCoverBy'];
+  object(spec.depth, path);
+  const byName = definitions(spec.depth, path, (rule, p) => {
+    const key = p.slice(path.length + 1);
+    ref(key, p);
+    object(rule, p, ['requireVisible', ...lists]);
+    if (rule.requireVisible !== undefined) boolean(rule.requireVisible, `${p}.requireVisible`);
+    if (rule.allowCoverBy !== undefined && !rule.requireVisible) fail(`${p}.allowCoverBy`, 'needs requireVisible set to true');
+    for (const field of lists) {
+      if (rule[field] === undefined) continue;
+      const where = `${p}.${field}`, values = list(rule[field], where, 64);
+      if (!values.length || values.length !== new Set(values).size) fail(where, 'expected one or more distinct layer names');
+      for (const other of values) {
+        ref(other, where);
+        if (other === key) fail(where, 'a layer cannot reference itself');
+        if (field === 'protectFrom') {
+          if (!protectedBy.has(other)) protectedBy.set(other, new Set());
+          protectedBy.get(other).add(key);
+        }
+      }
+    }
+    return rule;
+  });
+  return { names, byName, protectedBy, watch: [...byName.values()].some(r => r.requireVisible) };
+}
+
+export function previewDepth(frame, options) {
+  return showDepth(frame, options, blend);
+}
+
+export function renderProject(spec, options = {}, Origins) {
+  return renderFrames(spec, options, null, false, Origins);
+}
+
+// Large FX reviews consume independent drawing operations as they are painted. Each visit
+// borrows its canvas until the next frame. A trimmed sheet or a frame that might read another
+// needs the complete images for validation and uses the ordinary renderer.
+export function visitEffectFrames(spec, visit) {
+  const safe = Array.isArray(spec?.frames) && !spec.sheet?.trim && spec.frames.every(frame =>
+    isObject(frame) && frame.from === undefined && frame.layers === undefined &&
+    (frame.ops === undefined || (Array.isArray(frame.ops) && frame.ops.every(op =>
+      isObject(op) && ['stamp', 'grid', 'line', 'pixel'].includes(op.op)))));
+  if (!safe) {
+    renderProject(spec).frames.forEach((frame, i) => visit(frame.data, i));
+    return;
+  }
+  renderFrames(spec, {}, visit);
+}
+
+// Generated grid and tile frames can be checked without painting. Each source cell, transform and
+// work charge is validated before drawing, and an untrimmed atlas depends only on dimensions.
+export function validateCompiledGrids(spec) {
+  const checkGrids = !spec?.sheet?.trim && Array.isArray(spec?.frames) &&
+    spec.frames.every(frame => isObject(frame) && Object.keys(frame).every(key => ['name', 'duration', 'palette', 'tile', 'ops'].includes(key)) &&
+      (frame.ops === undefined || (Array.isArray(frame.ops) && frame.ops.every(op =>
+        op?.op === 'grid' || op?.op === 'stamp' || op?.op === 'autotile' || op?.op === 'text' || op?.op === 'rect' ||
+        (op?.op === 'copy' && typeof op.symbol === 'string' && op.from === undefined)))));
+  renderFrames(spec, {}, null, checkGrids);
+}
+
+export { validateCompiledGrids as validateCompiledTiles };
+
+// Keep the per-pixel loop separate from frame validation. Ordinary renders need
+// neither ownership nor cell-size tracking, even on a frame with many layers.
+function compositeLayer(data, origins, pixels, layerOrigins, bounds, width, height, lx, ly, opacity, clip, lp) {
+  for (let y = bounds[1]; y <= bounds[3]; y++) for (let x = bounds[0]; x <= bounds[2]; x++) {
+    const tx = x + lx, ty = y + ly, i = (y * width + x) * 4;
+    if (!pixels[i + 3]) continue;
+    if (tx >= 0 && tx < width && ty >= 0 && ty < height) {
+      const to = (ty * width + tx) * 4;
+      if (pixels[i + 3] === 255 && opacity === 1) {
+        data[to] = pixels[i]; data[to + 1] = pixels[i + 1]; data[to + 2] = pixels[i + 2]; data[to + 3] = 255;
+        origins.set(to / 4, layerOrigins.mask?.[i / 4]);
+      } else origins.paint(data, to, pixels.subarray(i, i + 4), opacity, layerOrigins.mask?.[i / 4]);
+    } else clip(lp);
+  }
+}
+
+// Defer the extra native draw until a screen view is requested. A single
+// anonymous list has no markers or layers and cannot request another local draw.
+function localTexture(grid, spec, bounds, opacity, fallback) {
+  const {width, height, stableRims} = spec;
+  const palette = {...spec.palette}, ops = structuredClone(grid.ops);
+  const crop = [Math.max(0, bounds[0]-1), Math.max(0, bounds[1]-1),
+    Math.min(width-1, bounds[2]+1), Math.min(height-1, bounds[3]+1)];
+  let saved;
+  return () => {
+    if (saved) return saved;
+    try {
+      const p = renderProject({ version:1, name:'local', width, height, palette, stableMotion:true,
+        stableRims, frames:[{ name:'local', ops }] });
+      saved = texture(p.frames[0].data, width, crop, grid.dx, grid.dy, opacity);
+    } catch (error) {
+      // A legal input coordinate can cross the coordinate limit after a shift.
+      if (!(error instanceof PixelError)) throw error;
+      saved = fallback;
+    }
+    return saved;
+  };
+}
+
+function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendOrigins, learning = null, motion = null, probe = null) {
+  object(options, 'render', ['layers', 'stats', 'owners', 'widths', 'depth', 'jitter', 'normals']);
+  if (options.normals !== undefined) boolean(options.normals,'render.normals');
+  if (options.jitter !== undefined) boolean(options.jitter, 'render.jitter');
+  if (options.depth !== undefined) boolean(options.depth, 'render.depth');
+  if (options.widths !== undefined) boolean(options.widths, 'render.widths');
   if (options.stats !== undefined) boolean(options.stats, 'render.stats');
   if (options.owners !== undefined) boolean(options.owners, 'render.owners');
   if (options.layers !== undefined) {
@@ -504,10 +811,90 @@ export function renderProject(spec, options = {}) {
     const known = new Set(spec.frames.flatMap(f => (f.layers ?? []).map(l => l.name).filter(Boolean)));
     for (const ref of options.layers) if (typeof ref !== 'string' || !known.has(ref)) fail('render.layers', `unknown layer ${JSON.stringify(ref)}`);
     const isolated = structuredClone(spec); isolated.background = 'transparent';
-    for (const frame of isolated.frames) { delete frame.ops; delete frame.pixels; frame.layers = (frame.layers ?? []).filter(layer => options.layers.includes(layer.name)); }
-    return renderProject(isolated, { ...(options.stats && { stats: true }), ...(options.owners && { owners: true }) });
+    const rules = readDepth(spec);
+    for (const frame of isolated.frames) {
+      delete frame.ops; delete frame.pixels;
+      const layers = frame.layers ?? [];
+      frame.layers = layerOrder(layers, rules, 'render.layers', fail).map(i => layers[i]).filter(layer => options.layers.includes(layer.name));
+    }
+    if (isolated.materials) isolated.materials = retainedMaterials(isolated.materials, isolated.frames);
+    if (rules) {
+      // The full recipe already resolved the order. Only masks between selected layers still apply.
+      isolated.depth = {};
+      for (const [key, rule] of rules.byName) {
+        const protectFrom = rule.protectFrom?.filter(ref => options.layers.includes(ref));
+        if (options.layers.includes(key) && protectFrom?.length) isolated.depth[key] = { protectFrom };
+      }
+    }
+    return renderProject(isolated, { ...options, layers: undefined }, Origins);
   }
   const { projectName, width, height, palette, ramps, background, projectAnchor, symbols } = readProject(spec);
+  const sourceRecipe=spec;
+  const original = spec.frames, references = new Map(), turns = new WeakMap();
+  const display = !learning && !checkGrids && !visit && !probe;
+  let groups = learning?.groups;
+  if (!learning && (spec.stableMotion || spec.stableRims || options.jitter)) {
+    let count = 0;
+    const frames = spec.frames.map((f,i) => {
+      const path = `project.frames[${i}]`;
+      object(f, path);
+      for (const key of ['groups','points']) if (f[key] !== undefined) {
+        object(f[key], path+'.'+key);
+        if (Object.keys(f[key]).length > 64) fail(path+'.'+key, 'at most 64 entries per frame');
+      }
+      list(f.layers ?? [], path+'.layers', 64);
+      const check = (item,p) => {
+        object(item,p);
+        list(item.ops ?? [],p+'.ops');
+        count += item.ops?.length ?? 0;
+        if (count > 20000) fail(p, 'project exceeds 20,000 drawing operations');
+      };
+      check(f,path);
+      (f.layers ?? []).forEach((l,j) => check(l,`${path}.layers[${j}]`));
+      return { name: name(f.name, path+'.name'), duration: integer(f.duration ?? 100, path+'.duration',1,60000) };
+    });
+    const playback = isStills(spec) ? {} : readAnimations(spec, frames);
+    if (spec.stableRims) groups = rimGroups(frames.length, playback);
+    if (spec.stableMotion || options.jitter) {
+      motion = motionPlan(spec, playback, fail);
+      spec = motion.spec;
+    }
+  }
+  const depthRules = readDepth(spec), visibility = [];
+  const materials = learning ? null : readMaterials(spec);
+  const style = !learning && (materials || spec.materialStyle!==undefined) ? readStyle(spec) : null;
+  let clocks, feedback, physics=probe?.physics;
+  if (materials && [...materials.values()].some(m=>m.physics || m.react || m.autoPeriod || m.state || FINISHES.includes(m.type))) {
+    const track=spec.frames.map((f,i)=>{
+      const p=`project.frames[${i}]`;
+      object(f,p);
+      return { name:name(f.name,p+'.name'),duration:integer(f.duration ?? 100,p+'.duration',1,60000) };
+    });
+    clocks=materialClocks(isStills(spec) ? {} : readAnimations(spec,track),track);
+    // Advance object states before measuring water and smoke. Their dry
+    // pass must see receding material, including at translated positions.
+    const bodies = !probe && physicsProbe(materials,width,height,fail);
+    if (bodies) {
+      renderFrames(sourceRecipe, {}, null, false, BlendOrigins, null, null, bodies);
+      physics=bodies.finish(clocks,track);
+    }
+    const dry = !probe && contactProbe(materials,width,height,fail);
+    if (dry) {
+      dry.physics=physics;
+      renderFrames(sourceRecipe, {}, null, false, BlendOrigins, null, null, dry);
+      feedback=dry.finish(clocks);
+    }
+  }
+  const capture = options.depth || (depthRules?.watch && !learning) || depthRules?.protectedBy.size;
+  // Learn rims and optional local motion samples once, before any playback.
+  // All frames read the same immutable reference, including at the loop seam.
+  const linePixels = spec.stableRims ? paintLine : traceLine;
+  const rules = new Map(), inkSamples = options.widths ? [] : null;
+  if ((spec.stableRims || spec.stableMotion) && !learning && !checkGrids) {
+    const pools = new Map();
+    renderFrames(spec, {}, null, false, BlendOrigins, { pools, groups }, spec.stableMotion ? motion : null);
+    if (spec.stableRims) for (const [part,rule] of rimRules(pools)) rules.set(part,rule);
+  }
   const parts = definitions(spec.parts, 'project.parts', (value, path) => readPart(value, path, palette));
   const tracks = definitions(spec.scaleTracks, 'project.scaleTracks', readTrack);
   // Rectangles, ellipses and dither or shade regions may overhang the canvas: up to 512 pixels, or twice the canvas's
@@ -536,7 +923,11 @@ export function renderProject(spec, options = {}) {
   const checked = run => { try { return run(); } catch (error) { throw noted.length && !error.errors ? together(error) : error; } };
   // Clipping is counted per source location so an agent can find the operation that overhangs.
   const clipped = new Map();
-  const clip = (path, pixels = 1) => clipped.set(path, (clipped.get(path) ?? 0) + pixels);
+  let clippedSamples = 0;
+  const clip = (path, pixels = 1, painted = true) => {
+    if (painted) clippedSamples += pixels;
+    clipped.set(path, (clipped.get(path) ?? 0) + pixels);
+  };
   // Outlines that found nothing in their buffer to surround, by the operation's path.
   const hollow = [];
   // Frames that set a palette and draw nothing of their own, as [name, the frame continued or undefined]: a frame
@@ -588,9 +979,12 @@ export function renderProject(spec, options = {}) {
     if (lost) clip(path, lost);
     for (let px = first; px <= last; px++) paint(px, row);
   }
+  const bandScratch = {};
   // Operations draw in list order; ground-sorted layers draw far to near and ties keep list order.
   // A part layer paints its transformed geometry first, then any canvas-space operations.
   function drawOps(data, ops, path, origins, bounds = null, sorted = false, instance = null) {
+    // All operations in this list draw with the same frame or layer palette.
+    let colours;
     // Conservative dirty bounds, including writes later erased. Global operations still see the complete buffer.
     const touch = (x, y) => {
       if (!bounds) return;
@@ -600,22 +994,31 @@ export function renderProject(spec, options = {}) {
       if (y > bounds[3]) bounds[3] = y;
     };
     if (instance) {
-      const { shapes, scale, dx, dy, signX, signY } = instance;
+      const { shapes, scale, dx, dy, signX, signY, residual } = instance;
+      const projected = residual && (residual.some(Boolean) || !scale.every(Number.isInteger));
       for (const shape of shapes) {
         if (++operationCount > 20000) fail(instance.path, 'project exceeds 20,000 drawing operations');
         const c = color(shape.color, instance.path);
-        const points = shape.points.map(([x, y]) => [Math.round(x * scale[0]), Math.round(y * scale[1])]);
+        const points = shape.points.map(([x,y]) => projected
+          ? [signX * x * scale[0] + residual[0], signY * y * scale[1] + residual[1]]
+          : [Math.round(x * scale[0]), Math.round(y * scale[1])]);
         const paint = (x, y) => {
           if (c[3]) touch(x, y);
           origins.paint(data, (y * width + x) * 4, c);
         };
-        const span = (row, left, right) => paintSpan(dy + signY * row, dx + (signX > 0 ? left : -right), dx + (signX > 0 ? right : -left), instance.path, paint);
-        if (points.length === 1) span(points[0][1], points[0][0], points[0][0]);
-        else if (points.length === 2) traceLine(...points[0], ...points[1], (x, y) => span(y, x, x));
+        const span = projected
+          ? (row, left, right) => paintSpan(dy + row, dx + left, dx + right, instance.path, paint)
+          : (row, left, right) => paintSpan(dy + signY * row, dx + (signX > 0 ? left : -right), dx + (signX > 0 ? right : -left), instance.path, paint);
+        const dot = (x,y) => span(y,x,x);
+        if (points.length === 1) dot(Math.round(points[0][0]), Math.round(points[0][1]));
+        else if (points.length === 2 && projected) sampledLine(points,dot);
+        else if (points.length === 2) linePixels(...points[0], ...points[1], dot);
         else polygonSpans(points, shape.filled, spend, span);
       }
     }
     list(ops, path);
+    const bands = spec.stableMotion && !checkGrids && !sorted && !instance
+      ? paintBands(ops, data, width, bandScratch) : null;
     const order = ops.map((_, index) => index), refused = new Set();
     if (sorted) {
       // An operation a sorted layer cannot take is noted like any other broken one, before the layer draws, and
@@ -626,23 +1029,27 @@ export function renderProject(spec, options = {}) {
       });
       order.sort((a, b) => rows[a] - rows[b] || a - b);
     }
+    // Stamps in a particle frame use the same field names. Read each operation
+    // as it is drawn and share the table for this list.
+    const transform = ['scale', 'flipX', 'flipY', 'rotate'];
+    let fields;
     for (const index of order) {
       // A budget, not a broken operation: it stops the check, joined to whatever was noted before it.
       if (++operationCount > 20000) fail(path, 'project exceeds 20,000 drawing operations');
       if (refused.has(index)) continue;
       const p = `${path}[${index}]`;
-      try { drawOp(ops[index], p); } catch (error) { note(error, p); }
+      try { drawOp(ops[index], p, index+1); } catch (error) { note(error, p); }
     }
-    function drawOp(op, p) {
+    bands?.finish();
+    function drawOp(op, p, id) {
       object(op, p);
-      const transform = ['scale', 'flipX', 'flipY', 'rotate'];
-      const fields = {
+      fields ??= {
         pixel: ['x', 'y', 'color', 'ground'], rect: ['x', 'y', 'w', 'h', 'color', 'filled', 'ground'],
         ellipse: ['x', 'y', 'w', 'h', 'color', 'filled', 'ground'], line: ['x', 'y', 'x2', 'y2', 'color', 'ground'],
         polygon: ['x', 'y', 'points', 'color', 'filled', 'ground'],
         clear: ['x', 'y', 'w', 'h'], fill: ['x', 'y', 'color'],
         grid: ['x', 'y', 'rows', ...transform, 'remap', 'ground'],
-        stamp: ['x', 'y', 'symbol', ...transform, 'remap', 'ground'], replace: ['from', 'to'],
+        stamp: ['x', 'y', 'symbol', ...transform, 'remap', 'ground', 'turn'], replace: ['from', 'to'],
         text: ['x', 'y', 'text', 'color', 'align', 'spacing', 'lineHeight', ...transform, 'ground'],
         copy: ['x', 'y', 'from', 'symbol', 'sx', 'sy', 'w', 'h', ...transform, 'remap', 'ground'],
         autotile: ['x', 'y', 'symbol', 'mask', 'mode', 'remap', 'ground'],
@@ -657,22 +1064,30 @@ export function renderProject(spec, options = {}) {
       object(op, p, ['op', ...fields[op.op]]);
       if (op.ground !== undefined && !sorted) fail(`${p}.ground`, 'ground orders a layer with sort "ground"; set sort on this layer, or remove ground');
       const x = integer(op.x ?? 0, `${p}.x`), y = integer(op.y ?? 0, `${p}.y`);
+      let coverage;
       const put = (px, py, c, erase = false, mixed = false) => {
-        if (px < 0 || py < 0 || px >= width || py >= height) { clip(p); return; }
+        if (px < 0 || py < 0 || px >= width || py >= height) { clip(p, 1, !erase && c[3]); return; }
         const at = (py * width + px) * 4;
+        if (bands && c[3]) bands.mark(at / 4, c[3] === 255 ? id : -id, coverage?.(px-x));
         if (!erase && c[3]) touch(px, py);
         if (erase) { data.fill(0, at, at + 4); origins.set(at / 4, false); }
-        else origins.paint(data, at, c, 1, mixed);
+        else if (c[3] === 255) {
+          // An opaque sample replaces all four channels, including a copied pixel's blend provenance.
+          data[at] = c[0]; data[at + 1] = c[1]; data[at + 2] = c[2]; data[at + 3] = 255;
+          origins.set(at / 4, mixed);
+        } else origins.paint(data, at, c, 1, mixed);
       };
       // Palette characters, optionally remapped to other palette keys or colors for this operation only.
       const paletteSampler = () => {
+        if (op.remap === undefined) {
+          colours ??= Object.create(null);
+          return char => char === '.' || char === ' ' ? null : (colours[char] ??= color(char, `${p}.rows`));
+        }
         const remap = new Map(), cache = new Map();
-        if (op.remap !== undefined) {
-          object(op.remap, `${p}.remap`);
-          for (const [char, value] of Object.entries(op.remap)) {
-            if (char.length !== 1 || char === '.' || char === ' ') fail(`${p}.remap.${char}`, 'remap keys are single grid characters other than dot or space');
-            remap.set(char, color(value, `${p}.remap.${char}`));
-          }
+        object(op.remap, `${p}.remap`);
+        for (const [char, value] of Object.entries(op.remap)) {
+          if (char.length !== 1 || char === '.' || char === ' ') fail(`${p}.remap.${char}`, 'remap keys are single grid characters other than dot or space');
+          remap.set(char, color(value, `${p}.remap.${char}`));
         }
         return char => {
           if (char === '.' || char === ' ') return null;
@@ -689,6 +1104,8 @@ export function renderProject(spec, options = {}) {
         const rotate = integer(op.rotate ?? 0, `${p}.rotate`, 0, 270);
         if (rotate % 90) fail(`${p}.rotate`, 'expected 0, 90, 180 or 270 degrees clockwise');
         spend(w * h * scale * scale);
+        if (checkGrids) return;
+        if (origins.sizes) origins.side = scale;
         const [dx, dy] = shift({ scale, rotate, flipY }), left = x + dx, top = y + dy;
         for (let gy = 0; gy < h; gy++) for (let gx = 0; gx < w; gx++) {
           const c = sample(gx, gy);
@@ -700,6 +1117,7 @@ export function renderProject(spec, options = {}) {
           const mixed = mixedAt?.(gx, gy);
           for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) put(left + px * scale + sx, top + py * scale + sy, c, false, mixed);
         }
+        if (origins.sizes) origins.side = 1;
       };
       // The canvas-anchored threshold field shared by dither and shade: a region from x/y (to the canvas edge unless w/h
       // say otherwise), a density or [from, to] ramp along a direction, and a pattern. The returned function visits
@@ -743,6 +1161,7 @@ export function renderProject(spec, options = {}) {
         if (!Number.isInteger(tile) || tile % 2 || grid.height !== tile * 3) fail(where, 'an autotile template is two tiles wide and three tall, with an even tile size');
         const pieces = tilePieces(mode, mask), q = tile / 2;
         spend(tile * tile);
+        if (checkGrids) return;
         for (const [position, [ox, oy]] of [['tl', [0, 0]], ['tr', [q, 0]], ['bl', [0, q]], ['br', [q, q]]]) {
           if (!pieces[position]) continue;
           const [sx, sy] = templatePiece(tile, pieces[position].from, pieces[position].piece);
@@ -755,7 +1174,36 @@ export function renderProject(spec, options = {}) {
         const c = op.op === 'clear' ? [0, 0, 0, 0] : color(op.color, `${p}.color`);
         const filled = op.filled === undefined ? true : boolean(op.filled, `${p}.filled`);
         spend(w * h);
+        if (checkGrids) return;
         const inside = (i, j) => ((i + .5 - w / 2) / (w / 2)) ** 2 + ((j + .5 - h / 2) / (h / 2)) ** 2 <= 1;
+        if (!bands && filled && (c[3] === 255 || op.op === 'clear') && w * h >= 256) {
+          const middle = Math.ceil(w / 2), words = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+          // Reading and writing the same four bytes as a word also works on a big-endian engine.
+          const ink = new Uint32Array(Uint8Array.from(c).buffer)[0];
+          for (let j = 0; j < h; j++) {
+            let inset = 0;
+            if (op.op === 'ellipse') {
+              // The original pixel-centre test is monotone up to the middle and symmetric beyond it.
+              let high = middle;
+              while (inset < high) {
+                const mid = (inset + high) >>> 1;
+                if (inside(mid, j)) high = mid; else inset = mid + 1;
+              }
+              if (inset === middle) continue;
+            }
+            const py = y + j, span = w - 2 * inset;
+            const left = Math.max(0, x + inset), right = Math.min(width, x + w - inset);
+            const drawn = py < 0 || py >= height ? 0 : Math.max(0, right - left);
+            if (drawn < span) clip(p, span - drawn, c[3]);
+            if (!drawn) continue;
+            const first = py * width + left;
+            words.fill(ink, first, first + drawn);
+            origins.mask?.fill(0, first, first + drawn);
+            origins.sizes?.fill(0, first, first + drawn);
+            if (c[3]) { touch(left, py); touch(right - 1, py); }
+          }
+          return;
+        }
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
           const draw = op.op === 'ellipse'
             ? inside(i, j) && (filled || !inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1))
@@ -765,17 +1213,62 @@ export function renderProject(spec, options = {}) {
       } else if (op.op === 'line') {
         const x2 = integer(op.x2, `${p}.x2`), y2 = integer(op.y2, `${p}.y2`), c = color(op.color, `${p}.color`);
         spend(Math.max(Math.abs(x2 - x), Math.abs(y2 - y)) + 1);
-        traceLine(x, y, x2, y2, (px, py) => put(px, py, c));
+        const curve = motion?.paths.get(op);
+        const mark = (px,py) => put(px,py,c);
+        if (curve) sampledLine(curve,mark);
+        else linePixels(x,y,x2,y2,mark);
       } else if (op.op === 'polygon') {
         const points = polygonPoints(op, p);
         const c = color(op.color, `${p}.color`), filled = boolean(op.filled ?? true, `${p}.filled`);
         const paint = (px, py) => put(px, py, c);
-        polygonSpans(points, filled, spend, (row, left, right) => paintSpan(row + y, left + x, right + x, p, paint));
+        const prepare = bands && filled && c[3] === 255
+          ? (row, sides, cuts) => { coverage = coverageRow(row, sides, cuts); } : undefined;
+        // A traced edge can miss a quadrant in the adjacent column. Count
+        // its coverage without painting there, even across a one-cell gap
+        // between spans. Never advance the crossing cursor twice for a cell.
+        let last;
+        const cover = (px, py) => {
+          const i = py * width + px;
+          if (px < 0 || px >= width || py < 0 || py >= height || i === last) return;
+          bands.cover(i, coverage(px-x));
+          last = i;
+        };
+        polygonSpans(motion?.paths.get(op) ?? points, filled, spend, (row, left, right) => {
+          if (coverage) cover(left+x-1, row+y);
+          paintSpan(row+y, left+x, right+x, p, paint);
+          if (coverage) cover(right+x+1, row+y);
+        }, prepare);
       } else if (op.op === 'grid' || op.op === 'stamp') {
         if (op.op === 'stamp' && typeof op.symbol !== 'string') fail(`${p}.symbol`, 'expected a string naming a symbol');
         const grid = op.op === 'grid' ? readRows(op.rows, `${p}.rows`, palette) : symbols[op.symbol];
         if (!grid) fail(`${p}.symbol`, `unknown symbol ${JSON.stringify(op.symbol)}`);
         const sample = paletteSampler();
+        if (op.turn !== undefined) {
+          object(op.turn, p+'.turn', ['source','angle','pivot','at','flipX']);
+          const source = symbols[name(op.turn.source,p+'.turn.source')];
+          if (!source) fail(p+'.turn.source','expected the original symbol of this turn');
+          if (op.rotate || op.flipY || (op.scale ?? 1) !== 1 || ops.length !== 1 || instance)
+            fail(p+'.turn','a turned stamp needs its own layer without another transform');
+          const turn = { angle:integer(op.turn.angle,p+'.turn.angle',-360,360),
+            pivot:point(op.turn.pivot,p+'.turn.pivot'), at:point(op.turn.at,p+'.turn.at'),
+            flipX:boolean(op.turn.flipX ?? false,p+'.turn.flipX') };
+          const {width:w,height:h,rows} = source;
+          if (op.flipX) {
+            turn.pivot[0] = w - 1 - turn.pivot[0];
+            turn.at[0] = grid.width - 1 - turn.at[0];
+            turn.angle = -turn.angle;
+            turn.flipX = !turn.flipX;
+          }
+          spend(w*h);
+          if (display) {
+            const pixels = new Uint8ClampedArray(w*h*4);
+            for (let j=0;j<h;j++) for (let i=0;i<w;i++) {
+              const c = sample(rows[j][turn.flipX ? w-1-i : i]);
+              if (c) pixels.set(c,4*(j*w+i));
+            }
+            turns.set(op, { pixels,w,h,turn });
+          }
+        }
         drawCells(grid.width, grid.height, (gx, gy) => sample(grid.rows[gy][gx]));
       } else if (op.op === 'text') {
         // Text in the built-in font. x is the block's left edge, its centre or its right edge, by `align`; y is the
@@ -904,7 +1397,8 @@ export function renderProject(spec, options = {}) {
         const diagonal = boolean(op.diagonal ?? false, `${p}.diagonal`), position = op.position ?? 'outside';
         if (!['outside', 'inside', 'middle'].includes(position)) fail(`${p}.position`, 'expected outside, inside or middle');
         const size = integer(op.width ?? 1, `${p}.width`, 1, 8);
-        let around = diagonal ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[0, -1], [-1, 0], [1, 0], [0, 1]];
+        const square = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+        let around = diagonal ? square : [[0, -1], [-1, 0], [1, 0], [0, 1]];
         if (op.directions !== undefined) {
           const rows = list(op.directions, `${p}.directions`, 3);
           if (rows.length !== 3 || rows.some(row => typeof row !== 'string' || !/^[x.]{3}$/.test(row)) || rows[1][1] !== '.' || !rows.join('').includes('x')) fail(`${p}.directions`, 'expected three rows of three x or . characters, with a . in the centre and at least one x');
@@ -917,19 +1411,25 @@ export function renderProject(spec, options = {}) {
         const within = (px, py) => px >= 0 && py >= 0 && px < width && py < height;
         const outer = position === 'inside' ? 0 : position === 'outside' ? size : Math.ceil(size / 2);
         const inner = position === 'outside' ? 0 : position === 'inside' ? size : Math.floor(size / 2);
+        // A diagonal advances 1/√2 pixels per cross and 2/√2 per square.
+        // Mix them to approximate a round pen. Explicit kernels stay exact.
+        const round = spec.stableRims && op.diagonal === undefined && op.directions === undefined;
+        const kernel = (ring, count) => round && ring < Math.round(count * (Math.SQRT2 - 1)) ? square : around;
         const grown = solid.slice(), open = solid.map(v => 1 - v);
         for (let ring = 0; ring < outer; ring++) {
+          const neighbours = kernel(ring, outer);
           const next = [];
           for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) {
-            if (!grown[py * width + px] && around.some(([dx, dy]) => within(px - dx, py - dy) && grown[(py - dy) * width + px - dx])) next.push(py * width + px);
+            if (!grown[py * width + px] && neighbours.some(([dx, dy]) => within(px - dx, py - dy) && grown[(py - dy) * width + px - dx])) next.push(py * width + px);
           }
           for (const i of next) { grown[i] = 1; paint[i] = 1; }
         }
         // The canvas edge does not count as transparent, so a shape cut by the canvas gets no line there.
         for (let ring = 0; ring < inner; ring++) {
+          const neighbours = kernel(ring, inner);
           const next = [];
           for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) {
-            if (solid[py * width + px] && !open[py * width + px] && around.some(([dx, dy]) => within(px + dx, py + dy) && open[(py + dy) * width + px + dx])) next.push(py * width + px);
+            if (solid[py * width + px] && !open[py * width + px] && neighbours.some(([dx, dy]) => within(px + dx, py + dy) && open[(py + dy) * width + px + dx])) next.push(py * width + px);
           }
           for (const i of next) { open[i] = 1; paint[i] = 1; }
         }
@@ -1026,7 +1526,29 @@ export function renderProject(spec, options = {}) {
     }
   }
   let elapsed = 0;
+  let borrowed = checkGrids ? new Uint8ClampedArray(0) : null;
   const frames = checked(() => spec.frames.map((frame, index) => {
+    const metrics = inkSamples && new Map();
+    if (metrics) inkSamples.push(metrics);
+    function readInk(data, bounds, key, ops) {
+      // A nested polygon painting or changing cel, never a static stamp,
+      // tile field, hand-authored grid, nor an explicit outline operation.
+      const cel = ops?.length === 1 && ops[0]?.op === 'stamp';
+      const eligible = cel || (ops?.[0]?.op === 'polygon' &&
+        ops.slice(1).some(o => o?.op === 'polygon') && !ops.some(o => o?.op === 'outline'));
+      if (!metrics && !eligible) return;
+      const id = eligible && groups && `${groups[index]}:${cel ? 'stamp' : 'paint'}:${key}`;
+      const rule = id && rules.get(id);
+      if (!metrics && !learning && !rule) return;
+      let pool;
+      if (id && learning) {
+        if (!learning.pools.has(id)) learning.pools.set(id, { votes: new Map(), cel, stamp: ops[0].symbol });
+        pool = learning.pools.get(id);
+        if (!cel || pool.stamp !== ops[0].symbol) pool.painted = true;
+      }
+      const sample = sampleInk(data, width, bounds, pool, rule, metrics);
+      if (sample) metrics.set(key, sample);
+    }
     const p = `project.frames[${index}]`;
     // A field a frame doesn't have is noted like a broken operation and the frame is read without it, so the same
     // reply still names what else is wrong: another frame's operations, an animation that lists a missing frame.
@@ -1038,6 +1560,8 @@ export function renderProject(spec, options = {}) {
     const duration = integer(frame.duration ?? 100, `${p}.duration`, 1, 60000);
     const time = integer(frame.time ?? elapsed, `${p}.time`, 0, trackLimit);
     elapsed += duration;
+    const clock=clocks?.[index], history=feedback?.[index];
+    const materialTime=frame.time ?? clock?.time ?? time;
     if (frame.groups !== undefined) {
       object(frame.groups, `${p}.groups`);
       if (Object.keys(frame.groups).length > 64) fail(`${p}.groups`, 'at most 64 layer groups per frame');
@@ -1059,16 +1583,18 @@ export function renderProject(spec, options = {}) {
       points = Object.fromEntries(Object.entries(frame.points).map(([key, value]) => [name(key, `${p}.points.${key}`), point(value, `${p}.points.${key}`)]));
     }
     const tile = frame.tile === undefined ? null : tileFacts(frame.tile, `${p}.tile`, width, height);
-    let data = new Uint8ClampedArray(width * height * 4), owner = ownerNames && new Uint16Array(width * height);
-    let origins = new BlendOrigins(width * height);
+    let normals = options.normals ? new Uint8ClampedArray(width*height*4) : null;
+    let data = borrowed ? borrowed.fill(0) : new Uint8ClampedArray(width * height * 4), owner = ownerNames && new Uint16Array(width * height);
+    let origins = new Origins(width * height);
     taken = new Set();
     if (frame.from !== undefined) {
       if (typeof frame.from !== 'string' || !rendered.has(frame.from)) fail(`${p}.from`, 'must name an earlier frame');
       take(rendered.get(frame.from));
       data.set(rendered.get(frame.from).data);
-      origins = new BlendOrigins(width * height, rendered.get(frame.from).blendMask);
+      if (normals) normals.set(rendered.get(frame.from).normals);
+      origins = new Origins(width * height, rendered.get(frame.from).blendMask, rendered.get(frame.from).cellSizes);
       owner?.set(rendered.get(frame.from).owners);
-    } else if (background.some(Boolean)) {
+    } else if (!checkGrids && background.some(Boolean)) {
       fillColor(data, background);
       if (owner && background[3]) owner.fill(ownerId('background'));
     }
@@ -1080,21 +1606,31 @@ export function renderProject(spec, options = {}) {
     const wrap = boolean(frame.wrap ?? false, `${p}.wrap`);
     if (dx || dy || flipX || flipY) {
       const transformed = new Uint8ClampedArray(data.length), moved = owner && new Uint16Array(owner.length);
-      const movedOrigins = new BlendOrigins(width * height);
+      const movedOrigins = new Origins(width * height);
+      const turned = normals && new Uint8ClampedArray(normals.length);
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
         let px = (flipX ? width - 1 - x : x) + dx, py = (flipY ? height - 1 - y : y) + dy;
         if (wrap) { px = ((px % width) + width) % width; py = ((py % height) + height) % height; }
         if (px >= 0 && py >= 0 && px < width && py < height) {
           transformed.set(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4), (py * width + px) * 4);
           if (moved) moved[py * width + px] = owner[y * width + x];
+          if (turned && normals[(y*width+x)*4+3]) {
+            const at = (y*width+x)*4, to = (py*width+px)*4;
+            turned.set(normals.subarray(at,at+4),to);
+            if (flipX) turned[to] = 256-turned[to];
+            if (flipY) turned[to+1] = 256-turned[to+1];
+          }
           if (origins.mask?.[y * width + x]) movedOrigins.set(py * width + px, true);
+          if (origins.sizes) movedOrigins.sizes[py * width + px] = origins.sizes[y * width + x];
         } else if (data[(y * width + x) * 4 + 3]) clip(`${p}.translate`);
       }
-      data = transformed; owner = moved; origins = movedOrigins;
+      data = transformed; owner = moved; origins = movedOrigins; normals = turned;
     }
     // Frame operations may draw anywhere and erase: what they changed is theirs.
     const unchanged = owner && frame.ops?.length ? data.slice() : null;
     drawOps(data, frame.ops ?? [], `${p}.ops`, origins);
+    if ((learning || rules.size || metrics) && frame.ops?.length && !background[3] && frame.from === undefined)
+      readInk(data,[0,0,width-1,height-1],'frame.ops',frame.ops);
     if (unchanged) {
       const id = ownerId('frame.ops');
       for (let at = 0; at < owner.length; at++) {
@@ -1103,11 +1639,84 @@ export function renderProject(spec, options = {}) {
       }
     }
     list(frame.layers ?? [], `${p}.layers`, 64);
+    const canvas = [0,0,width-1,height-1], surfaces = [];
+    const flatFrame = !frame.layers?.length && (frame.from === undefined || frame.ops?.length);
+    if (normals && !flatFrame && (frame.ops?.length || (frame.from === undefined && background[3]))) {
+      normals.fill(0);
+      paintNormals(normals,data,width,canvas);
+    }
+    const depth = capture ? depthFrame(width, height, frame, data, options.depth) : null;
     const framePalette = activePalette, layerPalettes = [];
+    // The native compositor owns the edit grid. Save separate paint only
+    // where the screen compositor can use a more precise placement.
+    const source = original[index], corrections = [], planes = [];
+    const retain = display && !noted.length && (spec.stableMotion || frame.ops?.[0]?.turn ||
+      frame.layers?.some(l => l?.ops?.[0]?.turn));
+    let moving = false;
+    function place(raw, layer, image, bounds, lx, ly, opacity, instance, clipped, key, filtered = false, finish) {
+      const first = layer.ops?.[0], op = raw.ops?.[0];
+      const [dx, dy] = instance || layer === frame ? [0, 0] : layerOffset(raw, source.groups, p, true);
+      const x = dx + (op?.x ?? 0), y = dy + (op?.y ?? 0);
+      if (!filtered && turns.has(first)) {
+        const { pixels, w, h, turn } = turns.get(first);
+        const turned=turnTexture(pixels,w,h,x,y,turn,opacity);
+        planes.push(finish ? finishTexture(turned,finish) : turned);
+        moving = true;
+        return;
+      }
+      if (bounds[2] < 0) return;
+      const single = !instance && layer.ops?.length === 1 && ['stamp','grid','pixel','rect','ellipse'].includes(first?.op);
+      // A stack of integer-aligned marks moves as one cel. Their individual
+      // offsets were already snapped together with the group in motionPlan.
+      const group = !instance && (dx !== lx || dy !== ly) && raw.ops?.every(o =>
+        ['stamp','grid','pixel','rect','ellipse'].includes(o?.op) && Number.isInteger(o.x ?? 0) && Number.isInteger(o.y ?? 0));
+      const tx = single ? x - (first.x ?? 0) : group ? dx : lx;
+      const ty = single ? y - (first.y ?? 0) : group ? dy : ly;
+      const cel = texture(image, width, bounds, tx, ty, opacity);
+      let placed;
+      if (!filtered && spec.stableMotion && !noted.length && !layer.palette && !frame.palette && !layer.sort &&
+          !instance && !clipped && !dx && !dy && first && ['polygon','line'].includes(first.op)) {
+        if (key) {
+          const ref = references.get(key);
+          if (!ref) references.set(key, {ops: raw.ops, cel:finish?.original ?? cel});
+          else {
+            const transform = rigidMotion(ref.ops, raw.ops);
+            if (transform) placed = {...ref.cel, opacity, motion: transform};
+          }
+        }
+        if (!placed && raw.ops.length > 1) {
+          const grid = localGrid(raw.ops, source.points);
+          if (grid) placed = localTexture(grid, spec, bounds, opacity, cel);
+        }
+      }
+      moving ||= !!placed || tx !== lx || ty !== ly;
+      planes.push(placed && finish ? finishTexture(placed,{...finish,fallback:cel}) : placed ?? cel);
+    }
+    if (retain) {
+      const box = [0, 0, width-1, height-1];
+      if (!frame.from && frame.ops?.length && (!background[3] || turns.has(frame.ops[0]))) {
+        if (background[3]) planes.push({ pixels: Uint8ClampedArray.from(background), background: true });
+        place(source, frame, data, box, 0, 0, 1, null, clippedSamples > 0, framePalette);
+      } else if (frame.from || frame.ops?.length || background[3]) planes.push(texture(data, width, box));
+    }
     // Reuse a layer scratch buffer; clear only dirty rows after compositing. Empty layers allocate nothing extra.
     const pixels = (frame.layers ?? []).length ? new Uint8ClampedArray(data.length) : null;
-    const layerOrigins = new BlendOrigins(width * height);
-    for (const [li, layer] of (frame.layers ?? []).entries()) {
+    const layerOrigins = new Origins(width * height);
+    const order = layerOrder(frame.layers ?? [], depthRules, `${p}.layers`, fail);
+    if (materials) {
+      const seen = new Set();
+      const subjects = new Set([...materials.values()].flatMap(m=>m.react ? m.affects ?? [] : []));
+      for (const m of materials.values()) if (typeof m.physics?.support==='string') subjects.add(m.physics.support);
+      for (const li of order) {
+        const key = frame.layers[li]?.name, rule = materials.get(key);
+        if ((rule || subjects.has(key)) && seen.has(key)) fail(`${p}.layers[${li}].name`,'a material needs a unique layer name');
+        if (rule?.affects?.some(other => seen.has(other))) fail(`${p}.layers[${li}]`,`draw "${key}" before the layers it affects, or use depth to set the order`);
+        seen.add(key);
+      }
+    }
+    let stored = 0;
+    for (const li of order) {
+      const layer = frame.layers[li];
       const lp = `${p}.layers[${li}]`;
       object(layer, lp, ['name', 'visible', 'opacity', 'x', 'y', 'group', 'palette', 'sort', 'ops', 'part', 'flipX', 'flipY', 'scale', 'delay']);
       if (layer.sort !== undefined && layer.sort !== 'ground') fail(`${lp}.sort`, 'expected "ground": draw this layer\'s operations far to near by the row each stands on');
@@ -1138,36 +1747,131 @@ export function renderProject(spec, options = {}) {
           if (layer.delay !== undefined) fail(`${lp}.delay`, 'delay needs a named scale track');
           scale = scalePair(layer.scale ?? 1, `${lp}.scale`);
         }
-        instance = { shapes, scale, dx: lx, dy: ly, signX, signY, path: `${lp}.part` };
+        instance = { shapes, scale, dx: lx, dy: ly, signX, signY, residual: motion?.residuals.get(layer), path: `${lp}.part` };
         lx = 0; ly = 0;
       } else for (const key of ['flipX', 'flipY', 'scale', 'delay']) {
         if (layer[key] !== undefined) fail(`${lp}.${key}`, `${key} needs a polygon part on this layer`);
       }
-      const bounds = [width, height, -1, -1];
+      let filtered = false, finishDisplay, shifted;
+      const bounds = [width, height, -1, -1], beforeClip = clippedSamples;
       drawOps(pixels, layer.ops ?? [], `${lp}.ops`, layerOrigins, bounds, layer.sort === 'ground', instance);
       activePalette = framePalette;
       if (visible && opacity > 0 && bounds[2] >= 0) {
         const area = (bounds[2] - bounds[0] + 1) * (bounds[3] - bounds[1] + 1);
         layerPixels += area; spend(area);
-        for (let y = bounds[1]; y <= bounds[3]; y++) for (let x = bounds[0]; x <= bounds[2]; x++) {
-          const tx = x + lx, ty = y + ly, i = (y * width + x) * 4;
-          if (!pixels[i + 3]) continue;
-          if (tx >= 0 && tx < width && ty >= 0 && ty < height) {
-            const to = (ty * width + tx) * 4;
-            if (pixels[i + 3] === 255 && opacity === 1) {
-              data[to] = pixels[i]; data[to + 1] = pixels[i + 1]; data[to + 2] = pixels[i + 2]; data[to + 3] = 255;
-              origins.set(to / 4, layerOrigins.mask?.[i / 4]);
-            } else origins.paint(data, to, pixels.subarray(i, i + 4), opacity, layerOrigins.mask?.[i / 4]);
-          } else clip(lp);
+        if (motion && spec.stableMotion && learning) sampleMotion(motion,index,layer,bounds,pixels,width,lx,ly);
+        if (motion && spec.stableMotion && !learning) settlePaint(motion,index,layer,pixels,width,layerOrigins);
+        if ((learning && spec.stableRims) || rules.size || metrics) readInk(pixels,bounds,layer.name ?? `layers[${li}]`,layer.ops);
+        const base = materials?.get(layer.name);
+        const material = base?.autoPeriod ? { ...base, period:clock.duration } : base;
+        const state=material?.state, amount=material?.strength ? stateAmount(state,materialTime,clock) : 0;
+        const events=history?.media.get(layer.name);
+        const response=material?.physics && physics?.samples?.[index]?.[layer.name];
+        const placement=physics?.placements[index]?.get(layer.name);
+        const erosion=response ? response.burn || response.melt :
+          (state?.kind==='burn' || state?.kind==='melt') ? amount : 0;
+        if (!placement && (lx || ly) && (erosion || events?.some(e=>e.impact))) {
+          shifted=makeRoom(pixels,layerOrigins,bounds,width,height,lx,ly);
+          if (shifted) { lx-=shifted[0]; ly-=shifted[1]; }
         }
-        if (owner) {
-          const id = ownerId(layer.name ?? `layers[${li}]`);
+        const ctx=style && {pixels,width,height,lx,ly,bounds,origins:layerOrigins,spend,style,clock,time:materialTime};
+        if (erosion && !(placement && response.melt)) {
+          erode(response ? (response.burn ? 'burn' : 'melt') : state.kind,erosion,ctx,response?.origin);
+          filtered=true;
+        }
+        if (placement) {
+          placeMaterial(placement,ctx);
+          if (lx || ly) shifted=[lx,ly];
+          lx=ly=ctx.lx=ctx.ly=0;
+          filtered=true;
+        }
+        const wet=Math.max(history?.wet.get(layer.name) ?? 0,response?.wet ?? 0);
+        const heat=response?.heat ?? 0;
+        if (!probe && (heat || wet || FINISHES.includes(material?.type))) {
+          const original=retain && ['polygon','line'].includes(layer.ops?.[0]?.op) ? texture(pixels,width,bounds,lx,ly,opacity) : null;
+          if (shadeObject(material,ctx,wet,amount,heat)) {
+            if (!filtered) finishDisplay={material,style,clock,time:materialTime,wet,amount,heat,original};
+          }
+        }
+        if (placement?.water.length) paintRunoff(placement,ctx);
+        let cover, patch;
+        const span=()=> (bounds[2]-bounds[0]+1)*(bounds[3]-bounds[1]+1);
+        for (const surface of surfaces) if (surface.rule.affects.includes(layer.name)) {
+          spend(span());
+          if (normals) cover ??= new Uint8Array(span());
+          if (throughSurface(surface,pixels,width,bounds,lx,ly,surface.time,layerOrigins,cover)) {
+            if (surface.cracks) crackPaint(surface.cracks,ctx,surface.rule.strength,surface);
+            filtered = true;
+          }
+        }
+        if (!probe && material?.strength && (material.affects || material.paintSurface)) {
+          if (material.affects) {
+            stored += area;
+            if (stored > FRAME_AREA) fail(lp,'medium masks exceed 4,194,304 pixels in this frame');
+          }
+          patch = surfacePatch(material,pixels,width,bounds,lx,ly,opacity);
+          patch.time=material.autoPeriod ? materialTime : time;
+          patch.style=style;
+          if (material.paintSurface) {
+            spend(area);
+            if (throughSurface(patch,pixels,width,bounds,lx,ly,patch.time,layerOrigins,null,true)) filtered = true;
+          }
+          if (material.react && respond(patch,events,ctx)) {
+            if (span()>area && cover) {
+              const expanded=new Uint8Array(span());
+              const stride=bounds[2]-bounds[0]+1;
+              for (let j=0;j<patch.h;j++) expanded.set(cover.subarray(j*patch.w,(j+1)*patch.w),
+                (patch.y-ly-bounds[1]+j)*stride+patch.x-lx-bounds[0]);
+              cover=expanded;
+            }
+            filtered=true;
+          }
+        }
+        const cracking=response?.crack ?? (state?.kind==='crack' ? amount : 0);
+        if (!probe && cracking) {
+          const cracks=fracture(bounds[2]-bounds[0]+1,bounds[3]-bounds[1]+1,cracking,style.pitch,response?.hit?.point);
+          crackPaint(cracks,ctx,material.strength);
+          if (patch) patch.cracks=cracks;
+          filtered=true;
+        }
+        if (span()>area) { spend(span()-area); layerPixels+=span()-area; }
+        if (!probe && (filtered || finishDisplay)) style.lock?.(pixels,width,bounds);
+
+        if (depth) captureLayer(depth, layer, li, pixels, bounds, lx, ly, clippedSamples - beforeClip, depthRules);
+        if (materials && depth?.layers.at(-1).mask) filtered=true;
+        probe?.record(index,layer.name,pixels,bounds,lx,ly,opacity);
+        if (patch?.rule.affects) {
+          // Keep the unshaded surface for later actors, minus protected pixels.
+          const mask = depth?.layers.at(-1).mask;
+          if (mask) for (let j=0; j<patch.h; j++) for (let i=0; i<patch.w; i++) {
+            const k=(patch.y-ly-bounds[1]+j)*(bounds[2]-bounds[0]+1)+patch.x-lx-bounds[0]+i;
+            if (mask[k]) patch.data[(j*patch.w+i)*4+3]=0;
+          }
+          surfaces.push(patch);
+        }
+        if (normals) paintNormals(normals,pixels,width,bounds,lx,ly,opacity,material,cover);
+        compositeLayer(data, origins, pixels, layerOrigins, bounds, width, height, lx, ly, opacity, clip, lp);
+        if (owner || origins.sizes) {
+          const id = owner && ownerId(layer.name ?? `layers[${li}]`);
           for (let y = bounds[1]; y <= bounds[3]; y++) for (let x = bounds[0]; x <= bounds[2]; x++) {
             const tx = x + lx, ty = y + ly;
-            if (pixels[(y * width + x) * 4 + 3] && tx >= 0 && tx < width && ty >= 0 && ty < height) owner[ty * width + tx] = id;
+            if (pixels[(y * width + x) * 4 + 3] && tx >= 0 && tx < width && ty >= 0 && ty < height) {
+              if (owner) owner[ty * width + tx] = id;
+              if (origins.sizes) origins.sizes[ty * width + tx] = layerOrigins.sizes[y * width + x];
+            }
           }
         }
       }
+      if (retain && !noted.length && visible && opacity > 0) {
+        const key = layer.name && motion?.layers[index].get(layer.name) && layer.name;
+        if (shifted) {
+          const [x,y]=layerOffset(source.layers[li],source.groups,lp,true);
+          const tx=lx+x-Math.round(x), ty=ly+y-Math.round(y);
+          planes.push(texture(pixels,width,bounds,tx,ty,opacity));
+          moving ||= tx!==lx || ty!==ly;
+        } else place(source.layers[li], layer, pixels, bounds, lx, ly, opacity, instance, beforeClip !== clippedSamples, key, filtered, finishDisplay);
+      }
+      if (depth && (!visible || !opacity || bounds[2] < 0)) captureLayer(depth, layer, li, pixels, bounds, lx, ly, clippedSamples - beforeClip, depthRules);
       for (let y = bounds[1]; y <= bounds[3]; y++) {
         const start = y * width + bounds[0], end = y * width + bounds[2] + 1;
         pixels.fill(0, start * 4, end * 4); layerOrigins.mask?.fill(0, start, end);
@@ -1180,7 +1884,10 @@ export function renderProject(spec, options = {}) {
       const pp = `${p}.pixels[${i}]`;
       object(pixel, pp, ['x', 'y', 'color']);
       const x = integer(pixel.x, `${pp}.x`, 0, width - 1), y = integer(pixel.y, `${pp}.y`, 0, height - 1);
-      data.set(color(pixel.color, `${pp}.color`), (y * width + x) * 4);
+      const rgba = color(pixel.color, `${pp}.color`);
+      if (moving) corrections.push({x,y,color:rgba});
+      data.set(rgba, (y * width + x) * 4);
+      if (depth) depth.corrections.set(y * width + x, rgba);
       origins.set(y * width + x, false);
       // A correction over drawn pixels recolours them (a pose's inner lines recolour its parts' outlines), so they
       // stay their owner's; one on empty canvas is its own.
@@ -1188,15 +1895,43 @@ export function renderProject(spec, options = {}) {
     }
     activePalette = palette;
     const result = { name: frameName, duration, data, ...(owner && { owners: owner }), ...(frameAnchor && { anchor: frameAnchor }), ...(points && { points }), ...(tile && { tile }), ...(overrides && { palette: overrides }), ...(layerPalettes.length && { layerPalettes }), ...(taken.size && { inherited: [...taken] }) };
+    if (normals) {
+      if (flatFrame) {
+        normals.fill(0);
+        paintNormals(normals,data,width,canvas);
+      }
+      for (let i = 0; i < data.length; i += 4) {
+        if (!data[i+3]) { if (normals[i+3]) normals.fill(0,i,i+4); }
+        else {
+          if (!normals[i+3]) { normals[i] = normals[i+1] = 128; normals[i+2] = 255; }
+          normals[i+3] = data[i+3];
+        }
+      }
+      result.normals = normals;
+    }
+    if (moving) rememberDrawing(data, width, height, planes, corrections);
+    if (depth && !learning && (options.depth || depthRules?.watch)) measureDepth(depth, depthRules, frameName, visibility);
+    if (options.depth) {
+      if (motion) for (const l of depth.layers) l.jitter = motion.rows[index].get(frame.layers[l.index]) ?? 0;
+      result.depth = depth;
+    }
+    if (visit) {
+      visit(data, index);
+      borrowed = data;
+    }
     rendered.set(frameName, result);
     if (origins.mask?.includes(1)) result.blendMask = origins.mask;
+    if (origins.sizes) result.cellSizes = origins.sizes;
     return result;
   }));
   const animations = checked(() => readAnimations(spec, frames));
   const headings = checked(() => readHeadings(spec, frames, animations));
   const sheet = checked(() => readSheet(spec, frames, width, height));
   if (noted.length) throw together();
+  if (checkGrids) return;
   const warnings = [], clipping = [...clipped].map(([path, pixels]) => ({ path, pixels }));
+  if (visibility.length) warnings.push(visibilityWarning(visibility));
+  if (physics) warnings.push(...physics.warnings);
   // An outline surrounds what its own buffer holds: a frame's ops and each of its layers are buffers apart, so an
   // outline among the ops of a frame drawn in layers has nothing to surround. In a frame that draws nothing at all
   // (an effect's empty frame) it is no mistake.
@@ -1215,22 +1950,30 @@ export function renderProject(spec, options = {}) {
     ...(headings && { headings }),
     ...(isStills(spec) && { stills: true }),
     ...(spec.animations === undefined && stillTileSet(spec, { name: projectName, frames }) && { stillTiles: true }),
+    ...(options.stats && physics?.samples && { physics:physics.samples }),
     ...(options.stats && { work: { pixels: work, layerPixels, operations: operationCount } }),
     ...(ownerNames && { ownerNames }),
+    ...(inkSamples && { inkSamples }),
+    ...(motion && !learning && { jitter: motion.report }),
+    ...(depthRules?.watch && { visibility }),
     sheet,
     warnings, ...(clipping.length && { clipping: clipping.slice(0, 16), ...(clipping.length > 16 && { clippingOmitted: clipping.length - 16 }) })
   };
 }
 
 // Compiler-only validation/timing for the stamp subset emitted by compilePoses. It shares header, animation and
-// atlas validation with the renderer, but never allocates or composites a canvas. A stamp cannot erase, so visible
+// atlas validation. Depth masks require the full renderer. Otherwise a stamp cannot erase, so visible
 // symbol bounds suffice to compute the trimmed atlas, including flips and canvas clipping. Frames drawn the same way,
 // recolouring the same drawn keys, share a cell here; the renderer compares pixels, so it also shares frames that only
 // come out the same: this sheet is an upper bound on the renderer's, not a copy of it.
 export function describeStampRecipe(spec) {
+  if (spec?.depth !== undefined) return renderProject(spec);
   const { width, height, palette, symbols } = readProject(spec, { stills: false, side: POSE_SIDE });
   if (spec.background !== undefined) fail('project.background', 'compiler stamp recipes omit the background');
-  const frameNames = new Set(), boundsBySymbol = new Map(), keysBySymbol = new Map(), boxes = [];
+  // Only a trimmed atlas shares pictures by their stamps and palette overrides.
+  // Every atlas still charges the visible stamp bounds to the drawing-work limit.
+  const boxes = spec.sheet?.trim === true ? [] : null;
+  const frameNames = new Set(), boundsBySymbol = new Map(), keysBySymbol = new Map();
   let work = 0, operations = 0;
   const spend = amount => { work += amount; if (work > 67108864) fail('project', 'drawing work exceeds the 67-million-pixel budget; simplify repeated operations'); };
   const base = new Map(Object.keys(palette).map(key => [key, parseColor(key, palette)[3]]));
@@ -1269,7 +2012,7 @@ export function describeStampRecipe(spec) {
     const overrides = frame.palette === undefined ? null : paletteOverride(frame.palette, palette, `${p}.palette`, 'frame palettes recolor keys declared in the project palette');
     const alpha = overrides && Object.entries(overrides).some(([key, hex]) => parseColor(hex)[3] !== base.get(key)) ? new Map([...base, ...Object.entries(overrides).map(([key, hex]) => [key, parseColor(hex)[3]])]) : base;
     let left = width, top = height, right = -1, bottom = -1;
-    const drawn = new Set();
+    const drawn = boxes && overrides ? new Set() : null;
     list(frame.layers ?? [], `${p}.layers`, 64);
     for (const [li, layer] of (frame.layers ?? []).entries()) {
       const lp = `${p}.layers[${li}]`;
@@ -1278,12 +2021,13 @@ export function describeStampRecipe(spec) {
       if (layer.ops.length !== 1) fail(`${lp}.ops`, 'expected one compiler stamp');
       if (++operations > 20000) fail(`${lp}.ops`, 'project exceeds 20,000 drawing operations');
       const op = layer.ops[0], at = `${lp}.ops[0]`;
-      object(op, at, ['op', 'symbol', 'x', 'y', 'flipX']);
+      object(op, at, ['op', 'symbol', 'x', 'y', 'flipX', 'turn']);
       if (op.op !== 'stamp' || typeof op.symbol !== 'string' || !own(symbols, op.symbol)) fail(`${at}.symbol`, 'expected a known compiler stamp');
       const x = integer(op.x ?? 0, `${at}.x`), y = integer(op.y ?? 0, `${at}.y`);
       const flip = boolean(op.flipX ?? false, `${at}.flipX`), grid = symbols[op.symbol], box = symbolBounds(op.symbol, alpha);
       spend(grid.width * grid.height);
-      for (const key of symbolKeys(op.symbol)) drawn.add(key);
+      if (op.turn) spend(symbols[op.turn.source].width * symbols[op.turn.source].height);
+      if (drawn) for (const key of symbolKeys(op.symbol)) drawn.add(key);
       if (box[2] < 0) continue;
       let x0 = x + (flip ? grid.width - 1 - box[2] : box[0]), x1 = x + (flip ? grid.width - 1 - box[0] : box[2]);
       let y0 = y + box[1], y1 = y + box[3];
@@ -1311,7 +2055,7 @@ export function describeStampRecipe(spec) {
       object(pixel, pp, ['x', 'y', 'color']);
       const x = integer(pixel.x, `${pp}.x`, 0, width - 1), y = integer(pixel.y, `${pp}.y`, 0, height - 1);
       if (typeof pixel.color !== 'string' || !alpha.has(pixel.color)) fail(`${pp}.color`, 'expected a palette key');
-      drawn.add(pixel.color);
+      drawn?.add(pixel.color);
       if (!alpha.get(pixel.color)) continue;
       left = Math.min(left, x); right = Math.max(right, x);
       top = Math.min(top, y); bottom = Math.max(bottom, y);
@@ -1319,9 +2063,11 @@ export function describeStampRecipe(spec) {
     // Frames drawn by the same stamps and corrections, recolouring the same drawn keys the same way, are one picture
     // and share a cell, as the renderer's do. A palette entry that keeps its key's colour, or recolours a key the frame
     // never stamps, changes nothing drawn.
-    const recoloured = overrides && Object.entries(overrides).filter(([key, hex]) => drawn.has(key) && toHex(parseColor(key, palette)) !== hex).sort(([a], [b]) => a < b ? -1 : 1);
-    boxes.push(right < 0 ? { index, sx: 0, sy: 0, w: 1, h: 1, empty: true, key: 'empty' }
-      : { index, sx: left, sy: top, w: right - left + 1, h: bottom - top + 1, key: JSON.stringify([frame.layers ?? [], frame.pixels ?? [], recoloured?.length ? recoloured : null]) });
+    if (boxes) {
+      const recoloured = drawn && Object.entries(overrides).filter(([key, hex]) => drawn.has(key) && toHex(parseColor(key, palette)) !== hex).sort(([a], [b]) => a < b ? -1 : 1);
+      boxes.push(right < 0 ? { index, sx: 0, sy: 0, w: 1, h: 1, empty: true, key: 'empty' }
+        : { index, sx: left, sy: top, w: right - left + 1, h: bottom - top + 1, key: JSON.stringify([frame.layers ?? [], frame.pixels ?? [], recoloured?.length ? recoloured : null]) });
+    }
     return { name: frameName, duration };
   });
   const animations = readAnimations(spec, frames);
@@ -1427,7 +2173,7 @@ function readHeadings(spec, frames, animations) {
   return headings;
 }
 
-function readSheet(spec, frames, width, height, boxes = null) {
+export function readSheet(spec, frames, width, height, boxes = null) {
   const sheet = object(spec.sheet ?? {}, 'project.sheet', ['columns', 'padding', 'scale', 'trim']);
   const columns = integer(sheet.columns ?? sheetColumns(frames.length, width), 'project.sheet.columns', 1, 256);
   const padding = integer(sheet.padding ?? 0, 'project.sheet.padding', 0, 16);
@@ -1520,6 +2266,19 @@ function packBoxes(boxes, padding, scale, same = () => true) {
   }
   for (const [box, twin] of twins) cells[box.index] = { ...cells[twin.index], sx: box.sx, sy: box.sy };
   return { width: used, height: cursorY + shelf, cells };
+}
+
+// Bound automatic review renders by both the per-image and full playback limits.
+export function displayScale({frames,width,height}, played = frames.length) {
+  if (!frames.some(frame => hasDrawing(frame.data))) return 1;
+  const area = width * height;
+  return Math.max(1, largestScale(area * Math.max(4, frames.length, played), 67108864, DISPLAY_SCALE + 1));
+}
+
+export function displayPixels(data, width, height, scale = DISPLAY_SCALE) {
+  integer(scale,'scale',1,16);
+  if (scale>1 && hasDrawing(data)) return drawDetail(data,width,height,scale,blend) ?? scalePixels(data,width,height,scale);
+  return scalePixels(data,width,height,scale);
 }
 
 export function scalePixels(data, width, height, scale = 1) {
@@ -1631,7 +2390,9 @@ export function buildAtlas(project, { trim } = {}) {
     ...(frame.tile && { tile: { ...frame.tile, ...(frame.tile.collision && { collision: frame.tile.collision.map(polygon => polygon.map(([x, y]) => ({ x: x * s, y: y * s }))) }) } })
   });
   frames.forEach((frame, i) => {
-    const pixels = scalePixels(frame.data, width, height, s), rowBytes = width * s * 4;
+    // The atlas owns its destination. An already-sized RGBA frame can be read directly.
+    const exact = s === 1 && frame.data instanceof Uint8ClampedArray && frame.data.length === width * height * 4;
+    const pixels = exact ? frame.data : scalePixels(frame.data, width, height, s), rowBytes = width * s * 4;
     if (trimmed) {
       const cell = sheet.layout[i], w = cell.w * s, h = cell.h * s;
       if (!cell.empty) for (let row = 0; row < h; row++) {
@@ -1648,7 +2409,11 @@ export function buildAtlas(project, { trim } = {}) {
     entries[frame.name] = { frame: { x, y, w, h }, rotated: false, trimmed: false, spriteSourceSize: { x: 0, y: 0, w, h }, sourceSize: { w, h }, duration: frame.duration, ...extras(frame) };
   });
   const animations = Object.fromEntries(Object.entries(project.animations).map(([key, a]) => [key, { ...a, frames: a.frames.map(i => frames[i].name) }]));
-  const frameTags = Object.entries(project.animations).map(([key, a]) => frameTag(key, a.frames)).filter(Boolean);
+  const frameTags = [];
+  for (const [key, a] of Object.entries(project.animations)) {
+    const tag = frameTag(key, a.frames);
+    if (tag) frameTags.push({ ...tag, loop: a.loop });
+  }
   const meta = { app: 'Pixelbolt', version: '1', image: `${project.name}.png`, format: 'RGBA8888', size: { w: atlasWidth, h: atlasHeight }, scale: String(s), frameTags, ...(project.headings && { headings: project.headings }) };
   return { data, width: atlasWidth, height: atlasHeight, metadata: { frames: entries, animations, meta } };
 }

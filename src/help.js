@@ -146,7 +146,12 @@ export function helpSchema(topic, text, name, via = 'mcp', presets = []) {
   const bytes = node => Buffer.byteLength(JSON.stringify(node)), size = node => `${Math.ceil(bytes(node) / 1024)} KB`;
   const kind = node => { const at = deref(node) ?? {}; return at.const !== undefined ? JSON.stringify(at.const) : at.enum ? at.enum.map(value => JSON.stringify(value)).join(' | ') : at.type === 'array' ? `list of ${deref(at.items)?.type ?? 'values'}` : Array.isArray(at.type) ? at.type.join(' or ') : at.type ?? (at.oneOf || at.anyOf ? 'one of several forms' : 'value'); };
   let node = schema, path = '';
-  for (const segment of asked ? asked.split('.').filter(Boolean) : []) {
+  // A part printed as JSON names what its fields share as "$ref": "#/$defs/<name>", so that is a path as well, written
+  // as the reference itself or as $defs.<name>.
+  // A path's parts are parted by dots, or by spaces as a shell passes several words (`help fluid effects obstacles`).
+  const segments = asked ? asked.replace(/^#\/\$defs\//, '$defs.').split(/[.\s]+/).filter(Boolean) : [];
+  if (segments[0] === '$defs' && segments.length > 1 && Object.hasOwn(schema.$defs ?? {}, segments[1])) { node = schema.$defs[segments[1]]; path = `$defs.${segments[1]}`; segments.splice(0, 2); }
+  for (const segment of segments) {
     const properties = inside(node);
     if (!properties || !Object.hasOwn(properties, segment)) {
       const missing = `the ${topic === 'schema' ? 'recipe' : topic} schema has no ${JSON.stringify(path ? `${path}.${segment}` : segment)}`;
@@ -155,7 +160,18 @@ export function helpSchema(topic, text, name, via = 'mcp', presets = []) {
       // list of topics holds: a client that checks arguments against that list can't send the alias.)
       const [own, part] = path ? [] : resolveTopic(segment), word = Object.hasOwn(TOPIC_ALIASES, segment) ? segment : own;
       if (TOPICS.includes(own) && own !== topic) throw new PixelError('name', `${missing}: ${word} is a help topic of its own, so ${via === 'mcp' ? `call pixel_help with topic "${own}"${part === undefined ? '' : ` and name "${part}"`}` : `run pixelbolt help ${word}`}`);
-      throw new PixelError('name', `${missing}; ${path || 'it'} holds ${properties ? Object.keys(properties).join(', ') : 'no named properties'}`);
+      // A field asked by its name alone (`help fx sway`) lies deeper: the reply says where, so the next call is right.
+      const found = [], walked = new Set();
+      const walk = (at, trail, depth) => {
+        for (const [key, child] of Object.entries(inside(at) ?? {})) {
+          const here = trail ? `${trail}.${key}` : key, target = deref(child);
+          if (key === segment) found.push(here);
+          else if (target && depth < 6 && !walked.has(target)) { walked.add(target); walk(child, here, depth + 1); }
+        }
+      };
+      walk(schema, '', 0);
+      const deeper = found.length ? `. A field of that name is at ${found.slice(0, 6).join(', ')}${found.length > 6 ? ' and more' : ''}: ${SCHEMA_ASK[via](topic, found[0])}` : '';
+      throw new PixelError('name', `${missing}; ${path || 'it'} holds ${properties ? Object.keys(properties).join(', ') : 'no named properties'}${deeper}`);
     }
     node = properties[segment]; path = path ? `${path}.${segment}` : segment;
   }
@@ -200,7 +216,21 @@ export function quickStart(text, via = 'mcp') {
 export async function helpText(topic, name, via = 'mcp') {
   const file = topic === undefined ? QUICK_START : HELP_TOPICS[topic], text = await readFile(new URL(file, import.meta.url), 'utf8');
   if (topic === undefined) return quickStart(text, via);
-  if (SECTIONED.has(topic)) return helpDocument(topic, text.replace(/\r\n/g, '\n'), name, via);
+  if (SECTIONED.has(topic)) {
+    try { return helpDocument(topic, text.replace(/\r\n/g, '\n'), name, via); } catch (error) {
+      // A word one document never uses may be in another (the guide is about recipes, the workflow about sources and
+      // their fields): the reply names the documents that have it, with the call that reads the first.
+      if (!(error instanceof PixelError) || !error.message.includes('no paragraph that mentions it')) throw error;
+      const word = name.trim(), elsewhere = [];
+      for (const other of SECTIONED) {
+        if (other === topic) continue;
+        try { helpDocument(other, (await readFile(new URL(HELP_TOPICS[other], import.meta.url), 'utf8')).replace(/\r\n/g, '\n'), word, via); elsewhere.push(other); } catch { /* not there either */ }
+      }
+      if (!elsewhere.length) throw error;
+      const ask = via === 'mcp' ? `call pixel_help with topic "${elsewhere[0]}" and name "${word}"` : `run pixelbolt help ${elsewhere[0]} ${/\s/.test(word) ? `"${word}"` : word}`;
+      throw new PixelError('name', `${error.message.slice(error.path.length + 2)}. Topic ${elsewhere.join(' and topic ')} ${elsewhere.length > 1 ? 'have' : 'has'} it: ${ask}`);
+    }
+  }
   if (!isSchema(topic)) return text;
   // The presets written in this format are the examples of it, named without compiling any.
   const presets = name === undefined ? (await (await import('./presets.js')).presetEntries()).filter(entry => entry.kind === topic).map(entry => entry.name) : [];

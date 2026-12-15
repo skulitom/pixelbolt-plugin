@@ -1,11 +1,12 @@
 // Browser-compatible contact sheets, palette-key grids, playback review, advisory diagnostics and revision comparison.
 // Built on src/recipe.js and re-exported by src/core.js; produces in-memory images and reports with no I/O.
 import { idsOf, cleanupIds } from './craft.js';
+import { widthReview } from './ink.js';
 import { layoutText, FONT_HEIGHT, hasGlyph } from './font.js';
 import {
   PixelError, fail, own, object, integer, boolean, list, name,
-  parseColor, fillColor, blend, BlendOrigins, frameColours, grouped, PNG_PIXELS,
-  stillsHaveNoAnimation, scalePixels, readGuides, drawGuides, toHex
+  parseColor, optionColor, fillColor, blend, BlendOrigins, frameColours, grouped, PNG_PIXELS,
+  stillsHaveNoAnimation, scalePixels, displayPixels, hasDrawing, readGuides, drawGuides, toHex
 } from './recipe.js';
 
 // Inspection and comparison build in-memory contact sheets and palette-key text. Nothing is written.
@@ -136,19 +137,46 @@ function drawSheet(sources, width, region, { scale, background = null, columns, 
   // Each cell pixel's source colour is read into one reused buffer for blend, rather than a new view of the frame a pixel.
   fillColor(data, gutterColor);
   const color = new Uint8ClampedArray(4);
+  const paintCell = (target, start, stride, source, pitch = 1) => {
+    for (let y = 0; y < region.h * pitch; y++) for (let x = 0; x < region.w * pitch; x++) {
+      const at = (start + y * stride + x) * 4, from = ((region.y * pitch + y) * width * pitch + region.x * pitch + x) * 4;
+      if (source && source[from + 3] === 255) {
+        target[at] = source[from]; target[at + 1] = source[from + 1]; target[at + 2] = source[from + 2]; target[at + 3] = 255;
+        continue;
+      }
+      const under = background ?? checkerColors[(Math.floor(x / (square * pitch)) + Math.floor(y / (square * pitch))) % 2];
+      target[at] = under[0]; target[at + 1] = under[1]; target[at + 2] = under[2]; target[at + 3] = under[3];
+      if (source) blendPixel(target, at, source, from, color);
+    }
+  };
+  const w = region.w * layout.scale, h = region.h * layout.scale;
   sources.forEach((source, n) => {
+    const left = layout.gap + (n % layout.columns) * (w + layout.gap), top = layout.gap + Math.floor(n / layout.columns) * (h + layout.gap);
+    const start = top * layout.width + left;
+    if (layout.scale === 1) {
+      // The first copy is already on the sheet. Repeated frames copy its finished rows.
+      const previous = composed.get(source);
+      if (previous === undefined) {
+        paintCell(data, start, layout.width, source);
+        composed.set(source, start);
+      } else for (let row = 0; row < h; row++) {
+        const from = (previous + row * layout.width) * 4;
+        data.copyWithin((start + row * layout.width) * 4, from, from + w * 4);
+      }
+      return;
+    }
+    if (!composed.has(source) && hasDrawing(source) && source.length * layout.scale ** 2 <= 4 * PNG_PIXELS) {
+      const pixels = new Uint8ClampedArray(w * h * 4);
+      paintCell(pixels, 0, w, displayPixels(source, width, source.length / (4 * width), layout.scale), layout.scale);
+      composed.set(source, pixels);
+    }
     if (!composed.has(source)) {
       const pixels = new Uint8ClampedArray(region.w * region.h * 4);
-      for (let y = 0; y < region.h; y++) for (let x = 0; x < region.w; x++) {
-        const at = (y * region.w + x) * 4, from = ((region.y + y) * width + region.x + x) * 4, under = background ?? checkerColors[(Math.floor(x / square) + Math.floor(y / square)) % 2];
-        pixels[at] = under[0]; pixels[at + 1] = under[1]; pixels[at + 2] = under[2]; pixels[at + 3] = under[3];
-        if (source) blendPixel(pixels, at, source, from, color);
-      }
+      paintCell(pixels, 0, region.w, source);
       composed.set(source, scalePixels(pixels, region.w, region.h, layout.scale));
     }
-    const pixels = composed.get(source), w = region.w * layout.scale, h = region.h * layout.scale;
-    const left = layout.gap + (n % layout.columns) * (w + layout.gap), top = layout.gap + Math.floor(n / layout.columns) * (h + layout.gap);
-    for (let row = 0; row < h; row++) data.set(pixels.subarray(row * w * 4, (row + 1) * w * 4), ((top + row) * layout.width + left) * 4);
+    const pixels = composed.get(source);
+    for (let row = 0; row < h; row++) data.set(pixels.subarray(row * w * 4, (row + 1) * w * 4), (start + row * layout.width) * 4);
   });
   return { ...layout, data };
 }
@@ -378,7 +406,7 @@ export function paletteUse(project) {
 // to a common cap (a lower scale, then fewer cells), and a stack within both is left exactly as drawn. A refitted
 // stack is kept to the width at which STACK_SIDE tall is one PNG, or to the narrowest its widest sheet can be (one
 // cell). A scale asked for is drawn as asked, so only the one PNG bounds the stack.
-const REFIT = Symbol('refit');
+const REFIT = Symbol('refit'), DRAW_REFIT = Symbol('draw refit');
 const measureStack = views => {
   const sheets = views.map(view => view.sheet), t = Math.max(1, Math.min(2, Math.floor(sheets[0].scale / 2))), pad = 3 * t, band = (FONT_HEIGHT + 4) * t;
   const labels = views.map(view => layoutText(String(view.name).replace(/[^\x20-\x7e]/g, '?'))), labelWidth = Math.max(...labels.map(text => text.width * t + 2 * pad));
@@ -419,7 +447,13 @@ function refitStack(views, wide) {
     views = views.map((view, i) => {
       const to = held ? Math.max(cap, least[i]) : cap;
       if (view.sheet.height <= to && view.sheet.width <= wide) return view;
-      try { return { ...view[REFIT]({ maxHeight: to + STACK_BAND, maxWidth: wide, stack: most, why, others: lows.filter((_, j) => j !== i) }), name: view.name }; }
+      const share = { maxHeight: to + STACK_BAND, maxWidth: wide, stack: most, why, others: lows.filter((_, j) => j !== i) };
+      try {
+        // A large composite selection can refuse at any trial width, changing which width wins.
+        if (view[REFIT].checkComposites) return { ...view[REFIT](share), name: view.name };
+        // Only the winning stack needs pixels. Keep the same sampling and fitting decisions at every width.
+        return { ...view[REFIT](share, true), name: view.name, [DRAW_REFIT]: () => view[REFIT](share, false) };
+      }
       catch (error) {
         if (error.every === undefined) throw bySheet(error, view.name);
         if (!short || error.every > short.every) short = bySheet(error, view.name);
@@ -505,7 +539,7 @@ function fitStack(views) {
   }
 }
 export function stackViews(views) {
-  views = fitStack(views);
+  views = fitStack(views).map(view => view[DRAW_REFIT] ? { ...view[DRAW_REFIT](), name: view.name } : view);
   const { sheets, t, pad, band, labels, width, height } = measureStack(views), stack = [];
   if (width * height > PNG_PIXELS) fail('beside', `the ${views.length} sheets stacked would be ${width}×${height} pixels, past the ${grouped(PNG_PIXELS)} one PNG holds; compare fewer recipes, or show fewer cells (maxCells), a smaller region or a lower scale`);
   const data = new Uint8ClampedArray(width * height * 4);
@@ -523,15 +557,16 @@ export function stackViews(views) {
   return { ...first, sheet: { ...sheets[0], data, width, height }, stack };
 }
 
-// One picture laid over another, pixel for pixel (`top` over `bottom`, both RGBA of one size): what a game draws when
-// it stacks frames.
-function laidOver(bottom, top, origins, topMask) {
-  const out = new Uint8ClampedArray(bottom);
+// Blend a frame over an owned RGBA destination, recording the origin before changing its pixel.
+function layOver(out, top, origins, topMask) {
   for (let i = 0; i < top.length; i += 4) {
     const a = top[i + 3];
     if (a && origins) origins.set(i / 4, topMask?.[i / 4] || (a < 255 && out[i + 3] > 0));
-    if (a === 255 || !out[i + 3]) { if (a) out.set(top.subarray(i, i + 4), i); continue; }
     if (!a) continue;
+    if (a === 255 || !out[i + 3]) {
+      out[i] = top[i]; out[i + 1] = top[i + 1]; out[i + 2] = top[i + 2]; out[i + 3] = a;
+      continue;
+    }
     const under = out[i + 3] * (255 - a) / 255, all = a + under;
     for (let c = 0; c < 3; c++) out[i + c] = Math.round((top[i + c] * a + out[i + c] * under) / all);
     out[i + 3] = Math.round(all);
@@ -551,9 +586,18 @@ function compositeSelection(frames, indices, stacks, under, width, height, diagn
   let ground;
   if (under) {
     ground = new Uint8ClampedArray(width * height * 4);
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const from = ((y % under.height) * under.width + x % under.width) * 4;
-      ground.set(under.data.subarray(from, from + 4), (y * width + x) * 4);
+    // Tile the visible part of the backdrop by row, then repeat the completed rows.
+    const rowBytes = width * 4, tileBytes = Math.min(width, under.width) * 4;
+    const tileHeight = Math.min(height, under.height);
+    for (let y = 0; y < tileHeight; y++) {
+      const target = y * rowBytes, source = y * under.width * 4;
+      ground.set(under.data.subarray(source, source + tileBytes), target);
+      for (let filled = tileBytes; filled < rowBytes; filled *= 2) {
+        ground.copyWithin(target + filled, target, target + Math.min(filled, rowBytes - filled));
+      }
+    }
+    for (let filled = tileHeight * rowBytes; filled < ground.length; filled *= 2) {
+      ground.copyWithin(filled, 0, Math.min(filled, ground.length - filled));
     }
   }
   const composed = new Map();
@@ -563,8 +607,12 @@ function compositeSelection(frames, indices, stacks, under, width, height, diagn
       const layers = stacks ? stacks[i] : [frames[i]];
       const origins = diagnostics && new BlendOrigins(width * height, layers[0].blendMask);
       let data = layers[0].data;
-      for (const layer of layers.slice(1)) data = laidOver(data, layer.data, origins, layer.blendMask);
-      if (ground) data = laidOver(ground, data);
+      // Each composite owns its destination. Layers blend into it in their original order.
+      if (layers.length > 1) {
+        data = new Uint8ClampedArray(data);
+        for (let j = 1; j < layers.length; j++) layOver(data, layers[j].data, origins, layers[j].blendMask);
+      }
+      if (ground) data = layOver(new Uint8ClampedArray(ground), data);
       composed.set(key, { ...frames[i], data, ...(origins && { blendMask: origins.mask, inherited: layers.flatMap(frameColours) }) });
     }
     frames[i] = composed.get(key);
@@ -580,7 +628,8 @@ function compositeSelection(frames, indices, stacks, under, width, height, diagn
 // beside's, how many sheets it draws in one image (1 to 9; stackViews refits the tallest when they pass it). `share`
 // is stackViews' own: the room a sheet stacked beside others is refitted to ({ maxHeight, maxWidth, stack, why }, and
 // `others`, the least each other sheet takes). `measure` is stackEvery's: the sheet laid out with no pixels drawn.
-export function inspectProject(project, options = {}, { sheets = 1, share, measure = false } = {}) {
+// `row` is inspectAction's: the cells in a line of a comparison of different animations, each a row at one scale.
+export function inspectProject(project, options = {}, { sheets = 1, share, measure = false, pixelFaults, row = false } = {}) {
   object(options, 'inspect', ['frames', 'animation', 'region', 'grid', 'scale', 'background', 'view', 'native', 'diagnostics', 'maxCells', 'step', 'offset', 'every', 'guides', 'stack', 'under']);
   // The project as given: stack and under replace `project` with their composites, and a refit starts again from this.
   const source = project, { width, height } = project;
@@ -626,8 +675,13 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
         return matches;
       }
       const index = frames.findIndex(f => f.name === ref);
-      if (index < 0) fail(`inspect.frames[${i}]`, `unknown frame ${JSON.stringify(ref)}`);
-      return [index];
+      if (index >= 0) return [index];
+      // A whole number that names no frame is a position from 0, and 3-9 the run of them: an effect's frames are named
+      // by their count, and agents asked for them that way first (--frames 0,4,8), nine of forty.
+      const run = typeof ref === 'string' ? /^(\d{1,4})(?:-(\d{1,4}))?$/.exec(ref) : null, from = run ? Number(run[1]) : 0, to = run ? Number(run[2] ?? run[1]) : 0;
+      if (!run) fail(`inspect.frames[${i}]`, `unknown frame ${JSON.stringify(ref)}`);
+      if (from > to || to >= frames.length) fail(`inspect.frames[${i}]`, `unknown frame ${JSON.stringify(ref)}: no frame has that name, and as a position it runs from 0 to ${frames.length - 1}`);
+      return Array.from({ length: to - from + 1 }, (_, step) => from + step);
     });
     if (cells.length > 1024) fail('inspect.frames', `the names and patterns select ${cells.length} frames; at most 1,024 cells`);
   }
@@ -649,7 +703,7 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
   }
   const grid = boolean(options.grid ?? false, 'inspect.grid');
   const scale = options.scale === undefined ? undefined : integer(options.scale, 'inspect.scale', 1, 16);
-  const background = (options.background ?? 'checker') === 'checker' ? null : parseColor(options.background, project.palette, 'inspect.background');
+  const background = (options.background ?? 'checker') === 'checker' ? null : optionColor(options.background, project.palette, 'inspect.background');
   const native = boolean(options.native ?? false, 'inspect.native'), diagnostics = boolean(options.diagnostics ?? false, 'inspect.diagnostics');
   const total = cells.length, methods = [];
   let positions = cells.map((_, i) => i);
@@ -755,7 +809,7 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
   } else {
     const parts = mode === 'parts' ? partColors(project, unique, region) : null;
     const sources = cells.map((i, n) => measure ? null : mode === 'onion' ? onionPixels(project, project.animations[options.animation], positions[n]) : parts ? parts.pixels.get(i) : reviewPixels(frames[i].data, mode));
-    view = { cells: cells.map(i => ({ frame: frames[i].name, duration: frames[i].duration })), region, sheet: drawSheet(sources, width, region, { scale, background, room, layoutOnly: measure }) };
+    view = { cells: cells.map(i => ({ frame: frames[i].name, duration: frames[i].duration })), region, sheet: drawSheet(sources, width, region, { scale, background, room, layoutOnly: measure, ...(row && scale !== undefined && { columns: Math.min(sources.length, row) }) }) };
     if (guides && !measure) {
       // Over every cell of the enlarged sheet; the native sheet keeps its exact pixels.
       const { sheet } = view, w = region.w * sheet.scale, h = region.h * sheet.scale;
@@ -777,19 +831,20 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
     const one = { columns: 1, rows: 1, scale: 1, width: box.w + 4, height: box.h + 4 }, legend = room.legend ? room.legend(one) : { width: 0, height: 0 };
     // A refit redraws the sheet; what does not depend on it (diagnostics, timing) is kept rather than measured again.
     const redraw = { ...options, diagnostics: undefined };
-    view[REFIT] = Object.assign(share => {
-      const again = inspectProject(source, redraw, { sheets, share, measure });
+    view[REFIT] = Object.assign((share, layoutOnly = measure) => {
+      const again = inspectProject(source, redraw, { sheets, share, measure: layoutOnly });
       delete again.timing;
       return Object.assign(again, view.diagnostics && { diagnostics: view.diagnostics }, view.timing && { timing: view.timing });
     }, {
       narrow: one.width + legend.width, low: Math.max(one.height, legend.height), short,
+      checkComposites: (stacks || backdrop) && frames.length * width * height > PNG_PIXELS,
       // The sheet inspected afresh at another every, for stackEvery.
       ...(every !== undefined && { every: next => inspectProject(source, { ...redraw, every: next }, { sheets, measure: true }) })
     });
   }
   if (every !== undefined) view.sampling = { total, shown: cells.length, every, positions, method: `${methods.join(', then ')}; a frame fills a cell for each ${every} ms it is held` };
   else if (total !== cells.length) view.sampling = { total, shown: cells.length, omitted: total - cells.length, positions, ...((step > 1 || offset > 0) && { step, offset }), method: `${methods.join(', then ')}; durations are original, not playback timing` };
-  if (diagnostics) view.diagnostics = analyzeProject(project);
+  if (diagnostics) view.diagnostics = analyzeProject(project, pixelFaults);
   if (options.animation !== undefined && !measure && (diagnostics || mode === 'onion' || every !== undefined)) {
     const a = project.animations[options.animation], fps = animationFps(project, options.animation); let start = 0;
     view.timing = {
@@ -873,8 +928,9 @@ export function onionPixels(project, animation, position) {
 }
 
 // Advisory evidence, not an aesthetic score. Never changes artwork or invalidates holds/sparks.
-export function analyzeProject(project) {
+export function analyzeProject(project, pixelFaults) {
   const { width, height, frames } = project, findings = [], hashes = new Map(), cleanup = new Map();
+  const observations = pixelFaults && new Map();
   const known = new Set(Object.values(project.palette).map(color => colorId(parseColor(color), 0)));
   const stats = frames.map(frame => {
     const colors = new Set(), outside = new Set(), blended = new Set(), isolated = [], unlisted = [], mixes = [];
@@ -897,8 +953,11 @@ export function analyzeProject(project) {
         }
       }
       let neighbor = false;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if ((dx || dy) && x + dx >= 0 && x + dx < width && y + dy >= 0 && y + dy < height && frame.data[((y + dy) * width + x + dx) * 4 + 3]) neighbor = true;
+      for (let dy = -1; dy <= 1 && !neighbor; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy) && x + dx >= 0 && x + dx < width && y + dy >= 0 && y + dy < height && frame.data[((y + dy) * width + x + dx) * 4 + 3]) {
+          neighbor = true;
+          break;
+        }
       }
       if (!neighbor) { isolatedCount++; if (isolated.length < 32) isolated.push({ x, y }); }
     }
@@ -914,8 +973,15 @@ export function analyzeProject(project) {
     // finished art most L-steps and specks are deliberate (highlight strokes, small rounded corners, texture).
     if (!cleanup.has(same?.name)) {
       const ids = visible ? idsOf(frame.data) : null;
+      if (ids && pixelFaults) observations.set(frame.name, pixelFaults(ids, width, height, project, undefined, frame.cellSizes));
       cleanup.set(frame.name, ids ? { corners: cleanupIds(ids, width, height, { corners: true }).length, strays: cleanupIds(ids, width, height, { strays: true }).length } : { corners: 0, strays: 0 });
     } else cleanup.set(frame.name, cleanup.get(same.name));
+    if (observations && visible) {
+      const faults = same && same.cellSizes !== frame.cellSizes
+        ? pixelFaults(idsOf(frame.data), width, height, project, undefined, frame.cellSizes)
+        : observations.get(same?.name ?? frame.name);
+      for (const finding of faults) findings.push({ ...finding, frame: frame.name });
+    }
     return { frame: frame.name, visible, colors: colors.size, ...cleanup.get(frame.name) };
   });
   const difference = (a, b) => {
@@ -935,7 +1001,8 @@ export function analyzeProject(project) {
     // A one-shot never plays its last frame into its first, so it has no boundary to read as a seam.
     return { animation: name, duration: a.duration, entries: a.frames.length, repeatedAdjacent: deltas.filter(n => !n).length, ...(a.loop && { boundary }) };
   });
-  return { advisory: true, frames: stats, ...(!project.stills && { animations }), findings };
+  const widths = widthReview(project);
+  return { advisory: true, frames: stats, ...(!project.stills && { animations }), ...(widths.length && { widths }), ...(project.jitter?.before > 0 && { jitter: project.jitter }), findings };
 }
 
 // Diagnostics as a reply carries them. Up to DIAGNOSTIC_ROWS frames keep a row each; past that the rows are added up
@@ -951,7 +1018,39 @@ export function analyzeProject(project) {
 // left out: a pose a cycle passes twice, or a hold, is no finding to act on, and two cold runs read the list as noise
 // (`--full` keeps everything). `analyzeProject` still measures every frame.
 export const DIAGNOSTIC_ROWS = 8;
+// A repeated fault still costs one row. Choose the frame with the most occurrences, taking the first
+// frame on a tie. Its first coordinate already names that frame's strongest observation.
+export function briefPixelFaults(faults) {
+  const byCode = new Map();
+  for (const finding of faults) {
+    const { code, count } = finding;
+    const group = byCode.get(code) ?? { total: 0, worst: finding };
+    group.total += count;
+    if (count > group.worst.count) group.worst = finding;
+    byCode.set(code, group);
+  }
+  return [...byCode.values()].map(({ total, worst }) => ({
+    code: worst.code, count: total, frame: worst.frame, ...worst.coordinates[0]
+  }));
+}
+
 export function briefDiagnostics(diagnostics) {
+  const measured = [], other = [];
+  for (const finding of diagnostics.findings) {
+    if (['off-grid', 'mixed-size', 'uneven-steps', 'line-weight', 'soft-ramp', 'flat-ramp', 'dither'].includes(finding.code)) measured.push(finding);
+    else other.push(finding);
+  }
+  const report = briefFrameDiagnostics({ ...diagnostics, findings: other });
+  if (diagnostics.jitter) {
+    const { examples, ...totals } = diagnostics.jitter;
+    report.jitter = { ...totals, examples: examples.slice(0,1) };
+  }
+  if (diagnostics.widths) report.widths = diagnostics.widths.slice(0,3);
+  if (measured.length) report.findings.push(...briefPixelFaults(measured));
+  return report;
+}
+
+function briefFrameDiagnostics(diagnostics) {
   const { frames, ...rest } = diagnostics;
   rest.findings = rest.findings.filter(finding => finding.code !== 'duplicate');
   if (frames.length <= DIAGNOSTIC_ROWS) return { advisory: rest.advisory, frames, ...(rest.animations && { animations: rest.animations }), findings: rest.findings };
@@ -1075,6 +1174,11 @@ function nameIndex(namer) {
   };
 }
 
+// Word equality compares all four bytes independent of native byte order. An unaligned
+// view or an ordinary array keeps the byte-wise path.
+const pixelWords = data => (data instanceof Uint8Array || data instanceof Uint8ClampedArray) && data.byteOffset % 4 === 0 && data.byteLength % 4 === 0
+  ? new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4) : null;
+
 // Compares two rendered revisions, matching frames by name, so a patch can report every visible effect.
 export function compareProjects(before, after, { imageWhenUnchanged = false } = {}) {
   const { width, height } = after, resized = before.width !== width || before.height !== height;
@@ -1090,12 +1194,23 @@ export function compareProjects(before, after, { imageWhenUnchanged = false } = 
     // Each colour is named once and each pair of names counted under a number, in the order pairs first appear, so a
     // still whose every pixel changes costs a few array reads a pixel instead of two lookups, a string and a map entry.
     const changes = [], transitions = new Map(), { data } = frame, was = old.data;
-    for (let y = 0, at = 0; y < height; y++) for (let x = 0; x < width; x++, at += 4) {
+    const oldWords = pixelWords(was), newWords = pixelWords(data);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = y * width + x, at = i * 4;
       if ((data[at] === was[at] && data[at + 1] === was[at + 1] && data[at + 2] === was[at + 2] && data[at + 3] === was[at + 3]) || (!data[at + 3] && !was[at + 3])) continue;
       const from = names.index(was, at), to = names.index(data, at), pair = from * NAME_PAIRS + to;
-      pixels++; if (x < left) left = x; if (y < top) top = y; if (x > right) right = x; bottom = y;
-      if (changes.length < 16) changes.push({ x, y, from: names.chars[from], to: names.chars[to] });
-      transitions.set(pair, (transitions.get(pair) ?? 0) + 1);
+      // A run of the same two RGBA values has one transition. Its reported coordinates
+      // and the first sixteen individual changes still follow the original row scan.
+      let end = x + 1;
+      if (oldWords && newWords) {
+        const fromWord = oldWords[i], toWord = newWords[i], row = y * width;
+        while (end < width && oldWords[row + end] === fromWord && newWords[row + end] === toWord) end++;
+      }
+      const count = end - x;
+      pixels += count; if (x < left) left = x; if (y < top) top = y; if (end - 1 > right) right = end - 1; bottom = y;
+      for (let column = x; column < end && changes.length < 16; column++) changes.push({ x: column, y, from: names.chars[from], to: names.chars[to] });
+      transitions.set(pair, (transitions.get(pair) ?? 0) + count);
+      x = end - 1;
     }
     if (!pixels) { unchanged.push(frame.name); continue; }
     const box = { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };

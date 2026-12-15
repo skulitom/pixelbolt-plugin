@@ -426,6 +426,24 @@ function growSnowflake(crystal, frames, seed) {
 }
 const inHex = (x, y, r) => { const ax = Math.abs(x), ay = Math.abs(y); return ax <= r * 0.8660254 + 1e-9 && ay <= r - ax * 0.5773503 + 1e-9; };
 
+// During painting, code zero denotes an empty pixel. Keep a single all-dot string for blank
+// rows, and materialize the other rows from UTF-16 units only after every crystal has drawn.
+function crystalRows(codes, width, emptyRow, visibleCodes) {
+  const rows = [], rowCodes = new Uint16Array(width);
+  let visible = 0;
+  for (let start = 0; start < codes.length; start += width) {
+    let blank = true;
+    for (let x = 0; x < width; x++) {
+      const code = codes[start + x] || 46;
+      rowCodes[x] = code;
+      if (code !== 46) blank = false;
+      visible += visibleCodes[code];
+    }
+    rows.push(blank ? emptyRow : String.fromCharCode.apply(null, rowCodes));
+  }
+  return { rows, visible };
+}
+
 /** A version-1 pixelforge-crystal source → { recipe, metadata, warnings }. Each effect is a one-shot growth. */
 export function compileCrystals(source) {
   fields(source, ['format', 'version', 'name', 'width', 'height', 'palette', 'anchor', 'sheet', 'looks', 'effects'], 'crystal');
@@ -441,7 +459,10 @@ export function compileCrystals(source) {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,59}$/.test(name)) fail(`crystal.looks.${name}`, 'expected a look name of letters, digits, - and _');
     looks[name] = readLook(look, `crystal.looks.${name}`, source.palette);
   }
-  const visibleKeys = new Set(Object.entries(source.palette).filter(([, color]) => parseColor(color)[3] > 0).map(([key]) => key));
+  const visibleCodes = new Uint8Array(65536), emptyRow = '.'.repeat(width);
+  for (const [key, color] of Object.entries(source.palette)) {
+    if (parseColor(color)[3] > 0 && key.length === 1) visibleCodes[key.charCodeAt(0)] = 1;
+  }
   if (!source.effects || typeof source.effects !== 'object' || Array.isArray(source.effects) || !Object.keys(source.effects).length || Object.keys(source.effects).length > 16) fail('crystal.effects', 'expected 1–16 named effects');
   const effects = Object.entries(source.effects).map(([name, effect]) => {
     if (!/^[A-Za-z][A-Za-z0-9_-]{0,59}$/.test(name) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(name)) fail(`crystal.effects.${name}`, 'expected a portable effect name of at most 60 characters');
@@ -571,13 +592,7 @@ export function compileCrystals(source) {
         }
       });
       for (let k = 0; k < sparkles.length; k += 2) for (const [x, y] of sparkles[k]) if (x >= 0 && y >= 0 && x < width && y < height) codes[y * width + x] = sparkles[k + 1].charCodeAt(0);
-      const rows = [];
-      let visible = 0;
-      for (let y = 0, at = 0; y < height; y++) {
-        let row = '';
-        for (let x = 0; x < width; x++, at++) { const key = codes[at] ? String.fromCharCode(codes[at]) : '.'; row += key; if (visibleKeys.has(key)) visible++; }
-        rows.push(row);
-      }
+      const { rows, visible } = crystalRows(codes, width, emptyRow, visibleCodes);
       if (previous && previous.some((row, y) => row !== rows[y])) settled = f;
       previous = rows;
       const layers = [], grid = (layer, value) => ({ name: layer, ops: [{ op: 'grid', rows: value }] });

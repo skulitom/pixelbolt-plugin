@@ -10,8 +10,8 @@ import {
 import { placementsAt, solidLayer } from './fluid-source.js';
 import { SIDES, renderFields, hundredth } from './fluid-render.js';
 import {
-  deposit, stepGas, clingField, gripFields, carryFields, addParticle, removeParticle, seedCell,
-  liquidFields, addBubble, addAir, bubbleEnded
+  stepGas, clingField, gripFields, carryFields, addParticle, removeParticle, seedCell,
+  addBubble, addAir, bubbleEnded
 } from './fluid-solvers.js';
 
 // ---- Phase changes ----------------------------------------------------------------------------------------------------

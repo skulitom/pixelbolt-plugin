@@ -1415,6 +1415,54 @@
                 "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
               },
               "description": "Recolor grid characters for this operation only: character → palette name or colour."
+            },
+            "turn": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "angle": {
+                  "type": "integer",
+                  "minimum": -360,
+                  "maximum": 360
+                },
+                "pivot": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -4096,
+                    "maximum": 4096
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+                },
+                "at": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -4096,
+                    "maximum": 4096
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+                },
+                "flipX": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "source",
+                "angle",
+                "pivot",
+                "at"
+              ],
+              "additionalProperties": false,
+              "description": "For display at larger scales, rotate the source symbol about pivot onto at in the stamp. The ordinary symbol is its native drawing."
             }
           },
           "required": [

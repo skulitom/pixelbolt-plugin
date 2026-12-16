@@ -98,6 +98,8 @@ export function compileWaves(source) {
         const dx = (x - m.at[0]) / m.radius[0], dy = (y - m.at[1]) / m.radius[1], r = Math.sqrt(dx * dx + dy * dy);
         envelope[at] = m.feather ? smooth((1 - r) / m.feather) : (r < 1 ? 1 : 0);
       } else envelope[at] = 1;
+      // A zero envelope leaves the band at zero in every frame, below every positive threshold.
+      if (!envelope[at]) continue;
       e.sources.forEach((s, i) => {
         const dx = x - s.at[0], dy = y - s.at[1], sx = dx / s.stretch[0], sy = dy / s.stretch[1];
         const position = s.kind === 'radial' ? Math.sqrt(sx * sx + sy * sy) : dx * s.direction[0] + dy * s.direction[1];
@@ -114,6 +116,7 @@ export function compileWaves(source) {
     for (let f = 0; f < e.frames; f++) {
       const level = new Int8Array(area), zone = new Int8Array(area).fill(NONE);
       for (let at = 0; at < area; at++) {
+        if (!envelope[at]) continue;
         let value = 0;
         for (let i = 0; i < e.sources.length; i++) {
           const s = e.sources[i];
@@ -145,6 +148,7 @@ export function compileWaves(source) {
         return state(level, level > shown ? UP : DOWN);
       };
       for (let at = 0; at < area; at++) {
+        if (!envelope[at]) continue;
         let start = state(levels[e.frames - 1][at], 0), settled = false;
         for (let turn = 0; turn < 12 && !settled; turn++) {
           let s = start;

@@ -5,6 +5,8 @@
 // animation, playing as long as before. Browser-compatible.
 import { CANVAS_SIDE, FRAME_AREA, frameAreaProblem, frameTotalProblem, isObject, layerOffset, parseColor, renderProject, fail } from './core.js';
 import { frameParts } from './fx.js';
+import { retainedMaterials } from './materials.js';
+import { snapFrame } from './temporal.js';
 
 
 // "32x32", "32×32" or [32, 32]: an animation frame's size, at most CANVAS_SIDE a side and FRAME_PIXELS in all.
@@ -52,8 +54,10 @@ function onCanvas(op, { width, height, symbols }) {
   if (bottom <= top || right <= left) return null;
   if (!top && !left && bottom === rows.length && right === wide) return op;
   const at = { x: op.x + left, y: op.y + top };
+  // Cropping a stamp bakes its visible native window into a copy.
+  const { turn, ...stamp } = op;
   return op.op === 'grid' ? { ...op, ...at, rows: rows.slice(top, bottom).map(row => row.slice(left, right).join('')) }
-    : { ...op, op: 'copy', ...at, sx: left, sy: top, w: right - left, h: bottom - top };
+    : { ...stamp, op: 'copy', ...at, sx: left, sy: top, w: right - left, h: bottom - top };
 }
 
 // What ties a recipe to its own canvas, so that no other size can draw it: an operation that reads the whole canvas,
@@ -130,7 +134,7 @@ export function resizeRecipe(recipe, size, path = 'size') {
   // itself, and only a list that was cut. A render names up to sixteen places that were cut, so a recipe with more is
   // asked frame by frame (what a frame continues changes nothing that is cut), and in a frame with more than that any
   // list may have been. A replace is never cut, since it reaches every pixel of its canvas: the margins too.
-  const { animations, sheet, ...single } = recipe;
+  const { animations, sheet, materials, materialStyle, ...single } = recipe;
   const timedFrames = pinTrackTimes(recipe);
   // The places cut in one frame, as paths within it (ops[2], layers[0], layers[1].ops[0]), or null for any.
   const cutIn = ({ from, ...frame }, index) => {
@@ -158,6 +162,10 @@ export function resizeRecipe(recipe, size, path = 'size') {
   if (background[3]) margins.push(...margins.map(clear => ({ ...clear, op: 'rect', color: `#${background.map(value => value.toString(16).padStart(2, '0')).join('')}` })));
   const point = ([x, y]) => [x + dx, y + dy], canvas = { width, height, symbols: recipe.symbols };
   const frames = recipe.frames.map((frame, index) => {
+    // Cropping grids and stamps needs actual texels. Project part pivots only
+    // after scaling their vertices, so keep their fractional translation.
+    const residuals = new Map();
+    if (recipe.stableMotion) frame = snapFrame(frame,index,fail,residuals);
     const p = `frames[${index}]`, ops = moveOps(frame.ops ?? [], dx, dy, canvas);
     // A layer is drawn on a canvas of its own, cut by it, then moved by the layer's x and y and cut by the frame.
     // Here its operations take that move as well, so its canvas is the new one, and what either cut took is cleared.
@@ -179,7 +187,8 @@ export function resizeRecipe(recipe, size, path = 'size') {
         moved[li].push(...beyond[li]);
       }
       // The part pivot already includes the group move; post-part operations use canvas coordinates.
-      return { ...layer, ...(layer.part && { x: offsets[li][0] + dx, y: offsets[li][1] + dy }), ...((layer.ops || moved[li].length > 0) && { ops: moved[li] }) };
+      const [rx,ry] = residuals.get(frame.layers[li]) ?? [0,0];
+      return { ...layer, ...(layer.part && { x: offsets[li][0] + dx + rx, y: offsets[li][1] + dy + ry }), ...((layer.ops || moved[li].length > 0) && { ops: moved[li] }) };
     });
     const { groups, ...resizedFrame } = frame;
     return {
@@ -193,7 +202,10 @@ export function resizeRecipe(recipe, size, path = 'size') {
     };
   });
   return {
-    recipe: { ...recipe, width, height, ...(recipe.anchor && { anchor: point(recipe.anchor) }), frames },
+    recipe: { ...recipe, width, height,
+      ...(materialStyle?.light && {materialStyle:{...materialStyle,light:point(materialStyle.light).map(v=>Math.max(-4096,Math.min(4096,v)))}}),
+      ...(materials && { materials:Object.fromEntries(Object.entries(materials).map(([key,m]) =>
+      [key,m.surfaceY === undefined ? m : { ...m, surfaceY:Math.max(-4096,Math.min(4096,m.surfaceY+dy)) }])) }), ...(recipe.anchor && { anchor: point(recipe.anchor) }), frames },
     resized: { from: [oldWidth, oldHeight], offset: [ox, oy], cut: total === kept ? 0 : Math.max(0.001, Math.round((total - kept) / total * 1000) / 1000) }
   };
 }
@@ -216,12 +228,12 @@ export function resizeMargins({ from, offset }, [width, height]) {
 // Sampling depends on the elapsed time in the full source. Pin only animated instances before
 // rendering a frame on its own, dropping its predecessors or redistributing their durations.
 function pinTrackTimes(recipe) {
-  if (!recipe.scaleTracks || !Array.isArray(recipe.frames)) return recipe.frames;
+  if ((!recipe.scaleTracks && !recipe.materials) || !Array.isArray(recipe.frames)) return recipe.frames;
   let elapsed = 0;
   return recipe.frames.map(frame => {
     const time = elapsed;
     elapsed += frame?.duration ?? 100;
-    return frame?.time === undefined && Array.isArray(frame?.layers) && frame.layers.some(layer => typeof layer?.scale === 'string')
+    return frame?.time === undefined && Array.isArray(frame?.layers) && (recipe.materials || frame.layers.some(layer => typeof layer?.scale === 'string'))
       ? { ...frame, time } : frame;
   });
 }
@@ -269,6 +281,7 @@ export function keepFrames(recipe, count, path = 'frames') {
   // Frames kept only to draw others from are no longer played, so the animation that played every frame is spelled out.
   const explicit = recipe.animations !== undefined || frames.length > next.default.frames.length;
   const made = { ...recipe, frames, ...(explicit && { animations: next }) };
+  if (made.materials) made.materials = retainedMaterials(made.materials, frames);
   return { recipe: keepHeadings(made, recipe.headings), kept, notes };
 }
 
@@ -295,7 +308,7 @@ function frameFacts(recipe) {
   const area = recipe?.width * recipe?.height, frames = recipe?.frames;
   const drawsIn = ({ data }) => { for (let i = 3; i < data.length; i += 4) if (data[i]) return true; return false; };
   const copies = frame => frame?.from !== undefined || [...(frame?.ops ?? []), ...(frame?.layers ?? []).flatMap(layer => layer?.ops ?? [])].some(op => op?.op === 'copy');
-  const parts = Number.isInteger(area) && area >= 1 && Array.isArray(frames) && frames.length <= 256 && !frames.some(copies) ? frameParts(frames, area) : null;
+  const parts = !recipe?.materials && Number.isInteger(area) && area >= 1 && Array.isArray(frames) && frames.length <= 256 && !frames.some(copies) ? frameParts(frames, area) : null;
   if (!parts || parts.length < 2) {
     const project = renderProject(recipe);
     return { project, draws: frame => drawsIn(project.frames[frame]) };

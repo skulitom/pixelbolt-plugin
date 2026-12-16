@@ -5,13 +5,14 @@
 // (water, splashes, drips, potions) use FLIP/APIC particles with cohesion, adhesion, implicit viscosity, yield stress,
 // granular friction, air pockets, phase changes and rigid-body coupling. Browser-compatible and deterministic.
 // createLiveFluid runs the same simulation a frame at a time for interactive pages, with pushes, puffs and boosts.
-import { renderProject, parseColor, fail, isObject, sameWidth, sourceVersion } from './core.js';
-import { fields, number, integer } from './authoring.js';
+import { parseColor, fail, isObject, sameWidth, sourceVersion } from './core.js';
+import { validateCompiledGrids } from './recipe.js';
+import { fields, number, integer, boolean } from './authoring.js';
 import { random } from './craft.js';
 import { atan2Deg } from './shapes.js';
 import { electricWork } from './electric.js';
-import { createBodyWorld, drawBodies, readSubpixels, framesFit, scaleAnchor } from './bodies.js';
-import { createLight, codeGrid } from './light.js';
+import { createPrivateBodyWorld, drawBodies, readSubpixels, framesFit, scaleAnchor } from './bodies.js';
+import { createLight, codeGrid, croppedGrid } from './light.js';
 import { FLUID_KINDS, FLUID_FIELDS, FLUID_WALLS, OBSTACLE_SURFACES, LIMITS, PER_CELL, SALT, WAKE, REFILL, smooth, gridFor, enforce, energyOf } from './fluid-grid.js';
 import { identifier, onCanvas, placementsAt, layoutKey, buildLayout, solidLayer, readEffect, active, laidSteps, coverage } from './fluid-source.js';
 import { couplingOf, NEAR_BODY, placeBodies, stepBodies, posesOf, sceneOf, blendPoses, closingView, bodiesFigures } from './fluid-bodies.js';
@@ -395,19 +396,30 @@ function sparkFrame(run, here, cycle, spawning, bubbling = spawning) {
   if (spawning || bubbling) {
     const born = effect.loop ? run.clock : undefined, throws = s => (pushesWater(effect, s) ? bubbling : spawning);
     effect.emitters.forEach((e, index) => { if (!full && here[index] && e.sparks && throws(e.sparks) && !spawnSparks(sparks, e, index, cycle, here[index], effect.seed, totals, pushesWater(effect, e.sparks) ? born : undefined)) full = SPARKS_FULL; });
+    const start = sparks.length;
     if (!full && effect.whitewater.length && !throwWhitewater(state, effect, base[0], sparks, cycle, totals, throws, born)) full = WHITEWATER_FULL;
+    // Only surface ejections admitted by the solver. Neither airborne
+    // emitter sparks nor submerged bubbles are cosmetic spray events.
+    if (run.spray) for (let k = start; k < sparks.length; k++) {
+      const p = sparks[k];
+      if (p.s.rise !== null) continue;
+      if (run.spray.length >= 4096) fail('recordSpray', 'over 4096 droplets, drain the live log or shorten the source');
+      run.spray.push({ frame: run.clock, sequence: run.sprayCount++,
+        at256: [Math.round(p.x * 256) || 0, Math.round(p.y * 256) || 0] });
+    }
     if (!full && bubbling && state.air && state.air.release.length && !releaseAir(state.air, effect, sparks, cycle, totals, born)) full = AIR_FULL;
   }
   totals.maxAlive = Math.max(totals.maxAlive, totals.alive);
   return full;
 }
 // Runs one effect and returns its frames' operations plus figures for the metadata.
-function simulate(effect, context) {
+function simulate(effect, context, puffs, spray) {
   // Bodies move their obstacles each frame, so a run works on its own copies of them.
   if (effect.bodies) effect = { ...effect, obstacles: effect.obstacles.map(o => (o.body === undefined ? o : { ...o })) };
   const { width, height, path } = context, { frames, loop, liquid } = effect, N = width * height;
   const run = createRun(effect, width, height, path), { state, base } = run, all = run.fields;
-  const crowd = effect.bodies ? createBodyWorld({ substeps: 8, iterations: 6, gravity: effect.gravity, walls: effect.walls, obstacles: effect.bodies.statics, bodies: effect.bodies.list }, { width, height }) : null;
+  if (spray) { run.spray = spray; run.sprayCount = 0; }
+  const crowd = effect.bodies ? createPrivateBodyWorld({ substeps: 8, iterations: 6, gravity: effect.gravity, walls: effect.walls, obstacles: effect.bodies.statics, bodies: effect.bodies.list }, { width, height }) : null;
   if (crowd) crowd.advance(0);
   // The bodies' hits so far after each frame, so a loop counts its cycle's own.
   const hitsAt = crowd ? [crowd.stats.hits] : null;
@@ -437,6 +449,7 @@ function simulate(effect, context) {
     const cycle = loop ? t % frames : t, out = t - begin, recording = !loop || (out >= 0 && out < frames);
     if (effect.moving) { if (crowd) placeBodies(run, crowd, cycle); moveObstacles(run, cycle); }
     const here = emitFrame(run, t, cycle);
+    if (puffs?.[t]) for (const puff of puffs[t]) gasPuff(state, puff);
     solveFrame(run, cycle);
     if (liquid && state.full) crowded(path);
     if (state.overflow) fail(path, `more than ${LIMITS.carriers} carriers are in the air at once; lower the carrying emitters' size or rate, or raise their release`);
@@ -518,15 +531,9 @@ function simulate(effect, context) {
   const output = chars.map((grid, i) => {
     const list = drawn[i];
     for (let k = 0; k < list.length; k += 2) grid[list[k]] = list[k + 1];
-    let left = width, top = height, right = -1, bottom = -1;
-    for (let c = 0; c < N; c++) if (grid[c]) { const x = c % width, y = Math.floor(c / width); if (x < left) left = x; if (x > right) right = x; if (y < top) top = y; if (y > bottom) bottom = y; }
-    const ops = stampsOf(effect, layouts[i], 'under', width, height);
-    let pixels = 0;
-    if (right >= 0) {
-      const rows = [];
-      for (let y = top; y <= bottom; y++) { let row = ''; for (let x = left; x <= right; x++) { const ch = grid[y * width + x]; row += ch ? String.fromCharCode(ch) : '.'; if (ch) pixels++; } rows.push(row); }
-      ops.push({ op: 'grid', x: left, y: top, rows });
-    }
+    const cropped = croppedGrid(grid, width, height), ops = stampsOf(effect, layouts[i], 'under', width, height);
+    let pixels = cropped.pixels;
+    if (cropped.op) ops.push(cropped.op);
     // What is drawn at the bodies' own pixels when they are finer than the fluid's: the bodies, and their light.
     const sharp = [];
     if (fine[i]?.op) { ops.push(fine[i].op); sharp.push(fine[i].op); pixels += Math.round(fine[i].pixels / (n * n)); }
@@ -597,13 +604,51 @@ function buildRecipe(source, each) {
     animations[name] = { frames: names, ...(!effect.loop && { loop: false }) };
   }
   const recipe = { version: 1, name: source.name, width: width * subpixels, height: height * subpixels, palette, ...(Object.keys(symbols).length && { symbols }), ...(source.anchor !== undefined && { anchor: scaleAnchor(source.anchor, subpixels) }), frames, animations, ...(source.sheet !== undefined && { sheet: source.sheet }) };
-  renderProject(recipe);
+  validateCompiledGrids(recipe);
   return recipe;
 }
 
-// The recipe, figures for each effect, and `warnings` (only when there are any): setups that compile but make nothing or
-// look stuck, each naming the field to change.
-export function compileFluid(source) {
+// One finite field per route. Run the same budget and source readers for
+// planning as for the bake, including any varying frame holds.
+export function fluidRouteInfo(source) {
+  let info;
+  buildRecipe(source, (animation, effect, context) => {
+    if (info || effect.loop) fail('fluid.effects', 'choose a single non-looping field');
+    const { width, height } = context;
+    const work = width * height * simulatedFrames(effect) * effect.substeps * stepWork(effect);
+    if (work > LIMITS.work) fail(context.path, 'receiver exceeds fluid work budget');
+    info = { animation, work, width, height, liquid: effect.liquid, receiver: effect.receiver, durations: effect.durations,
+      subpixels: source.subpixels ?? 1, spray: effect.whitewater.some(w => w.rise === null) };
+    return null;
+  });
+  return info;
+}
+
+function readPuffs(values, effect, { width, height }) {
+  if (!effect.receiver || !Array.isArray(values) || values.length > 4096)
+    fail('puffs', 'provide up to 4096 timed puffs for a gas receiver');
+  const groups = [];
+  let area = 0;
+  for (const [i, p] of values.entries()) {
+    const path = `puffs[${i}]`;
+    fields(p, ['frame','x','y','density','radius','temperature'], path);
+    const f = integer(p.frame, path + '.frame', 0, effect.frames - 1);
+    const list = groups[f] ??= [];
+    const radius = number(p.radius, path + '.radius', 0.5, 32);
+    area += (2 * Math.ceil(radius) + 2) ** 2;
+    if (area > 4194304 || list.length >= 256) fail(path, 'over 256 puffs in a frame or 4,194,304 injected cells');
+    list.push({ radius, x: number(p.x, path + '.x', 0, width), y: number(p.y, path + '.y', 0, height),
+      density: number(p.density, path + '.density', 0, 16), temperature: number(p.temperature, path + '.temperature', -16, 16) });
+  }
+  return groups;
+}
+
+// The recipe, figures for each effect and optional warnings about setups
+// that compile but make nothing or look stuck, each naming the field to change.
+export function compileFluid(source, { puffs, recordSpray = false } = {}) {
+  const spray = boolean(recordSpray, 'recordSpray') ? [] : undefined;
+  if ((puffs !== undefined || spray) && Object.keys(source?.effects ?? {}).length !== 1)
+    fail('fluid.effects', 'choose a single field for recording or replay');
   const metadata = { format: 'pixelforge-fluid-metadata', version: 1, effects: {} }, warnings = [];
   let work = 0;
   const recipe = buildRecipe(source, (name, effect, context) => {
@@ -611,8 +656,15 @@ export function compileFluid(source) {
     // summed over the source's effects. The presets need at most 61 million.
     work += context.width * context.height * simulatedFrames(effect) * effect.substeps * stepWork(effect);
     if (work > LIMITS.work) fail(context.path, `the simulations need about ${Math.round(work / 1e6)} million cell updates, more than ${LIMITS.work / 1e6} million; lower frames, warmup, substeps, iterations or the canvas size`);
-    const run = simulate(effect, context), effectWarnings = [...effect.warnings, ...(run.notes ?? [])];
+    if (spray && (effect.loop || !effect.liquid)) fail('recordSpray', 'choose one non-looping liquid');
+    const run = simulate(effect, context, puffs === undefined ? undefined : readPuffs(puffs, effect, context), spray);
+    const effectWarnings = [...effect.warnings, ...(run.notes ?? [])];
     if (effect.shine && run.peak[effect.shine.name] < effect.shine.from) effectWarnings.push(`${context.path}.shine.from is ${effect.shine.from}, above the most ${effect.shine.name} the gas reaches (${run.peak[effect.shine.name]}), so nothing shines: lower it`);
+    // A gas one-shot whose emitters have all stopped is meant to clear: what it still draws on its last frame is cut
+    // off where a game ends it, unless the source says it stays. (One still fed at the end, by an emitter, a hot
+    // obstacle or an arc, is a stream that the effect's length cuts on purpose.)
+    const left = run.output.at(-1).pixels, fed = effect.emitters.some(e => active(e, effect.frames - 1)) || effect.electric || effect.obstacles.some(o => o.props?.temperature != null || o.props?.voltage != null);
+    if (!effect.loop && !effect.liquid && left && !effect.stays && !fed) effectWarnings.push(`${context.path}: ${name} still draws ${left} pixel${left === 1 ? '' : 's'} on its last frame (frame ${effect.frames - 1}), so the gas is cut off where the effect ends. Clear it before then (a higher dissipation, emitters that end sooner) or give the effect more frames; if it is meant to hang there, set residue: true`);
     warnings.push(...effectWarnings);
     metadata.effects[name] = {
       kind: effect.kind, frames: effect.frames, loop: effect.loop, seed: effect.seed, steps: run.steps, ...(effect.loop && { warmup: effect.warmup, blend: effect.blend }),
@@ -621,7 +673,7 @@ export function compileFluid(source) {
     };
     return run.output.map(frame => frame.ops);
   });
-  return JSON.parse(JSON.stringify({ recipe, metadata, ...(warnings.length && { warnings }) }));
+  return JSON.parse(JSON.stringify({ recipe, metadata, ...(spray && { spray }), ...(warnings.length && { warnings }) }));
 }
 
 // ---- Live runner ------------------------------------------------------------------------------------------------------
@@ -636,6 +688,17 @@ const clamp = (value, path, min, max) => {
 };
 // A soft disc: 1 at its centre, falling smoothly to 0 at its rim.
 const soft = (dx, dy, radius) => { const s = (dx * dx + dy * dy) / (radius * radius); return s >= 1 ? 0 : (1 - s) * (1 - s); };
+const around = (x, y, radius, nx, ny) => [Math.max(0, Math.floor(x - radius)), Math.min(nx - 1, Math.ceil(x + radius)), Math.max(0, Math.floor(y - radius)), Math.min(ny - 1, Math.ceil(y + radius))];
+function gasPuff(state, { x, y, radius, density, temperature }) {
+  const { W, H, pixels: solid } = state.g, [i0, i1, j0, j1] = around(x, y, radius, W, H);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const c = j * W + i, w = soft(i + 0.5 - x, j + 0.5 - y, radius);
+    if (!w || solid[c]) continue;
+    state.d[c] += density * w; state.T[c] += temperature * w;
+    if (state.d[c] < 0) state.d[c] = 0;
+    if (state.T[c] < 0) state.T[c] = 0;
+  }
+}
 // The renderer's alpha compositing (core.js), so render() draws exactly what a compiled frame shows.
 function composite(data, at, color) {
   const a = color[3] / 255;
@@ -651,7 +714,7 @@ function composite(data, at, color) {
 // calls give the same pixels in every engine. Emitters, pulses and orbits cycle with the frame number modulo the
 // effect's frames, as a loop's do (a one-shot repeats); there is no seam to blend, and sparks join on every frame.
 export function createLiveFluid(source, options = {}) {
-  fields(options, ['effect', 'warmup'], 'live');
+  fields(options, ['effect', 'warmup', 'recordSpray'], 'live');
   const names = [];
   let chosen = null;
   const recipe = buildRecipe(source, (name, effect, context) => {
@@ -694,9 +757,15 @@ export function createLiveFluid(source, options = {}) {
   // Bodies move their obstacles each frame, so the runner works on its own copies of them.
   const own = effect.bodies ? { ...effect, obstacles: effect.obstacles.map(o => (o.body === undefined ? o : { ...o })) } : effect;
   const run = createRun(own, width, height, path), { state } = run, boosts = emitters.map(() => ({ factor: 1, frames: 0 }));
-  const crowd = own.bodies ? createBodyWorld({ substeps: 8, iterations: 6, gravity: own.gravity, walls: own.walls, obstacles: own.bodies.statics, bodies: own.bodies.list }, { width, height }) : null;
+  if (boolean(options.recordSpray ?? false, 'live.recordSpray')) {
+    if (!liquid || warmup || effect.loop) fail('live.recordSpray', 'choose a one-shot liquid and warmup 0');
+    run.spray = [];
+    run.sprayCount = 0;
+  }
+  const crowd = own.bodies ? createPrivateBodyWorld({ substeps: 8, iterations: 6, gravity: own.gravity, walls: own.walls, obstacles: own.bodies.statics, bodies: own.bodies.list }, { width, height }) : null;
   if (crowd) crowd.advance(0);
-  let t = 0, queue = [], overlay = [], frame = null;
+  // `last` is the frame before `frame`, kept for measure({ moved: true }).
+  let t = 0, queue = [], overlay = [], frame = null, last = null;
   const put = (x, y, code) => { if (x >= 0 && y >= 0 && x < width && y < height && !run.view.front[y * width + x]) overlay.push(y * width + x, code); };
   // One frame: the emitters (boosted), then the queued pushes and puffs in the order they were made, the solver, the
   // fields and the sparks. Live runs never stop at a limit: particles, sparks and droplets beyond it are not added, and
@@ -712,6 +781,7 @@ export function createLiveFluid(source, options = {}) {
     solveFrame(run, cycle);
     fieldsOf(run);
     if (run.shine) stepShine(run, width, height);
+    if (run.spray) run.clock = t;
     sparkFrame(run, here, cycle, true);
     // Every step is drawn, as compileFluid draws every frame it simulates, so the drawing's memory of each pixel's bands
     // (see renderFields) runs on alike however the steps are batched; render and measure read this frame's drawing.
@@ -721,6 +791,7 @@ export function createLiveFluid(source, options = {}) {
     // only when rendered they came out differently with how often a page renders.
     // Measured without them, as a compiled frame's figures are.
     const fluidOnly = crowd ? Uint16Array.from(chars) : chars;
+    last = frame;
     frame = { chars, drawn, fluidOnly, bodies: crowd ? bodiesOver(crowd.bodies, chars, width, height, own.bodies.symbols) : null };
     overlay = [];
     drawSparks(run, put);
@@ -745,7 +816,6 @@ export function createLiveFluid(source, options = {}) {
     return [clamp(input.x, `${path}.x`, -256, 512), clamp(input.y, `${path}.y`, -256, 512), clamp(input.radius ?? 4, `${path}.radius`, 0.5, 64)];
   };
   // The cells or faces within `radius` of (x, y): columns i0..i1 and rows j0..j1 of an nx × ny lattice.
-  const around = (x, y, radius, nx, ny) => [Math.max(0, Math.floor(x - radius)), Math.min(nx - 1, Math.ceil(x + radius)), Math.max(0, Math.floor(y - radius)), Math.min(ny - 1, Math.ceil(y + radius))];
 
   // A push adds velocity to the gas's faces, or to the liquid's particles, with a soft disc falloff.
   const push = (x, y, radius, vx, vy) => {
@@ -763,17 +833,10 @@ export function createLiveFluid(source, options = {}) {
   // a liquid emitter's disc does: it fills its cells to `density` (the share filled) with still water, or drains that
   // share of the particles there when negative, with a soft one-pixel rim.
   const puff = (x, y, radius, density, temperature, n) => {
+    if (!liquid) return gasPuff(state, { x, y, radius, density, temperature });
     if (state.heat) { state.heat.spawnFrozen = 0; state.heat.spawnEnergy = energyOf(state.heat.heat, state.heat.heat.ambient, false); }
-    const { W, H, pixels: solid } = state.g, disc = { radius }, [i0, i1, j0, j1] = around(x, y, liquid ? radius + 1 : radius, W, H);
-    if (!liquid) {
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const c = j * W + i, w = soft(i + 0.5 - x, j + 0.5 - y, radius);
-        if (!w || solid[c]) continue;
-        state.d[c] += density * w; state.T[c] += temperature * w;
-        if (state.d[c] < 0) state.d[c] = 0;
-        if (state.T[c] < 0) state.T[c] = 0;
-      }
-    } else if (density < 0) {
+    const { W, H, pixels: solid } = state.g, disc = { radius }, [i0, i1, j0, j1] = around(x, y, radius + 1, W, H);
+    if (density < 0) {
       for (let k = state.n - 1; k >= 0; k--) { const w = coverage(disc, state.x[k] - x, state.y[k] - y); if (w && random(seed, LIVE, t, n, SALT.drain, state.id[k]) < -density * w) removeParticle(state, k); }
     } else {
       countCells(state);
@@ -785,6 +848,7 @@ export function createLiveFluid(source, options = {}) {
   };
 
   const live = {
+    ...(run.spray && { takeSpray: () => run.spray.splice(0) }),
     width, height, kind: effect.kind, palette, frames: effect.frames, warnings: [...effect.warnings],
     // Frames simulated so far, warm-up included; the emitters are at frame `frame % frames` of their cycle.
     get frame() { return t; },
@@ -817,9 +881,24 @@ export function createLiveFluid(source, options = {}) {
       emitters.forEach((e, index) => { if (e.name === name) boosts[index] = { factor, frames: count }; });
       return live;
     },
-    // Figures for the current frame, as the metadata's per-frame figures give them for a compiled effect.
-    measure() {
-      return measureFrame(frame.fluidOnly, run.base, run.view.solid, width, height, liquid ? state.n : null);
+    // Figures for the current frame, as the metadata's per-frame figures give them for a compiled effect. With
+    // { moved: true }, also `moved`: how many pixels of the fluid's own drawing the last step changed (a palette key
+    // that differs, or fluid that appeared or left), its outline, glow, ice and vapour included; like the figures, it
+    // leaves out the sparks, whitewater, light, bodies and obstacles drawn over it. Read it as 0, a few or many: a pool
+    // that has come to rest, one that still rocks a pixel here and there, a flow or a plume that still moves, without
+    // diffing frames. It counts what is drawn, not particles or cells of gas: fluid that moves under one unchanged colour
+    // isn't counted. After a warm-up it is the last warm-up step's (after a one-frame warm-up, every drawn pixel, as
+    // fluid that appeared); with `warmup: 0` it is 0 until the first step.
+    measure(options = {}) {
+      fields(options, ['moved'], 'measure');
+      if (options.moved !== undefined) boolean(options.moved, 'measure.moved');
+      const figures = measureFrame(frame.fluidOnly, run.base, run.view.solid, width, height, liquid ? state.n : null);
+      if (!options.moved) return figures;
+      // A first step with no frame drawn before it (a warm-up starts from none) is compared with an empty one.
+      let moved = 0;
+      const now = frame.fluidOnly, before = last ? last.fluidOnly : null;
+      if (t > 0) for (let c = 0; c < N; c++) if (now[c] !== (before ? before[c] : 0)) moved++;
+      return { ...figures, moved };
     },
     // The current frame: the look layers, cleanup and outline over the fields, sparks and whitewater over them, and the
     // obstacles stamped under or over, as a compiled frame draws them. `keys` names the topmost palette key drawn at each
@@ -839,9 +918,21 @@ export function createLiveFluid(source, options = {}) {
         const light = shineCodes(run.effect, run.layout, frameLight(run), chars, sparks, frame.bodies, width, height);
         if (light) for (let c = 0; c < N; c++) if (light[c]) { composite(rgba, c * 4, colours.get(light[c])); codes[c] = light[c]; }
       }
-      const keys = [], fluid = [];
-      for (let j = 0; j < height; j++) { let row = ''; for (let i = 0; i < width; i++) { const code = codes[j * width + i]; row += code ? String.fromCharCode(code) : '.'; } keys.push(row); }
-      for (let j = 0; j < height; j++) { let row = ''; for (let i = 0; i < width; i++) row += drawn[j * width + i] ? '#' : '.'; fluid.push(row); }
+      // The key codes belong to this image. Fill their empty cells before forming each row.
+      // The coverage plane belongs to the current simulation frame, so read it into a separate row.
+      const keys = [], fluid = [], mask = new Uint8Array(width), empty = '.'.repeat(width);
+      for (let start = 0; start < N; start += width) {
+        let hasKey = false, hasFluid = false;
+        for (let x = 0; x < width; x++) {
+          const c = start + x;
+          if (codes[c]) hasKey = true;
+          else codes[c] = 46;
+          if (drawn[c]) { mask[x] = 35; hasFluid = true; }
+          else mask[x] = 46;
+        }
+        keys.push(hasKey ? String.fromCharCode.apply(null, codes.subarray(start, start + width)) : empty);
+        fluid.push(hasFluid ? String.fromCharCode.apply(null, mask) : empty);
+      }
       return { rgba, keys, fluid };
     }
   };

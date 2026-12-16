@@ -6,7 +6,7 @@ import { createLivePowder, applyStroke, packStrokes, unpackStrokes, compilePowde
 import { renderProject } from '/core.js';
 import { animationGIF } from '/gif.js';
 import { POWDER_SCENES, SANDBOX_SOURCE, POWDER_TOOLS, brushInput, heldTool, callText, inputText, clipSteps, powderCommands, pixelDigest, fitReplayLink, checkReplay, readReplayLink, recordedText, replayLeft, sceneById, BLAST, REPLAY_FRAMES, PowderLinkError } from '/powder-controls.js';
-import { $, toast, download, playButton } from '/page.js';
+import { $, toast, download, playButton, screenZoom, alignScreen } from '/page.js';
 
 const canvas = $('canvas'), context = canvas.getContext('2d'), overlay = $('overlay'), ink = overlay.getContext('2d');
 const STEP_MS = 1000 / 60, reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -66,8 +66,10 @@ function fit() {
     zoom = Math.max(1, Math.min(8, Math.floor(Math.min(across / live.width, down / live.height))));
   } else zoom = Number(choice);
   const ratio = Math.min(4, window.devicePixelRatio || 1);
+  const display = screenZoom(zoom, choice === 'fit');
   for (const element of [canvas, overlay]) { element.style.width = `${live.width * zoom}px`; element.style.height = `${live.height * zoom}px`; }
-  overlay.width = Math.round(live.width * zoom * ratio); overlay.height = Math.round(live.height * zoom * ratio);
+  alignScreen(canvas.parentElement, zoom, display);
+  overlay.width = Math.round(live.width * display * ratio); overlay.height = Math.round(live.height * display * ratio);
   commands(); drawOverlay();
 }
 

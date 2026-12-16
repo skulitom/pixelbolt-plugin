@@ -6,6 +6,10 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { inlineSharedPalette, parseColor, fail, errorAt, isObject, MAX_REQUEST_BYTES } from './core.js';
 
+// Like source compilers, the optional lowering pass belongs to the caller.
+// Resolving a share link needs only inline data, never a drawing engine.
+export const SCENE_RULES = Symbol('scene rules');
+
 const within = (parent, child) => { const relative = path.relative(parent, child); return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); };
 /**
  * Throws a PixelError at `where` unless `file` is inside `root`, both as written and once links are followed, so a
@@ -108,7 +112,7 @@ async function resolveEffects(document, baseDir, context) {
 // A scene asset (or its `recipe` pass) may name an ordinary recipe, a stack, or (when `compilers` is passed by the
 // CLI/MCP) any source format: source formats resolve their own references relative to where they live and compile to
 // ordinary recipes on the Node side, keeping resolve.js free of compiler imports and scene exports free of bloat.
-async function loadSceneAsset(entry, baseDir, context, where, themes = []) {
+async function loadSceneAsset(entry, baseDir, context, where, themes = [], defer = false) {
   let doc = entry, dir = baseDir;
   if (typeof entry === 'string') {
     const file = await locate(entry, baseDir, context.root, where);
@@ -120,6 +124,7 @@ async function loadSceneAsset(entry, baseDir, context, where, themes = []) {
     doc = await context.revisions(entry.revision);
   }
   const format = isObject(doc) ? doc.format : undefined;
+  if (defer && ['pixelforge-bodies','pixelforge-powder','pixelforge-fluid'].includes(format)) return resolvePalette(doc, dir, context, where);
   if (format && format !== 'pixelforge-stack' && format !== 'pixelforge-normals' && context.compilers && Object.hasOwn(context.compilers, format)) {
     const resolved = format === 'pixelforge-fx' ? await resolveEffects(doc, dir, context) : await resolvePalette(doc, dir, context, context.sidecars[format] ?? where);
     const compiled = context.compilers[format](resolved);
@@ -145,6 +150,17 @@ async function loadNormal(entry, baseDir, context, where) {
 }
 async function resolveScene(scene, baseDir, context) {
   if (!isObject(scene.assets)) return scene;
+  // Resolve paths through the same root guard as ordinary assets. Keep
+  // event sources editable until their collector can be attached.
+  const deferred = new Set();
+  if (Array.isArray(scene.fieldRoutes)) for (const r of scene.fieldRoutes) {
+    deferred.add(r?.from);
+    deferred.add(r?.to);
+  }
+  if (Array.isArray(scene.reactions) && Array.isArray(scene.instances)) {
+    const names = new Set(scene.reactions.map(rule => rule?.source));
+    for (const p of scene.instances) if (names.has(p?.name)) deferred.add(p?.asset);
+  }
   // A theme: a palette file for the whole scene or for one asset overrides the keys the recipes share.
   const theme = async (value, where) => typeof value === 'string' ? (await sharedPalette(value, baseDir, context, where)).palette : value;
   if (scene.palette !== undefined) scene = { ...scene, palette: await theme(scene.palette, 'scene.palette') };
@@ -156,7 +172,7 @@ async function resolveScene(scene, baseDir, context) {
     const load = async (entry, key) => {
       const field = key ? `${where}.${key}` : where;
       const read = key === 'normal' ? loadNormal : key === 'emissive' ? loadRecipe : loadSceneAsset;
-      try { return await read(entry, baseDir, context, field, [scene.palette, assetPalette]); }
+      try { return await read(entry, baseDir, context, field, [scene.palette, assetPalette], !key && deferred.has(id)); }
       catch (error) { throw errorAt(field, error); }
     };
     if (wrapped) {
@@ -165,7 +181,14 @@ async function resolveScene(scene, baseDir, context) {
       for (const key of Object.keys(value)) if (!['recipe', 'normal', 'emissive'].includes(key)) assets[id][key] = key === 'palette' ? assetPalette : value[key];
     } else assets[id] = await load(value);
   }
-  return { ...scene, assets };
+  const inline = { ...scene, assets };
+  if (scene.reactions === undefined && scene.scatter === undefined && scene.fieldRoutes === undefined) return inline;
+  const lowerScene = context.compilers?.[SCENE_RULES];
+  if (!lowerScene) return inline;
+  const { document, plan, warnings } = lowerScene(inline);
+  context.plan = plan;
+  context.warnings.push(...warnings);
+  return document;
 }
 // Sidecar source formats whose top-level palette references are resolved by resolveReferences.
 export const SIDECARS = { 'pixelforge-stack': 'stack', 'pixelforge-poses': 'poses', 'pixelforge-autotile': 'autotile', 'pixelforge-fx': 'fx', 'pixelforge-fluid': 'fluid', 'pixelforge-wave': 'wave', 'pixelforge-crystal': 'crystal', 'pixelforge-powder': 'powder', 'pixelforge-bodies': 'bodies' };
@@ -181,7 +204,8 @@ export async function resolveReferences(document, { baseDir = process.cwd(), roo
     : document?.format === 'pixelforge-normals' && document.recipe !== undefined ? { ...document, recipe: await loadSceneAsset(document.recipe, baseDir, context, 'normals.recipe') }
       : document?.format === 'pixelforge-fx' ? await resolveEffects(document, baseDir, context)
         : await resolvePalette(document, baseDir, context, SIDECARS[document?.format] ?? 'project');
-  return { document: resolved, files: [...context.files], palettes: context.palettes, ...(context.warnings.length && { warnings: context.warnings }) };
+  return { document: resolved, files: [...context.files], palettes: context.palettes, ...(context.warnings.length && { warnings: context.warnings }),
+    ...(context.plan && { plan: context.plan }) };
 }
 /**
  * After editing a resolved recipe, restore its palette reference: entries identical to the shared file are dropped

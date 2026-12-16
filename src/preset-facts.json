@@ -1,0 +1,1534 @@
+{
+  "engine": "322cd97706f20131bdfa3174774012ef319e03b789b0ef215862545fe462885e",
+  "checksum": "04288de827dd05233afd0ff49f7937533f656968dbed7e079477505dfc56465c",
+  "facts": {
+    "9e44c140dd2998cf729a6fa008908a2762882a20f8f82e62c2acb4f72f779ff2": {
+      "for": "Aquarium bubbles: bubbles. A liquid, not a character.",
+      "size": "56x48",
+      "frames": 48,
+      "plays": "loop",
+      "colors": 17,
+      "animations": {
+        "aquarium": "48 frames, loop"
+      }
+    },
+    "a5e4e0a123120aa5fa2e835ea4b40d71fb156c54c196858e3da684208e4b7d20": {
+      "for": "A tattered banner with a stripe sways on its rod. Simulated rigid bodies: 1 box, with 1 cloth.",
+      "size": "48x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "banner": "24 frames, loop"
+      }
+    },
+    "baa5fea42fbedf07f2ff4f7916e9cb5e9e5751844857af297ae6d5909e717ffa": {
+      "for": "A turning sword cuts the balls dropped on it into pieces that fill a ring. Simulated rigid bodies: 1 hoop, 1 box and 1 circle.",
+      "size": "80x80",
+      "frames": 240,
+      "plays": "one-shot",
+      "colors": 17,
+      "animations": {
+        "blade-bloom": "240 frames, one-shot"
+      }
+    },
+    "18fdf623241fdf7d12b1e59541eef03dcdfd6bdf3c49fed8a43ffc0a1b2a4a89": {
+      "for": "Boiling pot: heat, vapour. A liquid, not a character.",
+      "size": "40x48",
+      "frames": 48,
+      "plays": "loop",
+      "colors": 14,
+      "animations": {
+        "boiling-pot": "48 frames, loop"
+      }
+    },
+    "a288a84339b6a02d7bc2746b1bd3665e7e14990975ffe1e8122cf93c618e0096": {
+      "for": "A pixel bounces round a room with a ledge and steps and comes to rest. Simulated rigid bodies: 1 circle.",
+      "size": "48x32",
+      "frames": 220,
+      "plays": "one-shot",
+      "colors": 4,
+      "animations": {
+        "bouncing-pixel": "220 frames, one-shot"
+      }
+    },
+    "a8d0465d24057cf1d6e6e3db14360a7a60e3c5d04b22b7a0d430606d05a4787f": {
+      "for": "Campfire: a flame on logs with dark smoke (no stones or firelight); for a fire in a ring of stones, use campfire-stones.",
+      "size": "32x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "campfire": "24 frames, loop"
+      }
+    },
+    "67be7c0a421b74f32817a328a51020c34a3cffe3396a158c9589fc8794b2a725": {
+      "for": "Campfire in a ring of stones: a broad flame behind crossed logs, embers, thin see-through smoke and firelight on the ground.",
+      "size": "64x96",
+      "frames": 32,
+      "plays": "loop",
+      "colors": 38,
+      "animations": {
+        "campfire-stones": "32 frames, loop"
+      }
+    },
+    "33460674cdeec396992f3b306e3e83cf899b7d6a3b5753279fd219873100b485": {
+      "for": "Cannon smoke: a muzzle flash, then thick see-through smoke that billows out of the barrel, lifts and thins away.",
+      "size": "128x64",
+      "frames": 44,
+      "plays": "one-shot",
+      "colors": 38,
+      "animations": {
+        "cannon-smoke": "44 frames, one-shot"
+      }
+    },
+    "2d299083bc4d82fdd5d1fc61628fc5efd167e052c2bb14df19f71b56eee50639": {
+      "for": "A cape trails behind a walking figure. Simulated rigid bodies: 1 box, with 1 cloth.",
+      "size": "80x64",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "cape": "120 frames, one-shot"
+      }
+    },
+    "a2183928dc04d2c59ff7dc18d167562ba8dc98b374d3579c9f559ca8c65dbb96": {
+      "for": "Chimney smoke: see-through smoke curling up from a brick chimney and thinning out.",
+      "size": "64x96",
+      "frames": 32,
+      "plays": "loop",
+      "colors": 15,
+      "animations": {
+        "chimney-smoke": "32 frames, loop"
+      }
+    },
+    "bc84ef6510e0462dd1ec8ccf10f6c40b980c65a7225478bbadd286c2263a8087": {
+      "for": "A hand-drawn recipe: spin.",
+      "size": "24x24",
+      "frames": 6,
+      "plays": "loop",
+      "colors": 4,
+      "animations": {
+        "spin": "6 frames, loop"
+      }
+    },
+    "be7d617c7d08fb8e21bbf665ae981a2ac254c5e804cfedd3bbef76ea89bd5e26": {
+      "for": "Coin sparkle: a flash and twinkles.",
+      "size": "64x64",
+      "frames": 14,
+      "plays": "one-shot",
+      "colors": 4,
+      "animations": {
+        "coin-sparkle": "14 frames, one-shot"
+      }
+    },
+    "ef17697d9fcb1a3d06aee54a9685573577cdadc30f5fd8f1b03a36b73f382ddc": {
+      "for": "A rally car: the vehicle to start a car, truck or tank from. A solid of 15 slices seen from every heading.",
+      "size": "250x210",
+      "frames": 60,
+      "plays": "loop",
+      "colors": 16,
+      "animations": {
+        "turn": "60 frames, loop"
+      }
+    },
+    "1eda737868957f416668d80a9d6bc57e4e9fed106d1ba235ac0b1f1081b3f09a": {
+      "for": "An iron ball thrown through a pane of glass into crates that break apart. Simulated rigid bodies: 1 circle and 11 boxes.",
+      "size": "112x64",
+      "frames": 152,
+      "plays": "one-shot",
+      "colors": 12,
+      "animations": {
+        "crate-smash": "152 frames, one-shot"
+      }
+    },
+    "9ee989bff94ee61c3d557dc4a98671be9e7d5c7b5ab6fcf896d64a17f62928f5": {
+      "for": "Crate splash: bodies in water. A liquid, not a character.",
+      "size": "192x144",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 13,
+      "animations": {
+        "crate-splash": "120 frames, one-shot"
+      }
+    },
+    "534b8deed5028f1364ba81f455c27dee238c7d628c5c8b46e3184b5f901b95d9": {
+      "for": "A heavy ball thrown into a pyramid of crates, which topples. Simulated rigid bodies: 1 circle and 6 boxes.",
+      "size": "224x96",
+      "frames": 140,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "crate-topple": "140 frames, one-shot"
+      }
+    },
+    "d1a74baf8426b6710ee68fca0b66f2ac34ac32b1ba3fd33b2fee039cce8f646e": {
+      "for": "Dam break: moving obstacle. A liquid, not a character.",
+      "size": "64x36",
+      "frames": 70,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "dam-break": "70 frames, one-shot"
+      }
+    },
+    "a32f2792dae572a5243ae4c180b31f660c5d7dcb0f3fc945e0b65c732117ac1d": {
+      "for": "Dials and lamps: cooldown, gauge, radar, fan, spotlight.",
+      "size": "48x48",
+      "frames": 100,
+      "plays": "loops and one-shots",
+      "colors": 19,
+      "animations": {
+        "cooldown": "20 frames, one-shot",
+        "gauge": "24 frames, loop",
+        "radar": "24 frames, loop",
+        "fan": "8 frames, loop",
+        "spotlight": "24 frames, loop"
+      }
+    },
+    "21a2cbf53facdad1b47512a6c1afbc4ed960c83341b4bcf40dcc63f3c415f53d": {
+      "for": "Drip: liquid. A liquid, not a character.",
+      "size": "16x32",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 4,
+      "animations": {
+        "drip": "24 frames, loop"
+      }
+    },
+    "5db2559e31bb8c9a956b3f433e03c726cd61ca29163cf5d93090c5373d5a8e55": {
+      "for": "Dry-ice fog: sublimation. A liquid, not a character.",
+      "size": "56x40",
+      "frames": 64,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "dry-ice": "64 frames, one-shot"
+      }
+    },
+    "f6fc92d57cfa7604e4b896aa81691d17c8be6913438d46bcaee20f42dabb30f6": {
+      "for": "Dust puff: two puffs kicked out along the ground.",
+      "size": "64x24",
+      "frames": 12,
+      "plays": "one-shot",
+      "colors": 5,
+      "animations": {
+        "dust-puff": "12 frames, one-shot"
+      }
+    },
+    "590f62474ea86c312e79fe62c689693adea22f09a2f0ec64ef5a3fd8d8ef78ce": {
+      "for": "Dust wave: carried gas.",
+      "size": "64x32",
+      "frames": 26,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "dust-wave": "26 frames, one-shot"
+      }
+    },
+    "5b87e6173910df8907397a5545dd0c735e43df681bc9df46764bffa64e411b3b": {
+      "for": "Particles: sparks, embers, dust, leaves, shards.",
+      "size": "48x40",
+      "frames": 60,
+      "plays": "loops and one-shots",
+      "colors": 12,
+      "animations": {
+        "sparks": "9 frames, one-shot",
+        "embers": "16 frames, loop",
+        "dust": "11 frames, one-shot",
+        "leaves": "12 frames, one-shot",
+        "shatter": "12 frames, one-shot"
+      }
+    },
+    "bd11fc5841ba549e44aeffceb9c674b18e1dd2ab1a2d1ad862cfa0ac2c097d34": {
+      "for": "Electric arc: two prongs lit by their arc.",
+      "size": "96x72",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 37,
+      "animations": {
+        "electric-arc": "24 frames, loop"
+      }
+    },
+    "5d599cf7d6fe53687e68cc710a2724b79742079eae04719f4882c75dae91e232": {
+      "for": "A hand-drawn recipe: burn.",
+      "size": "24x24",
+      "frames": 4,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "burn": "4 frames, loop"
+      }
+    },
+    "fa81cc016d914eb7d290346a9189eaa106ed86d7075f131cc86ebc313d6b1c76": {
+      "for": "Explosion: gas.",
+      "size": "64x64",
+      "frames": 32,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "explosion": "32 frames, one-shot"
+      }
+    },
+    "43f8d66b234ed58d6af3fd6b9e7d1de310ab8e26469036cada001ef2008891ba": {
+      "for": "Fire explosion: fireball and smoke.",
+      "size": "96x96",
+      "frames": 19,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "fire-explosion": "19 frames, one-shot"
+      }
+    },
+    "0d85d1baa55818edeed4275cf876643588c3b9cc69b7fe0fccc072b1d69979bb": {
+      "for": "Fire spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 107,
+      "plays": "loops and one-shots",
+      "colors": 9,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "12 frames, one-shot",
+        "area": "19 frames, one-shot",
+        "buff": "12 frames, loop"
+      }
+    },
+    "4996e3af0e3940b04f82d3c509bb6c3bb57b3287de2face2b97c9389e2d3cf87": {
+      "for": "Fireball: eight directions.",
+      "size": "56x56",
+      "frames": 64,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "fireball-0": "8 frames, loop",
+        "fireball-45": "8 frames, loop",
+        "fireball-90": "8 frames, loop",
+        "fireball-135": "8 frames, loop",
+        "fireball-180": "8 frames, loop",
+        "fireball-225": "8 frames, loop",
+        "fireball-270": "8 frames, loop",
+        "fireball-315": "8 frames, loop"
+      }
+    },
+    "32612e4af3218ca1619a6efbb0c7ca974cdf9b8f72ce2ae1899ea6d771b1d880": {
+      "for": "Fireball explosion: a flash that swells into a ball of flame, throws sparks and burns out from its edge inward.",
+      "size": "96x96",
+      "frames": 30,
+      "plays": "one-shot",
+      "colors": 13,
+      "animations": {
+        "fireball-explosion": "30 frames, one-shot"
+      }
+    },
+    "c14b341b8df0c0fa169fa55d8b44c3702b764f396fef18f3ef2aea121bca857e": {
+      "for": "A flag waves on its pole. Simulated rigid bodies: 1 box, with 1 cloth.",
+      "size": "64x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 4,
+      "animations": {
+        "flag": "24 frames, loop"
+      }
+    },
+    "d88159b3a94d56568255153f155fc2a2b9c2f42005f3cf95416ef529b80a6750": {
+      "for": "Particles and effect shapes: blast.",
+      "size": "96x96",
+      "frames": 32,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "blast": "32 frames, one-shot"
+      }
+    },
+    "0e1d0a306822e52c36bde13788050e7339461646f08d04f8f7e4b4b9f7b37d00": {
+      "for": "Forest waterfall: water over a mossy ledge.",
+      "size": "96x112",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 31,
+      "animations": {
+        "forest-waterfall": "24 frames, loop"
+      }
+    },
+    "28434fdae85c3a80f6fcf98c2aa10e452ebcaec6f1f54174fe3af43f0cc72bd0": {
+      "for": "Posed parts: stand-down, stand-up, stand-right, stand-left, walk-down, walk-up and 2 more.",
+      "size": "24x24",
+      "frames": 36,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "stand-down": "1 frames, loop",
+        "stand-up": "1 frames, loop",
+        "stand-right": "1 frames, loop",
+        "stand-left": "1 frames, loop",
+        "walk-down": "8 frames, loop",
+        "walk-up": "8 frames, loop",
+        "walk-right": "8 frames, loop",
+        "walk-left": "8 frames, loop"
+      }
+    },
+    "5528eec8469b3b0ab6f4784ad10cb43802d24c1c60d1f7d1e11a4ed5f1a3ccb0": {
+      "for": "Posed parts: stand-down, stand-up, stand-right, stand-left, cast-down, walk-down and 3 more.",
+      "size": "24x24",
+      "frames": 38,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "stand-down": "1 frames, loop",
+        "stand-up": "1 frames, loop",
+        "stand-right": "1 frames, loop",
+        "stand-left": "1 frames, loop",
+        "cast-down": "4 frames, loop",
+        "walk-down": "8 frames, loop",
+        "walk-up": "8 frames, loop",
+        "walk-right": "8 frames, loop",
+        "walk-left": "8 frames, loop"
+      }
+    },
+    "964b77f68584ac7ee0a91b710f2ee55839fdef31a266c4e4e8c4d40466f56a4d": {
+      "for": "Posed parts: stand-down, stand-up, stand-right, stand-left, aim-right, aim-left and 4 more.",
+      "size": "24x24",
+      "frames": 38,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "stand-down": "1 frames, loop",
+        "stand-up": "1 frames, loop",
+        "stand-right": "1 frames, loop",
+        "stand-left": "1 frames, loop",
+        "aim-right": "2 frames, loop",
+        "aim-left": "2 frames, loop",
+        "walk-down": "8 frames, loop",
+        "walk-up": "8 frames, loop",
+        "walk-right": "8 frames, loop",
+        "walk-left": "8 frames, loop"
+      }
+    },
+    "9150914ded27ee080bc1bdb5083036e47722277ffafb4fd3b5534343567f8eb0": {
+      "for": "A four-legged animal rig whose motion templates make idle, walk, trot, run, jump, hurt.",
+      "size": "48x32",
+      "frames": 45,
+      "plays": "loops and one-shots",
+      "colors": 10,
+      "animations": {
+        "idle": "8 frames, loop",
+        "walk": "12 frames, loop",
+        "trot": "8 frames, loop",
+        "run": "8 frames, loop",
+        "jump": "7 frames, one-shot",
+        "hurt": "2 frames, one-shot"
+      }
+    },
+    "58c398ab55ce4aefbd202d16ac9666076a079a656f6618b61ddb2b483b8d3d80": {
+      "for": "Frost nova: a ring of frost and ice.",
+      "size": "144x96",
+      "frames": 24,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "frost-nova": "24 frames, one-shot"
+      }
+    },
+    "06785db4a5e6f740024c724db5d5a0258cb40b118b80137250fbb558251fe316": {
+      "for": "Frosted window: frost. A liquid, not a character.",
+      "size": "40x40",
+      "frames": 64,
+      "plays": "one-shot",
+      "colors": 3,
+      "animations": {
+        "frost-window": "64 frames, one-shot"
+      }
+    },
+    "94744e51668e90c78bfe47b479afbce21a9d8865946d44db42b687d9cc7a93ec": {
+      "for": "Crystals that grow and come to rest: 26 prisms.",
+      "size": "76x58",
+      "frames": 56,
+      "plays": "one-shot",
+      "colors": 14,
+      "animations": {
+        "geode": "56 frames, one-shot"
+      }
+    },
+    "b845988855e1af908dc63130497b2d073186fc9da365afbaac2ad5f0e10261ef": {
+      "for": "Glugging bottle: air pockets. A liquid, not a character.",
+      "size": "40x56",
+      "frames": 124,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "glug": "124 frames, one-shot"
+      }
+    },
+    "9ae4952603f48cae52020840bffc46228769cabea4220ba92a899e9ce9509a15": {
+      "for": "A tile set for a terrain brush (Godot TileSet, Tiled tileset): one terrain, blob tiles, with slopes, with collision.",
+      "size": "16x16",
+      "frames": 151,
+      "plays": "loop",
+      "colors": 10,
+      "animations": {
+        "default": "151 frames, loop"
+      }
+    },
+    "254f6b168ff1a324a6b9fac869501af4f6cd93882372d437cada9e57763675ad": {
+      "for": "Ground slam: cracks, flying rocks and rolling dust from a blow.",
+      "size": "96x56",
+      "frames": 15,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "ground-slam": "15 frames, one-shot"
+      }
+    },
+    "1f90602648b230bd299b2fe89fee36e829fae698a1c09cf9ddcfb2eeeefb0047": {
+      "for": "Healing circle: magic circle and pillar.",
+      "size": "96x72",
+      "frames": 21,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "healing-circle": "21 frames, one-shot"
+      }
+    },
+    "c8ef06571f353fbec7485c5c543797643847f46a243604a0be063c5a8f3cf86a": {
+      "for": "Posed parts: idle, peek, rise, walk-right, walk-left, hide.",
+      "size": "40x32",
+      "frames": 21,
+      "plays": "loops and one-shots",
+      "colors": 13,
+      "animations": {
+        "idle": "5 frames, loop",
+        "peek": "6 frames, one-shot",
+        "rise": "3 frames, one-shot",
+        "walk-right": "2 frames, loop",
+        "walk-left": "2 frames, loop",
+        "hide": "3 frames, one-shot"
+      }
+    },
+    "a48c8358b242f1de7e7b0ec8aa0aa32d7037083216f0556885a0a13d2c681280": {
+      "for": "A character rig whose motion templates make idle, walk, run, jump, attack, hurt.",
+      "size": "32x36",
+      "frames": 35,
+      "plays": "loops and one-shots",
+      "colors": 19,
+      "animations": {
+        "idle": "4 frames, loop",
+        "walk": "8 frames, loop",
+        "run": "10 frames, loop",
+        "jump": "7 frames, one-shot",
+        "attack": "5 frames, one-shot",
+        "hurt": "2 frames, one-shot"
+      }
+    },
+    "0687784beb2575abe232cd87990f648ecf1d0703bf10674aa4a427b2148c2d07": {
+      "for": "Particles and effect shapes: teleport, aura.",
+      "size": "40x52",
+      "frames": 30,
+      "plays": "loops and one-shots",
+      "colors": 22,
+      "animations": {
+        "teleport": "18 frames, one-shot",
+        "aura": "12 frames, loop"
+      }
+    },
+    "3ecc7f664ba732bd9aa3a79c3a960b9271cd37464fee16730c32bfd8b900aa60": {
+      "for": "A character rig whose motion templates make idle, walk, attack, with sword in hand.",
+      "size": "40x36",
+      "frames": 16,
+      "plays": "loops and one-shots",
+      "colors": 22,
+      "animations": {
+        "idle": "4 frames, loop",
+        "walk": "8 frames, loop",
+        "attack": "5 frames, one-shot"
+      }
+    },
+    "bebbf7fcd48110e6e2ce546cf981103f40ea98976d0b5bc133b2831d5a05b21d": {
+      "for": "Holy spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 124,
+      "plays": "loops and one-shots",
+      "colors": 6,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "14 frames, one-shot",
+        "area": "16 frames, one-shot",
+        "buff": "10 frames, loop",
+        "buff-back": "10 frames, loop"
+      },
+      "moreAnimations": 1
+    },
+    "14c50be6e6c7aba36cd6bd4d678651444a3ec7e58e98575fd6acd67db404e183": {
+      "for": "Honey: viscous liquid. A liquid, not a character.",
+      "size": "40x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "honey": "24 frames, loop"
+      }
+    },
+    "c69a964b1fb21caa8d0ddf5fe10fcea97114e8e7c018f66c522b99a59a46249b": {
+      "for": "Honey dipper: sticky moving obstacle. A liquid, not a character.",
+      "size": "40x60",
+      "frames": 56,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "honey-dipper": "56 frames, one-shot"
+      }
+    },
+    "691ae141956825bff547dbf90976e42bf5762314438201d4bd276da52bfe5e4f": {
+      "for": "Honey let-go: keyed liquid. A liquid, not a character.",
+      "size": "40x48",
+      "frames": 44,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "honey-drop": "44 frames, one-shot"
+      }
+    },
+    "a9f2c9bc0b0bdd146f86fea7cfe5218f2e479ff5ec092c9691e71149dd6dfe70": {
+      "for": "Hot stone: a hot body boils water · heat. A liquid, not a character.",
+      "size": "160x160",
+      "frames": 140,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "hot-stone": "140 frames, one-shot"
+      }
+    },
+    "91a9f83c984d9c0bd85b597b26bb3555e728adf7484aa334faf405634543044b": {
+      "for": "Hourglass: sand. A liquid, not a character.",
+      "size": "30x58",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "hourglass": "120 frames, one-shot"
+      }
+    },
+    "96c01a07d3267583a9fab155ed45dee9bcada08e44c4d16572b1631c2fcb251f": {
+      "for": "Hut fire: burning, collapse, floating. Falling sand of stone, water, oil, sand, moss, wood and 1 more.",
+      "size": "192x108",
+      "frames": 150,
+      "plays": "one-shot",
+      "colors": 67,
+      "animations": {
+        "hut-fire": "150 frames, one-shot"
+      }
+    },
+    "748141297d65e5004203ffc6015036522ea9c829ea96a8cce505b01c4e9ff78c": {
+      "for": "Ice crystal: a cluster with a pulse of cold light.",
+      "size": "96x80",
+      "frames": 32,
+      "plays": "loop",
+      "colors": 63,
+      "animations": {
+        "ice-crystal": "32 frames, loop"
+      }
+    },
+    "b8da07ba345de84fd84d261e0739a6b4ac403272ebff124e956a3a1a0ae618f8": {
+      "for": "Ice cube melting: heat. A liquid, not a character.",
+      "size": "48x40",
+      "frames": 72,
+      "plays": "one-shot",
+      "colors": 13,
+      "animations": {
+        "ice-melt": "72 frames, one-shot"
+      }
+    },
+    "cfb22a99b1a3a34f89e9fef8b4277c708f4015aa7a16adf365a30cffd64100ed": {
+      "for": "Ice shatter: a block that cracks and bursts into shards.",
+      "size": "64x64",
+      "frames": 16,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "ice-shatter": "16 frames, one-shot"
+      }
+    },
+    "f1aa5dea6b7fd77b8e6483441f016962c852a7becea17ccb828140b0a3936274": {
+      "for": "Ice spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 134,
+      "plays": "loops and one-shots",
+      "colors": 7,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "12 frames, one-shot",
+        "area": "22 frames, one-shot",
+        "buff": "12 frames, loop",
+        "buff-back": "12 frames, loop"
+      },
+      "moreAnimations": 1
+    },
+    "530be353640b5431cd2ace66cfe6edb85cc36287744cef3fae3917abf4b57e54": {
+      "for": "A looping wave pattern: resonate.",
+      "size": "48x30",
+      "frames": 40,
+      "plays": "loop",
+      "colors": 3,
+      "animations": {
+        "resonate": "40 frames, loop"
+      }
+    },
+    "d336189f6e9ea905ce35f900ed64dc783783025b59b67bedbe1d4eff9741a730": {
+      "for": "A barrel with iron hoops for an isometric map. A solid of 11 slices seen from every heading, shaded by its ramps.",
+      "size": "16x19",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 8,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "0e25fc5fa0e22eba7246a9aaf34d2eab35c1001bfd75a9b7e589303f0148dffe": {
+      "for": "A cannon that swivels and fires: the turret to start a gun from. A solid with 1 moving part; scan, fire at every heading.",
+      "size": "36x29",
+      "frames": 112,
+      "plays": "loops and one-shots",
+      "colors": 15,
+      "animations": {
+        "turn": "8 frames, loop",
+        "scan-0": "8 frames, loop",
+        "scan-45": "8 frames, loop",
+        "scan-90": "8 frames, loop",
+        "scan-135": "8 frames, loop",
+        "scan-180": "8 frames, loop",
+        "scan-225": "8 frames, loop",
+        "scan-270": "8 frames, loop",
+        "scan-315": "8 frames, loop",
+        "fire-0": "5 frames, one-shot",
+        "fire-45": "5 frames, one-shot",
+        "fire-90": "5 frames, one-shot"
+      },
+      "moreAnimations": 5
+    },
+    "558f60d4701194415757974bcb9632c139e8a1ebf20ab0e5c56634c12480a24d": {
+      "for": "A treasure chest whose lid opens, for an isometric map. A solid with 1 moving part; open at every heading.",
+      "size": "36x30",
+      "frames": 56,
+      "plays": "loops and one-shots",
+      "colors": 12,
+      "animations": {
+        "turn": "8 frames, loop",
+        "open-0": "6 frames, one-shot",
+        "open-45": "6 frames, one-shot",
+        "open-90": "6 frames, one-shot",
+        "open-135": "6 frames, one-shot",
+        "open-180": "6 frames, one-shot",
+        "open-225": "6 frames, one-shot",
+        "open-270": "6 frames, one-shot",
+        "open-315": "6 frames, one-shot"
+      }
+    },
+    "fde79d2f860c9f46aba5e9a65b56ad9d70aad768d0141578dc56a293182e5339": {
+      "for": "A cottage for an isometric map: the building to start a house, shop or hut from. A solid of 27 slices seen from every heading, shaded by its ramps.",
+      "size": "56x55",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 16,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "3396e479dbdfa00bab0a90d8696294a2c1b6df7a32f80bcee0440b7f96b35a9d": {
+      "for": "A wooden crate for an isometric map. A solid of 8 slices seen from every heading, shaded by its ramps.",
+      "size": "16x16",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "cd98fa095cfe0e5354bb675a98248bcc2c6836c9ef9d7618aacb7132c89700b6": {
+      "for": "A pine tree for an isometric map. A solid of 39 slices seen from every heading, shaded by its ramps.",
+      "size": "34x57",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 6,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "0436a3f8686d718702529aa3f60ba2536ab365ba2d3d02aeac450b6b7e86a94f": {
+      "for": "A hand-drawn recipe: water, water-late; stills turf, grass, grass-tufts, grass-flowers, paver, paver-worn and 9 more.",
+      "size": "32x64",
+      "frames": 19,
+      "plays": "loop",
+      "colors": 29,
+      "animations": {
+        "water": "4 frames, loop",
+        "water-late": "4 frames, loop"
+      }
+    },
+    "ecd36b42ae4a15a40494bc41bee82cbac5f389ece568aa198652f32289001418": {
+      "for": "A round stone watchtower with battlements for an isometric map. A solid of 36 slices seen from every heading, shaded by its ramps.",
+      "size": "32x52",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "c0a2d67578f3af928c1f9bec4c6df49e328f673e803ba817c0bec684ae802be8": {
+      "for": "A villager who walks and idles in eight directions: the isometric character to start from. 5 moving parts; walk, idle at every heading.",
+      "size": "24x27",
+      "frames": 88,
+      "plays": "loop",
+      "colors": 15,
+      "animations": {
+        "turn": "8 frames, loop",
+        "walk-sw": "8 frames, loop",
+        "walk-w": "8 frames, loop",
+        "walk-nw": "8 frames, loop",
+        "walk-n": "8 frames, loop",
+        "walk-ne": "8 frames, loop",
+        "walk-e": "8 frames, loop",
+        "walk-se": "8 frames, loop",
+        "walk-s": "8 frames, loop",
+        "idle-sw": "2 frames, loop",
+        "idle-w": "2 frames, loop",
+        "idle-nw": "2 frames, loop"
+      },
+      "moreAnimations": 5
+    },
+    "fc9368c0fa8a615edc21c01d593557dbed4b1a58745c6749684c30f363cd4dd9": {
+      "for": "A length of battlement wall one tile long, whose pieces join along an isometric map. A solid of 20 slices seen from every heading, shaded by its ramps.",
+      "size": "32x36",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 4,
+      "animations": {
+        "turn": "16 frames, loop"
+      }
+    },
+    "6e1f4e6962a545e0f8d0ede7d28d141a61f450c7e9f2f9811d5a240eaec32782": {
+      "for": "A windmill whose sails turn, for an isometric map. A solid with 1 moving part; spin at every heading.",
+      "size": "60x58",
+      "frames": 72,
+      "plays": "loop",
+      "colors": 14,
+      "animations": {
+        "turn": "8 frames, loop",
+        "spin-0": "8 frames, loop",
+        "spin-45": "8 frames, loop",
+        "spin-90": "8 frames, loop",
+        "spin-135": "8 frames, loop",
+        "spin-180": "8 frames, loop",
+        "spin-225": "8 frames, loop",
+        "spin-270": "8 frames, loop",
+        "spin-315": "8 frames, loop"
+      }
+    },
+    "4839216dd78e01592e57f606f02ddc5122a3b62638f4a87461f95220547e9915": {
+      "for": "Jacob's ladder: electric arc.",
+      "size": "40x64",
+      "frames": 22,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "jacobs-ladder": "22 frames, loop"
+      }
+    },
+    "471b4e6f042737691fc3568ad39e5c2be557f3248f451f9f3b9925fd4684d579": {
+      "for": "A character rig whose motion templates make idle, walk, attack, hurt, with sword in hand.",
+      "size": "32x32",
+      "frames": 18,
+      "plays": "loops and one-shots",
+      "colors": 10,
+      "animations": {
+        "idle": "4 frames, loop",
+        "walk": "8 frames, loop",
+        "attack": "5 frames, one-shot",
+        "hurt": "2 frames, one-shot"
+      }
+    },
+    "b28f10830606eead10707191b6ce9e764a8263a270f2f9a1fd36eef8903c66aa": {
+      "for": "A lantern on a chain swings and settles: what hangs from a beam, such as a sign or a pendulum. Simulated rigid bodies: 2 boxes, with 1 rope.",
+      "size": "48x64",
+      "frames": 76,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "lantern": "76 frames, one-shot"
+      }
+    },
+    "e59cfa70cf0f622e27a960a6dcad71d6d791380a83242c0a53b11c5b4a15684b": {
+      "for": "Lava bubble: a dome that swells and pops.",
+      "size": "48x40",
+      "frames": 16,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "lava-bubble": "16 frames, one-shot"
+      }
+    },
+    "535bc3a13c958ff352261e07693c18c3fb5f1b63810c35a4e4c27a1d39cd9cd5": {
+      "for": "Lava falls: lava, moss and steam. Falling sand of stone, lava, moss, water, sand.",
+      "size": "128x96",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 44,
+      "animations": {
+        "lava-falls": "120 frames, one-shot"
+      }
+    },
+    "854c3289fed92bb397470e443d18a890510d73c3a42c9522ad302efad532f03e": {
+      "for": "Level up: a column of light, a ring and rising stars.",
+      "size": "64x96",
+      "frames": 60,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "level-up": "20 frames, one-shot",
+        "level-up-back": "20 frames, one-shot",
+        "level-up-front": "20 frames, one-shot"
+      }
+    },
+    "69488366d9cc035fe6a257a13342abcb22623dcc85d050806325cc76d4a15bf7": {
+      "for": "Lightning: electric gas.",
+      "size": "64x96",
+      "frames": 32,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "lightning": "32 frames, one-shot"
+      }
+    },
+    "ca0870bd50d0bb972a310f4949af52a21b7fdc292e611f0d8c78b2a0cdc2011a": {
+      "for": "Lightning into a pond: arcs into water. A liquid, not a character.",
+      "size": "64x72",
+      "frames": 48,
+      "plays": "one-shot",
+      "colors": 15,
+      "animations": {
+        "lightning-pond": "48 frames, one-shot"
+      }
+    },
+    "266645faebef24a519feb7e7084abe48bd6a60a33c8df124c87a93d32656843a": {
+      "for": "Lightning spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 106,
+      "plays": "loops and one-shots",
+      "colors": 5,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "10 frames, one-shot",
+        "area": "20 frames, one-shot",
+        "buff": "12 frames, loop"
+      }
+    },
+    "4a2a6dc13d09a23e133e4c0ec2481b2fec73aa08f2537a077047150036db721b": {
+      "for": "Lightning strike: bolt and flash.",
+      "size": "96x104",
+      "frames": 13,
+      "plays": "one-shot",
+      "colors": 5,
+      "animations": {
+        "lightning-strike": "13 frames, one-shot"
+      }
+    },
+    "a43a0c2f169ef92bf4f0e43b8a58f5f767dd4be1347bb36198ad07917a10e2bc": {
+      "for": "A crane with a turning reel and a glass grab: sockets, facets and moving parts. A solid of 9 slices seen from every heading.",
+      "size": "226x252",
+      "frames": 72,
+      "plays": "loop",
+      "colors": 812,
+      "animations": {
+        "turn": "72 frames, loop"
+      }
+    },
+    "dfdc142b3795d4ebc86955bb9a0fd7d3bb93c658da1fc92f9321499d7b721428": {
+      "for": "Magic swirl: gas.",
+      "size": "48x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "magic-swirl": "24 frames, loop"
+      }
+    },
+    "ca2b6deebc052d9e363712294f3b215be7fde51f0fc0d9a1cfa3c458fd2294f8": {
+      "for": "A tile set for a terrain brush (Godot TileSet, Tiled tileset): one terrain, blob tiles.",
+      "size": "16x16",
+      "frames": 188,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "default": "188 frames, loop"
+      }
+    },
+    "cb5d39f26b215e8620fcabe4f8d4d82d155b4adbce6e9bb688ba3a0d163eb83c": {
+      "for": "Meteor: moving emitters.",
+      "size": "64x64",
+      "frames": 23,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "meteor": "23 frames, one-shot"
+      }
+    },
+    "deeffa269f48f3e29467027fad20963ec86e9fd357ea77cd4d2b5118138ab469": {
+      "for": "Plank tip: sand weighs a plank down. A liquid, not a character.",
+      "size": "192x120",
+      "frames": 80,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "plank-tip": "80 frames, one-shot"
+      }
+    },
+    "61716d36b72f3c6b6bf17db6e1d6d450068c85680f0a2551284952e7138eff86": {
+      "for": "Plasma globe: electric gas.",
+      "size": "64x64",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "plasma-globe": "24 frames, loop"
+      }
+    },
+    "0d0276a6bd8b25be1c4e1a59d400412e9424904b5cbd232de649690b67bc88ca": {
+      "for": "Poison spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 110,
+      "plays": "loops and one-shots",
+      "colors": 10,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "12 frames, one-shot",
+        "area": "22 frames, one-shot",
+        "buff": "12 frames, loop"
+      }
+    },
+    "a2a3239bdbf3a67b1498cf543fee8a304926d132d2bc2d4709b01f18d7f98eb2": {
+      "for": "Pond freezing: heat. A liquid, not a character.",
+      "size": "56x36",
+      "frames": 80,
+      "plays": "one-shot",
+      "colors": 10,
+      "animations": {
+        "pond-freeze": "80 frames, one-shot"
+      }
+    },
+    "44ddba498c7d7e8896fa5088d909dac9674964e034c719861e307b486b4a47f0": {
+      "for": "A looping wave pattern: open.",
+      "size": "38x56",
+      "frames": 40,
+      "plays": "loop",
+      "colors": 8,
+      "animations": {
+        "open": "40 frames, loop"
+      }
+    },
+    "76c7c2aa7af170de65311abf58b505c44d4573896a92a78722e1190a86be7ff9": {
+      "for": "Bubbling potion: liquid. A liquid, not a character.",
+      "size": "32x40",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "potion": "24 frames, loop"
+      }
+    },
+    "abe26a18e9c43bb96981006e9ccff2725499c26e92a3bdf64baea5ea4b703a5c": {
+      "for": "Crystals that grow and come to rest: 6 cubes and 2 octahedra.",
+      "size": "56x44",
+      "frames": 52,
+      "plays": "one-shot",
+      "colors": 10,
+      "animations": {
+        "pyrite": "52 frames, one-shot"
+      }
+    },
+    "47ed1f5957d600d0fd2663f0807b45400c3542ab5271030333101228d71c860e": {
+      "for": "Quarry blast: a blast throws sand and water. Falling sand of stone, sand, ash, water.",
+      "size": "128x80",
+      "frames": 32,
+      "plays": "one-shot",
+      "colors": 16,
+      "animations": {
+        "quarry-blast": "32 frames, one-shot"
+      }
+    },
+    "46b49693f255553d9f3074e2f2cb4acf4071cff392ae1f1c54f9c1b1fcbfc82b": {
+      "for": "Crystals that grow and come to rest: 11 prisms.",
+      "size": "64x58",
+      "frames": 60,
+      "plays": "one-shot",
+      "colors": 10,
+      "animations": {
+        "quartz-cluster": "60 frames, one-shot"
+      }
+    },
+    "f015268e7905be95e1ddf1964fa99acc8ce9cf231e8fdf2afc38a7f9acc59bb9": {
+      "for": "A figure of six hinged blocks falls into a heap. Simulated rigid bodies: 6 boxes, with 5 joints.",
+      "size": "96x64",
+      "frames": 64,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "ragdoll": "64 frames, one-shot"
+      }
+    },
+    "e89930b30fe2a770495c3ef7485d0e4bd64479fa34d24ba555f3fecacff9930a": {
+      "for": "Rain on fire: wind, then rain on a campfire. Falling sand of stone, sand, wood.",
+      "size": "112x72",
+      "frames": 120,
+      "plays": "one-shot",
+      "colors": 45,
+      "animations": {
+        "rain-on-fire": "120 frames, one-shot"
+      }
+    },
+    "de51180e17b92a86ed7b867c5e95de48bdbcd468ac8a4700cb8c726e193d6b8f": {
+      "for": "Rain splash: drops landing in a puddle with crowns and ripples.",
+      "size": "64x32",
+      "frames": 20,
+      "plays": "loop",
+      "colors": 6,
+      "animations": {
+        "rain-splash": "20 frames, loop"
+      }
+    },
+    "bd312d3558365beb2c53b077846b492a4c794ed442fa07381242995ec8cd6a57": {
+      "for": "Regen aura: a pulsing glow on the ground and rising plus signs.",
+      "size": "48x58",
+      "frames": 48,
+      "plays": "loop",
+      "colors": 6,
+      "animations": {
+        "regen-aura": "16 frames, loop",
+        "regen-aura-back": "16 frames, loop",
+        "regen-aura-front": "16 frames, loop"
+      }
+    },
+    "268e70c96ddec3dcb198d70927406f24981adec62473748c9a8b3e50df1be247": {
+      "for": "A ball knocks its way out of a ring of blocks. Simulated rigid bodies: 1 circle and 42 boxes.",
+      "size": "96x96",
+      "frames": 256,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "ring-escape": "256 frames, one-shot"
+      }
+    },
+    "c1a2f34603d7261ef4bfd312bd1c9c6e49afbd2cd6729e4e50df9cbf7445af00": {
+      "for": "Snow off a roof: smooth obstacle. A liquid, not a character.",
+      "size": "56x44",
+      "frames": 48,
+      "plays": "one-shot",
+      "colors": 12,
+      "animations": {
+        "roof-snow": "48 frames, one-shot"
+      }
+    },
+    "f66ac7548980ef934517147f28203514c4850e76a692fefbb6de24fc808477af": {
+      "for": "Planks hung on ropes between two posts sag under a dropped crate. Simulated rigid bodies: 10 boxes, with 6 joints and 2 ropes.",
+      "size": "128x64",
+      "frames": 140,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "rope-bridge": "140 frames, one-shot"
+      }
+    },
+    "55de0e145400aefafcfc55eaa2661a400da576f7bd484a261ada2d63054a70c5": {
+      "for": "Sand gate: sand, moving obstacle. A liquid, not a character.",
+      "size": "64x40",
+      "frames": 64,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "sand-gate": "64 frames, one-shot"
+      }
+    },
+    "7125d5f6b8c5299e68d4a089ce98ac1ff2690f1e072b9ddf5b183a76b5ec37b1": {
+      "for": "Sand plough: sand, moving obstacle. A liquid, not a character.",
+      "size": "72x40",
+      "frames": 80,
+      "plays": "one-shot",
+      "colors": 10,
+      "animations": {
+        "sand-plough": "80 frames, one-shot"
+      }
+    },
+    "b9f7f7efb510243b577f8f0f5556ddfc787ce93ba51decf1cbd0a182a764e653": {
+      "for": "Sand slide: a body on sliding sand. A liquid, not a character.",
+      "size": "216x132",
+      "frames": 56,
+      "plays": "one-shot",
+      "colors": 13,
+      "animations": {
+        "sand-slide": "56 frames, one-shot"
+      }
+    },
+    "eec3291741dcc577c400269b16a949973f26e1fa51fc2b0630c8cb0bd0a4083c": {
+      "for": "Shadow spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 105,
+      "plays": "loops and one-shots",
+      "colors": 6,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "12 frames, one-shot",
+        "area": "19 frames, one-shot",
+        "buff": "10 frames, loop"
+      }
+    },
+    "2a3e692cabc97259519bcf840c721a455f850426019957496b181d8bb1e20bb5": {
+      "for": "Shield bubble: boiling ring and halo.",
+      "size": "48x48",
+      "frames": 12,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "shield": "12 frames, loop"
+      }
+    },
+    "80b4afd9a3fba91f618ded23b9f710559b1b18c0ea0b78c01c88422f6ca9829b": {
+      "for": "A tile set for a terrain brush (Godot TileSet, Tiled tileset): water, sand, grass and the tiles where they meet, with collision.",
+      "size": "16x16",
+      "frames": 90,
+      "plays": "loop",
+      "colors": 14,
+      "animations": {
+        "default": "90 frames, loop"
+      }
+    },
+    "f88ce9e3b058d49bd890bb0548a36b368a8f9f26481f131359addc839b1e80c1": {
+      "for": "A hand-drawn recipe: pulse.",
+      "size": "48x40",
+      "frames": 2,
+      "plays": "loop",
+      "colors": 15,
+      "animations": {
+        "pulse": "2 frames, loop"
+      }
+    },
+    "2a9c92d8092c38a67e2fbe7e2b324f2caca315ed6e471ff1cd593dcba98ee279": {
+      "for": "Slash hit: crescent and sparks.",
+      "size": "80x64",
+      "frames": 9,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "slash-hit": "9 frames, one-shot"
+      }
+    },
+    "a9e6508a558494a2c41357bba20795a70d38b4397c8b02fcfc8b8234688eff43": {
+      "for": "Slime: yield-stress liquid. A liquid, not a character.",
+      "size": "32x32",
+      "frames": 40,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "slime": "40 frames, one-shot"
+      }
+    },
+    "807180295827da2a809f315171224353fd0b1cd0f830fc59181baa78ae108307": {
+      "for": "Bursting slime: burst fill. A liquid, not a character.",
+      "size": "56x40",
+      "frames": 40,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "slime-burst": "40 frames, one-shot"
+      }
+    },
+    "273bccd0ccd02f16fefaab4d729032cdf6078575cb5e45690ee7797225bb5719": {
+      "for": "A character rig whose motion templates make idle.",
+      "size": "32x32",
+      "frames": 8,
+      "plays": "loop",
+      "colors": 5,
+      "animations": {
+        "idle": "8 frames, loop"
+      }
+    },
+    "8645791e38da868c3cb6cda522190542c8c066680cb60171e5b0ddf34195782a": {
+      "for": "Smoke puff: gas.",
+      "size": "32x32",
+      "frames": 19,
+      "plays": "one-shot",
+      "colors": 5,
+      "animations": {
+        "smoke-puff": "19 frames, one-shot"
+      }
+    },
+    "3c1963d52ee2c0a4125a2b01bde9bdc712ea423e51e0f1e7cbb20b23e6f813f1": {
+      "for": "Crystals that grow and come to rest: 3 snowflakes.",
+      "size": "96x52",
+      "frames": 44,
+      "plays": "one-shot",
+      "colors": 4,
+      "animations": {
+        "snowflakes": "44 frames, one-shot"
+      }
+    },
+    "2de045e59544a82f945f7029e7463ccaf9efc003c40f2668f1305f5396a6775b": {
+      "for": "Three balls bounce in a turning hoop until each falls out through its gap. Simulated rigid bodies: 1 hoop and 3 circles.",
+      "size": "72x72",
+      "frames": 240,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "spinning-hoop": "240 frames, one-shot"
+      }
+    },
+    "8eec1ee9a098fc3e36c083799de9c22750de74f98df32be96f2a48dcf7bc68de": {
+      "for": "Splash: liquid. A liquid, not a character.",
+      "size": "48x40",
+      "frames": 40,
+      "plays": "one-shot",
+      "colors": 4,
+      "animations": {
+        "splash": "40 frames, one-shot"
+      }
+    },
+    "f6fa16ad7d9ff193d018f54054ad31ce88b3b2258f4698dab6ee049cf1df8914": {
+      "for": "A character rig whose motion templates make walk, idle.",
+      "size": "32x32",
+      "frames": 25,
+      "plays": "loop",
+      "colors": 20,
+      "animations": {
+        "stand": "1 frames, loop",
+        "walk": "8 frames, loop",
+        "idle": "4 frames, loop",
+        "walk-left": "8 frames, loop",
+        "idle-left": "4 frames, loop"
+      }
+    },
+    "67501932773af64b81f18712028be66a07910c90a1f70f5bf554627e8ee245bd": {
+      "for": "Steam vent: gas.",
+      "size": "32x48",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "steam-vent": "24 frames, loop"
+      }
+    },
+    "f98d8082fe919ce1784edccdb891b22db436d9b2c0f1bcd11f462c32febada58": {
+      "for": "Stilt hut: tumbling pieces, a hut topples. Falling sand of stone, sand, water, moss, wood.",
+      "size": "128x80",
+      "frames": 90,
+      "plays": "one-shot",
+      "colors": 47,
+      "animations": {
+        "stilt-hut": "90 frames, one-shot"
+      }
+    },
+    "0ff12dae440def44447cf272f4850ff27a5b9bb13ba575112697d8acfd0c88fc": {
+      "for": "Stone portal: an arch lit by its portal.",
+      "size": "72x88",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 31,
+      "animations": {
+        "stone-portal": "24 frames, loop"
+      }
+    },
+    "aef43f9405741f2a85025b086c87c9b41ac867305ae1b36596a805398614d165": {
+      "for": "Stun stars: three stars circling a ring over a head.",
+      "size": "48x32",
+      "frames": 12,
+      "plays": "loop",
+      "colors": 6,
+      "animations": {
+        "stun-stars": "12 frames, loop"
+      }
+    },
+    "ef92fbd44a4714829bf193353115fb4e2fb48c425bb1f91112fa3ba82aad4fdb": {
+      "for": "Posed parts: swing.",
+      "size": "40x40",
+      "frames": 5,
+      "plays": "one-shot",
+      "colors": 6,
+      "animations": {
+        "swing": "5 frames, one-shot"
+      }
+    },
+    "93d253173bff87fb9fa10380b981dc94f9534562fbd5707478f1a8c0bbe56434": {
+      "for": "Particles and effect shapes: swing.",
+      "size": "40x40",
+      "frames": 7,
+      "plays": "one-shot",
+      "colors": 12,
+      "animations": {
+        "swing": "7 frames, one-shot"
+      }
+    },
+    "c504d856a2c3ad4537b7fb51552d6bdc3ab90b6c9e82ab87ea4b64729c67e1cd": {
+      "for": "Teleport in: a column of light that bursts away.",
+      "size": "96x128",
+      "frames": 23,
+      "plays": "one-shot",
+      "colors": 9,
+      "animations": {
+        "teleport-in": "23 frames, one-shot"
+      }
+    },
+    "498d81c723aa429ffd3dd00f7d9bf9eccad799d911ce59669d5b342ba5a91aad": {
+      "for": "Two teams of balls claim each other's ground, with pickups and a score. Simulated rigid bodies: 4 circles.",
+      "size": "72x128",
+      "frames": 256,
+      "plays": "one-shot",
+      "colors": 8,
+      "animations": {
+        "territory": "256 frames, one-shot"
+      }
+    },
+    "08907761839fcd1d0a64f213c8c18e036ceec6ba2f0fcd4a65e1a9ad061da462": {
+      "for": "Torch: a bare flame on a wooden torch (no bracket, smoke or wall light); for a torch on a wall, use wall-torch.",
+      "size": "16x32",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "torch": "16 frames, loop"
+      }
+    },
+    "5b6f99aa77efad40e1077676293032748fa4fe41cd70b8f6d61c263193a07a93": {
+      "for": "Toxic pool: a bubbling pool with rising vapour.",
+      "size": "64x48",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 17,
+      "animations": {
+        "toxic-pool": "16 frames, loop"
+      }
+    },
+    "47ed169003f6c46a8811614f5777d06ec522bc6dfb5520d79099e28912fbf5ac": {
+      "for": "Vortex: swirl and turbulence.",
+      "size": "64x64",
+      "frames": 16,
+      "plays": "loop",
+      "colors": 7,
+      "animations": {
+        "vortex": "16 frames, loop"
+      }
+    },
+    "b542b348c3ceb023bab0ee5dae632a7fe8f1b324a3cc4ee205b29f2910e8a397": {
+      "for": "Wall torch: flame, see-through smoke, embers and light on the wall, in an iron bracket.",
+      "size": "64x96",
+      "frames": 32,
+      "plays": "loop",
+      "colors": 46,
+      "animations": {
+        "wall-torch": "32 frames, loop"
+      }
+    },
+    "431956ae536499bf49c27e2cf94ce24d83156042473065ab7d4c9ae765a74b3b": {
+      "for": "Cel water: geyser, whip, ring, dome, curl.",
+      "size": "64x68",
+      "frames": 81,
+      "plays": "one-shot",
+      "colors": 5,
+      "animations": {
+        "geyser": "18 frames, one-shot",
+        "whip": "15 frames, one-shot",
+        "ring": "15 frames, one-shot",
+        "dome": "18 frames, one-shot",
+        "curl": "15 frames, one-shot"
+      }
+    },
+    "9215e235be6a079930e9200f5ce7781edf3908531dabb09ccffd46a26f6c74f0": {
+      "for": "Water spells: projectile, impact, area, buff.",
+      "size": "64x64",
+      "frames": 105,
+      "plays": "loops and one-shots",
+      "colors": 6,
+      "animations": {
+        "projectile-0": "8 frames, loop",
+        "projectile-45": "8 frames, loop",
+        "projectile-90": "8 frames, loop",
+        "projectile-135": "8 frames, loop",
+        "projectile-180": "8 frames, loop",
+        "projectile-225": "8 frames, loop",
+        "projectile-270": "8 frames, loop",
+        "projectile-315": "8 frames, loop",
+        "impact": "11 frames, one-shot",
+        "area": "20 frames, one-shot",
+        "buff": "10 frames, loop"
+      }
+    },
+    "4c341130331c3c7581c73ebb62de50aa9724ec509de80a796630ecfe93163a88": {
+      "for": "Water wheel: a turning paddle stirs a pool. A liquid, not a character.",
+      "size": "224x176",
+      "frames": 40,
+      "plays": "loop",
+      "colors": 10,
+      "animations": {
+        "water-wheel": "40 frames, loop"
+      }
+    },
+    "ae9597a0247097ae61fccab715d2d18d645a3904600f64f9da4eaa4dab08033d": {
+      "for": "Waterfall: liquid. A liquid, not a character.",
+      "size": "48x64",
+      "frames": 24,
+      "plays": "loop",
+      "colors": 9,
+      "animations": {
+        "waterfall": "24 frames, loop"
+      }
+    },
+    "a30a7eb6f08523d37e21c6352d3fe9cb915105327675b8c4b32fc80ca6a2622a": {
+      "for": "A heavy ball on a rope swings into a pyramid of crates. Simulated rigid bodies: 2 circles and 6 boxes, with 1 rope.",
+      "size": "96x64",
+      "frames": 160,
+      "plays": "one-shot",
+      "colors": 7,
+      "animations": {
+        "wrecking-ball": "160 frames, one-shot"
+      }
+    }
+  },
+  "shapes": "000070012d0015b0017a001c800264002b40037b004000046c00486004c800507005950069000704007c0007d2007eb0091c0095b0097900a3400ad600b3d00d2b00dda00f0600f4000f6a00f9d01264012c8013050134d0137401382013c60156401699016b5017570179a01854019f901a0a01a0e01a3101d1c01d2e01d4201d8801de002010020970210d0226d0227b02351024620248702567025b40260b0262c0280502860028e20292c02956029a402a6202b2c02b2d02c2c02c6402cdd02f6a0304703066031b0034ca0352f0357603598035be036c6037f80388b0390303a4f03a6003a8603be403c4403e6303ef303f4103f95040230420804213042c20435e0447a044ab0463304665046ca048620489a048f0049d704aee04b3c04b4a04b5d04bf404cb904d6204db604edc04fe605159053ad054f20555a05637056fa057cd057fd058040581a058d205a2e05a9305bd305c3e05c6605cd005d7405db905ebd05ecf060150620d06371063a8065060665706787068ae068f2068fc069500699f069a6069ea06a8306a9406bf806c5406d8e06ed606ef606f1407270072d007414074f20763b077140793807a1307a3307c0a07c5907c6707c7907ca207d6c07e2707e7007ebc07f86080e10822c0825c08297082f308307083840839f083d90855e085980864f08688089c108a3008ba008bba08c9708da908e3908e8a08f1308f4308fd80900e09067091e1091ed092520928b092e209445094740947b095bb095d4097040979f0982c0988909ae609b1609dc309e9409f9f09fae0a26f0a36c0a4a70a5b20a5e70a77c0a8170a83c0a8f70a9ee0ab5c0ac880ae7f0af320af690aff60affe0b0630b09d0b19c0b2af0b4830b5660b5eb0b6290b6600b6b20b7390b8060b8760b8e60b8e90ba2d0ba3b0bac90bc100bc420bcaf0beb30bf220bfcf0c2830c2bb0c4550c5120c6670c6f70c7e30c87d0c8aa0c9210ca1e0ca680cab20cc6d0cd100ce400ce710d04e0d0e90d4b50d4c30d4d40d73e0d9c30d9e10dae20dc5f0dcbc0dcfe0de640ded20df540df640df740e0ac0e22e0e2380e26a0e3650e4410e4960e5cb0e5f10e6750e6790e78f0e7a60e7d00e7dd0e9920ea490ea750eb750ebd30ec650ee470ef2a0f2400f3230f40b0f4a80f4e80f6500f7f80fa3c0fb3d0fbbf0fc680fd460fd9c0fdff0ff330ffd610018100c8100f0101d0102451033c10361105b6105c11061e106b710717107981087c1099110a7c10af310b5110b8010bf010d1d10dc910de210e4710ec710f8811015112fc1138d114901162e11715117871180711a0b11a3911af011c1b11c5511c5e11d2011d9311da011da911e9f11f0e11f731201d1210b121a8121b512264122a91237e1252c125661292012965129ef12b6c12bd212c6012d4312db212e3212f4012ff413077130e5131141315d13285132b71332a135de1369d137a013c8013e2d13f4b142681437b14398144d61457e146b3146bc1484814acc14ad914f3e14fb214fe71505015090150e315162153161534915375154e415572156eb158541587b159c9159cb15acc15bef15c0d15c4d15c6315cba15d2c15dbc15e9815eab15efc16048160a21631d1641016417164d4164fb165101666c167171671c169ca169e416a3016b4116c5816cd216d3a16dfd16e6d16f6916fff1700e1705a170d6170e1170e2170e91720117348173da173de174ac17a3017ad917d2b17de017e4b17f7f18030181221818e181d51824f18391184501846d184b3184f01851e186371864a186a1186a4187121881c188591888218ae218af918bea18c7618ce818d6318dab18e7e18f2e1903d190e4193ac194941949d195af197181978f19893199521997b19b6619c3219ceb19d1419d3719d4c19dbe19dfd19e261a0d41a0f91a3d31a3e91a4b21a4c61a7a51a7fd1a8441a85f1a8ed1a8f11a9f71acfa1afbe1b0011b0541b0841b1d41b2401b29d1b3781b4c01b4eb1b5221b6491b7421b7491b7d01b83e1b8c11b9501b9531b9791b9a61ba261bc5f1bc971bd1c1be491be971bee51bf351bf741bff51c1ae1c3091c3501c6cc1c6d51c7041c7221c83a1cb401cbbe1cc2d1ccbf1cd931cfac1d1891d2b31d30e1d3501d3521d3811d4d91d5951d5d11d5da1d6bb1d7581d77c1d8b71d9771da321db771dc051dc1b1dd731ddb31dece1ded91dfc21dfd71dfe51dfe61e04e1e1451e2601e2ea1e3ed1e44e1e57e1e6c21e7cd1e86a1eacc1ead21ebd01eee51efd01f0281f03c1f0981f1111f17f1f23e1f42d1f4501f4851f5f61f6391f64e1f7b81f8891f89d1f9431f95f1fcef1fd151fe8c1ff201ff24200c9201632017620502205032058e207ed208d1208e12099d20a4020a5820a7e20c8420ce820f1b20f7420f9620fc9210192115221240212d5212f2213132149f214a42153b2182821856218d2218e02193c2193e219fa21a2521ad221af721b1821b3521c3f21d4921e4021e6a2219d222962240a224cd227322290e22b2c22e6d22e9822e9c22f4222fd92315b2322a233d4234192358b23707238372388b2389f23a0e23a1b23a2523a4123aac23b1823c3f23c6423c7223cf423f1423fe12407f240e0241ea2422a242382439e24480245af24639246e52473d2483c248852497b24a0124b5424b7224bd824c1e24c9824cad24cd224cf324dc824ed424fc62530625315253692541b2549a255102562625793257c0258a3259e625a2625cd325eb526037260842631b264012643626551265542671e2672626761267a82683a2688026ba226c9426d5a26d8526ed026f4c26fc727499275ef275f8276062760f2764d27686277c1277d4277f82798527a1c27ab327ad127c8227c9427d3627d8e27ebc27ee227fe228032280782808d280a02812c281362813f2824928280282af28369285be28741287702878f2880428a2c28b1a28b6c28c6828cf328d1c28e7e28f0a28fa12904e290cb29182295542959a295c3295dd2961929626296312966b296762968f2991829c8329ceb29d1229d3129d6329d6829d9f29eca29f3029fd12a3762a46c2a47e2a5be2a6b52a6d42a6f12a7922a9342aa0f2ab9e2af782b05a2b0d02b1322b2572b30a2b3ca2b48f2b5bf2b70e2b72e2b7532b8942b9322ba322bb2f2bb332bb422bbdc2bc322bc492bcac2bd2f2bece2bf212bf782bf802c0e82c0f32c19b2c1b92c2112c2442c3452c3eb2c4332c56b2c6442c6a42c76f2c9452c9f92cb562cbfe2cc2a2cd142cdd62d1862d2e32d3252d3552d3ad2d56d2d8672d8962d8a82da592da642dac92dc0a2dc332dc492dd0c2df0e2df432e1512e1892e2282e22f2e29c2e3442e5ee2e6202e6362e67b2e73e2e7a82e7d82e81c2e8212e94f2e9792e9e92ea692ea802eb632ec092ed972ee382ee952ef9a2f0442f1152f2f02f36f2f5542f5bb2f5db2f63f2f8072fc852fdaa2fe9d2fec92ff3c2ff7830060301fe302ed306a13079c309db30ae030ae530bd630be130c3b30d5830e1f30e3030ecb30edc30fb5312d73133031391313f531434314a6314f1316cc3184e31a3331a3531a5f31ba031c0231ca831d7731e9c31ea731f7932035320dd3220e3234f323533237f323df323e5323ee32464324d032527326fe3273a3273e327b932ca332cda32d2032d4232d4c32de733079331b8332d533330334f433528336a83372933873338d633aec33e2833f393402a341dc341f6342ef3436d344a3344e134518345cd345f93462534772348333491434931349743499634a2f34a6934a8434b6434bad34d5934e5334edb34f0334f5034f7d34f8a353e63560b3560f35669356a4356d6359da35a9c35c5335cb635d9c360ad360bb360cc360f2361b1362de3632036487366813669f36731368b5369213696c369e736bf636dee37111371f937448374e6376db3781b37850379b937ba437bf837dbe37dc337e3537ef037f9f3809438202382eb3830e3836b3848f38571385c8385dd386ea387793899a38c2038c5638c9e38d4138d4a38ecb38ffa3901e3906e393d6394b539598395df3976339833399d639a3739aa939b0a39b2939bdb39c3639dd139dd339f333a0903a2e83a2fe3a3123a3233a35d3a53b3a7763a8da3a9423a9f43ab063ab9e3ac913adc83af403b0833b3093b3a03b48f3b55f3b6b13b7863b8493b9193ba323bb9f3bba73bc2f3bc9e3bcc63bcf83bd9f3bf753c0023c1133c1903c2133c2563c2cf3c3133c3cf3c4ea3c5873c6ac3c71b3c7bd3c7fd3c97c3c98c3ca603cbf93cc323cc593cd933ce6a3cec23cfdf3d3ca3d4d83d75e3d9043d9423d95a3da073da2d3da403dcf43dd133ddac3de1f3dfb13dfce3e1073e2283e3063e54f3e5623e9813ecb13edb73ee2c3eecf3eefd3ef443ef773ef9e3f0183f0f63f0ff3f15b3f1833f1f63f1fd3f25d3f33a3f4863f4bd3f57b3f5d73f7bf3f7f33f8c93f8cc3f9253fa103faaa3fad03fb093fb6a3fb733fc123fc823fd223fd983fe1f3fe47400324023440258402db4036e405c54061140632406854081440988409e440aab40c2640df1412004125f4133a4155c4156a4160a416b44176a4188841989419f341bb541c1441cc241d3041d4641e7541e9841f3542017420ac4210a424d4424db42534425bd427964283a4285e4286142891428cc4292c42c9f42d1842e2342eb342ec0430e543124431fa432a943384434de43508435224358743636436a5436b54378843806438fb439e843a1343a4443b5843e1b43eb443f7743fb0442ea4436f443a0443a34449544580445fb44663446744499c44a6044a7b44b0044b0e44b4544b9844e0a44e8244e9445072450f44513c451b6451c8454304563e4567d45698457904579e457fd4581d4583045899458e1458e945bfb45c5845c7945cbf45db945dc145e6645e7245e8a45ff5460f84614c461fa4632446484464e7465b9465fb4663b4671746739467a4467b5467e2468dc4694f46ad946b9646d6246e7746edf46f8646fb1470b5471a0472c84745f474f2476b94774b477c4478e34792947a7947b5047bb947c0847c1f47cfe47cff47e1f47f0d48157482a6483724840648489485b248694486b4487f1489304897e4899848ac148b9948c1948ca548d6648dfd4907d490834910f491cf4933f4937049487494f54959a496fd49815498f54992b49c3849ce249e1a49ea749ef14a1ee4a2274a32c4a4244a4c54a57e4a5ce4a6574a68f4a7b64a8234a90b4a9fe4abf04ad034ad734ae8a4aeb24aebf4af084af194afed4b02e4b0624b1504b1794b3004b3e34b47e4b69e4b7554b8074b90e4b9e84bac74bbf24bc9b4bca64c0294c0334c15e4c2c04c3654c3f94c5064c6cd4c7814c8b34c96f4c9c94cc844cca34ce144cf684cfc64d0464d0484d0d74d0eb4d1bd4d2744d2a24d57e4d6cd4d9734d9884d9b24da284da934dadd4dafc4de144df824dfac4e1204e13e4e1994e2494e2cd4e39b4e4f74e7184e83f4e9234ea924ebe84ed184ef724f1044f1f14f2994f2d54f2e54f33d4f4054f4c34f58f4f5f74f6ac4f6d64f8034f8464f9504f9da4fac84fb3d4fd0d4fe1c4fe7c500915016650186503245033c505f55062d506ad507d7507e65085b508a9509e150a9750b1b50ba250cc850ceb50d4d50de250e92512af5133f5145f514685183f518b55192651aa651ae751b5551b8751c4451c6051df751ed351f56520d752182522c5522e2523925240a524c05264e52797528135281a52927529d952a3252a8152b0f52dbd52e5a52ecf52fb3530b3531ec534d35350d5358a5370553714537e6539095392c5396053a8653c0153c3953e1a53ed553f965403a5412754203542b25430a5448154596545c35465054754547b8548a55497254a4c54a8e54c5b54cdb54e6654ee254f6f5500c5500d55141551f155323553c4554cd555c2557b455837559335594855afa55b6855b9a55c5255cf455d4e55f3755fc655fdc56151561fb562415629d562af562fe563095630e56395563965643d565b0565cb566965676f56778567805694556a1c56a8a56a9556a9e56acb56b1656b3156c4e56d5556dcf56e6556e7056fd6570e45715a57388573ef574205755c576d257b265832b583535837f5838c583a058519585d6586d95878d588505895a58961589645899558af358bc658cd958f2558f4058f4658f6659095591075918a5930d5931559411595cf595e259619596af596d959744597b2597d2597ed59832598885990d5994459966599ea59aa459b1859b6459b7759cb959dee59f1759f635a00b5a0445a0745a0bf5a0d35a1475a1715a1c45a1d45a1ed5a2e65a3a75a4e05a4fa5a51c5a55b5a58f5a5ac5a6005a6865a6ce5a8de5aa1a5aa1e5aaa15ab865aba55ac575ae575af295b02e5b12d5b1605b2255b2c05b2ff5b3215b3605b4805b6345b6735b6a25b70f5b7335b9045b9625b9695b9705ba335ba485bb785bbdd5bc925bca95bd235bef35bf575c1365c1fb5c2185c3125c38c5c4315c5375c54a5c63d5c70d5c7415c7f35c8fc5ccfa5cdfd5cf485cf505d0635d1aa5d2615d32e5d61f5d8115d9f95daa65dc3d5de2f5de905deb25df585df5d5e0375e10f5e1135e1545e1835e1da5e3a45e3ad5e3b45e4745e6e15e8285e8815e9a25e9ad5e9cb5e9d25eb775eca55ecbb5ed2f5edb05eeb35f0725f1a45f2635f26a5f2735f27c5f3935f6ae5f8765fa5d5feff5ff656006e600d060179602d56036b6047b605c0606e660770608576089a608c06094a60a8f60af960c2660cd860e2d60e8d60ec060ee760f0461061610e9611ca612c3612e4612f06140c615566155a6173a617b3617bd618af618ed6194f61993619be61afa61b2161c2a61c8a61f0261fd96200d620f66214b621cf622eb62367623736238a6239a623ee62445626f6626fa627c7627cb627cf627d86294562a0362ad862b1362bb062cc562cfe62d9062da462ece62f6462fb2633f1634336349d635b8637c6638a663a5f63b4063b7b63c0963c6663c8a63d3763e00640296427a6451464637646a8646bb64764647ba6489764a7964e5164fd16513f651a0651c7651d16525b653446535565564655a06576b65791657b3658676596c659c6659df65a7065d4065d8465e7265ed665f3f660146613066281662846641c6643e665b366624667536690b6694166b1b66b5666d3966d6666e0b66e8466f16670286708d67291672d367319674516746e677106780e67889679fc67a5f67b3167c9867d2367ecf67f5067fe9681226812d682ac683496840268530685cf686de687e36887468edc68f8168f9b6908b69224692386927869443694d06953f695c3695e1696816972f69a1269b6369c1269df769f4b69f746a03e6a0466a0d46a1186a15e6a1716a2ef6a36e6a40b6a5326a54d6a5866a6086a7656a8946a9fd6aa826aae66ab3d6ab7d6acd56ad1a6add66ae6f6af146b0006b0586b26a6b37c6b3916b4416b5a76b6a46b8176b90f6b91d6b9206b98a6b9b16b9c26bac86bbf96bc586bce26be306be746bf026bf376c0086c0fe6c11e6c1246c2cb6c3d36c4b16c5086c53c6c5ee6c65d6c8206c8a76c8b36c97e6cbb46cbf56cd836cf206d0326d1286d1bf6d1e06d3136d3536d39f6d3bf6d4a26d94a6d9b06da0d6da516dcad6dd056dd556ddba6df0e6df796e0d26e0fc6e1876e2896e2d96e3116e3936e3bf6e3d66e4636e4d36e5fb6e6026e6036e6516e78f6e7fe6e9056e9a86ea8d6eb616ebdb6eda76f3ce6f42e6f4336f46c6f53e6f5b36f7296f7cc6f7e96f9ed6fb9a6fc5c6fca36fcd76fd156fd286fea86ff456ff8d6ffe7703cd7040d70471704f5706dd70712707c4709b270a1570a9470ade70b0370b8e70be970c7570ca470da670db670e9c7105b7108a71094711427138e7140771439715ee7175e71b5571bb571be371c3271cbe71cf871d4972083721d87223e72246722d6723037236372383723df7243672504725127252c725857262c72689729ef72b6e72c2772c3f72d0d72e4372f0a72f3672f8572fd073162731d2732db7344b7347073480734fa737ab73867739b073a7873b2c73b9d73cda73e1a74143742507428b742dd743047441974599745d1745d7746517469c747597484074848748ba749e174a2a74a3874a8b74b6774b8a74d0974d2374d5b74d8074f4274f7c7512d751717520475344753b475607756cf75832758bc7593b7595e7597875990759c7759dc75a2e75ab375b6175b9a75d5e75e1975e2a75ecd75f0d75f1075f6875fe9760bf7610f761297642b76468764d3766a07687c7690e7696f76b7c76c5576e7e770ee77194771c4771e3772f6775377760c777887787c7788477adb77add77b7577cc177d4177db377f7d77fb3780f778253782e578424786737888b78b1878b3678d5278e1678e7978ed078f9079546795827959a795e57974b7975e79790798f87990579c2d79c9879cc879d9579ded79f2079f2d79f3679ffa7a0377a0787a0ca7a11e7a2317a24d7a2a27a3ff7a4577a4d87a5667a5af7a67d7a6ed7a7ff7a91f7aa5f7ab817ac627ac857b0457b13e7b1c17b3e67b4a37b4de7b5957b5be7b5e57b5fe7b68b7b8d27b9e17b9ea7ba077ba107bb607bc0a7bc737bd9c7bdb57be317bf017bf877c0ca7c29b7c2fd7c3407c4f77c5857c5db7c77a7c7eb7c82f7c85b7c8cc7c92e7cade7caf57cbb57ccd57cce27d0967d0bb7d1c07d1e97d25a7d28c7d2a17d2a27d2e67d31f7d3477d3f47d57d7d5857d6b37d7237d73c7d7d17d8947d8cd7d97a7da3f7dc087de387df4a7df527e0197e1677e16a7e44b7e5307e5807e5927e6f57e7c17e7de7e8217e8a47e9b97ea417ea757eaa47ed3a7edf27ef6b7ef6f7efb77f0177f0ef7f1857f1f17f22c7f2af7f30d7f54b7f5917f5e07f5ef7f6047f6ae7f73d7f7e77fd2a7fe997febc7ffb480047800568033c805e08076d807c380802808d4809ec80a5980a6a80aa080ac280cb580cd38106f8129a812db813fe815d581637817a7819d981a3381b6781b8f81be981c9b81d5181d8a81ded81dfd81e108202a820b1821918220a8220f8222682238822fd823bb823cd824f48253682958829ac82bcf82e9782eff82f9a830128304083066832b2832f7833e4834dc835a3836f6837388382083843838a38398c83b2383b3783c1483d0383d6283dd683eee83fcc8408284127841bd841c184220842538426d842b9844658448484526845808464884762849ac849d784b4d84d0785059850a38510f851b0852358546e855a78578b85985859b585a6f85a7d85aeb85bc785be285e3985ee88601f860bd861fd861ff862cc862ec863f2864b08664a86726867fd868b286a2286b0986b5f86bfd86c6086dc3870a8873578736e8739a8740f87444874b0874b48750c875b78789b87951879588795c879d987a2487a5687aaf87b1e87bd787cc687d2787d4087da587ec387f3987f6c8804b8808f880dc881068833c883a8883e98844b8848688626887f3888e68895b88be988c3c88c6588c7b88ca6891ab8931b8932889352894b8895f18962489749898aa8994d89aec89b5b89be589c6789d5b8a09d8a2058a3c08a4088a42f8a4778a5038a6b28a6c68a6f48a8a38a8ef8a9918a9bf8aa518ad718ada38b0a08b0bd8b14d8b1af8b1c48b3088b3358b3978b4738b4948b4e38b4f58b59c8b5b28b6688b6a58b78a8b80a8b8db8b95c8b9c18b9e88ba0d8ba598babb8bbb58bbc18be798bef98bf2a8bff48c0198c1b48c2878c3f68c4368c7488c7a58c7b88c97a8c9a98c9dc8ca268caca8cb5d8cb808cc938cdff8ce4f8cec48d1588d2b98d30c8d3888d3d38d5068d5b68d6158d6418d6568d7b78d8068d84a8d86c8d8d88d8f08d8fb8da148da3a8db3f8dc648de798de8e8dec28df038df2f8df768dfe28e0068e0278e0338e25c8e3128e3f08e3fa8e4088e4308e75f8e77c8e8aa8e8d58e8f78e93d8e96e8e9ff8ea6e8ea898eafe8eb0e8eb808ec018ecd28ed1d8ee7c8f12a8f20e8f29c8f3138f3c68f3fa8f4e98f53b8f5628f63a8f76b8f8898f90c8f94e8f9a68fa3d8faaf8fb268fdb18fe398fece8ff1e9001e900ca901d9901f990261902a9902bf90302903239044590871908ce90bac90bca90c349110c9114491274913b2915c99172b917589177a9181491a8391a9e91b9d91bf291f8591f879202d9205492153921e69236a925409257e925da92646927b0928099289492a1692a3892b6392c0092e5692f33933eb935549381d938c993902939419395893991939a5939d693a2793a2b93a4193b2993b4b93b4d93b6193d3793dbe93f989430d94338943809440094464945899458b9468f946d5948f894a0194a7094aa594b4a94c7394c8a94da094e6094e6494f14950db9510e951169525a9528c952dc9531995480954c5955aa955c2955cc955ed956c395748957f7957fc95a0195c4b95d5d95d7195e2695e4595fb9960e79611e9619a9622096235962559627f9647f9652f965369663f9664b9665f968649695e969b996a0696a1a96a4696b0e96b2796b6d96bde96dd096dd896f3d9707897222972a0975909766e976749774297798978079780c97849978bc9794a97a8b97a9a97aca97ad097ae297b2c97b5197bbc97d7597df397e4497faa9802c9804298082980ae980d59815b9815d981a8983179832d984989851b986179867198679987229876298769987849887b988c89895398965989e598a5a98e2c98e6398f509902299029990ac991b4991da9930599339994b299525995d4999cb99a5999acd99c1099c1a99c3499c4e99c9099c9599cc999d1599e2999e5199e9499f3e9a2c09a3cf9a5cb9a62b9a6469a6649a7169a8399a86c9a9439a98c9aab39ab8b9ac679aca09acbb9ace09ad529af0c9af2e9afff9b1c69b2369b4929b53e9b6749b73f9b7439b7849b9b39b9e49bb089bb739bd819be359be779be909bf6b9c0449c4959c4cf9c5dc9c5e39c62d9c66e9c6ef9c8ec9c90c9c90e9c9699c9b59ca099caf09cafe9cb3e9cba09ccc69cd6e9ce159cfc09d0109d09b9d15f9d1e99d2d39d2ef9d43d9d6f29d74a9d77b9d93e9da209dd629de089de6b9dfcd9e0959e16f9e1a19e27b9e3e39e4129e5189e6af9e7049e7309e8109e8859e91c9e9b39eaec9eb069eb8a9ebe69ebfd9ec2d9ecd19eda29ee319ef7a9efd79f0b69f1219f17e9f4489f5b79f62c9f8549f8889f8f29f8f79f9fa9fa7d9faf49fbf09fc589fd669fdaca00b9a018da0195a01b2a01e5a01e8a0224a023ca0358a0435a0506a05e2a09aba0b2aa0c92a0d08a0d33a0dd4a0e21a0e27a1029a102ea1065a10dba11e9a1349a1365a13c8a13cfa1415a144aa156fa15f7a1601a1661a170da1844a18d0a1b70a1bb8a1c36a1d1ca1d59a1eeaa1f03a1f3ba1f6ba2107a2204a2207a23bca252da279aa28eca2ac0a2bbea2bd8a2c08a2c71a2d67a2db3a2dbaa2ed8a2f77a2fa8a31c9a329fa32e7a3393a33aaa3469a3578a367fa36b8a378ba3864a390fa3a69a3b4fa3be2a3bf1a3c83a3c99a3d3aa3ddba3df7a3e17a3f6ba42eba43cca4566a4778a4782a489fa4bd8a4c19a4d59a4e6ea5021a5158a52aea52f1a5362a537aa53faa55b5a5633a576fa57aca5882a5895a5a7ea5b1aa5bdfa5ceea5dd1a5e22a5ee6a5f49a5fa0a61fba6289a63b2a63bca6494a6567a662ca66a5a66efa697ca69d8a6acfa6bf1a6c1ea6e5da6f81a700ca70fba712ba7204a735fa73f9a748ba7602a7674a7702a78c5a7900a7998a7adda7b19a7c0ca7c0ea7d57a7e52a7e83a802ba80a0a8195a8320a84e9a86c4a886da88c2a89dda8acaa8affa8c5fa8d45a8e11a8fe3a8fe9a9093a911aa919ea91a2a927ba930ba943aa94dda96d8a96e1a980ba9831a9876a98e9a998fa9b50a9b78a9b8ca9bcba9c31a9de6a9e29aa45eaa506aa514aa60daa742aa779aa89caac36aac39aacf6aad31aae3baaf66ab178ab35aab5b9ab62dab688ab827ab877ab912abbadabbdbabc3babd42abebaabeccabeeeabf65ac144ac202ac2bbac357ac4e8ac4feac57aac5f3ac665ac6b8ac6cdac6dfac98eac990ac9b1acabdacacfacaffacb2cacb76acbd6ace23aceb3acf74ad09bad2b7ad332ad335ad33ead502ad67aad767ad7c0ad7f0ad868ad8d8ad97fad9c9ad9ecada25adbfdadcfdaddb2addd5ade26adeb3adf26adf39ae130ae265ae309ae38cae3b1ae414ae4d4ae637ae7a9ae894aeaedaebc3aec90aeddbaee4faefdcaf038af08eaf18eaf1f3af3b6af4b0af583af688af6cfaf706af88dafbbbafbc2afc2fafcf0afdbcafe7aaff88b031bb037ab04f0b068eb069bb06bab06bbb06f5b0770b07a3b0a9eb0aabb0b8bb0c22b0c9fb0dfeb0e23b0e93b0ec1b0ed7b0edfb0f08b0f46b1092b1182b129cb12c3b145cb1476b1540b166cb169fb1740b178ab1825b1934b1a20b1c69b1d14b1e28b1fdeb1ff0b22acb23e4b24efb2523b2864b28cbb2b99b2bd8b2c7fb2cacb2ce8b2f0bb304eb342cb350fb3566b3571b3663b370bb379bb37e3b392ab39c9b3b91b3bcab3c45b3c61b3c9ab3ce3b3cefb3decb3e28b3f37b3facb3ffeb40dbb40fdb4200b4254b4307b469db46acb46d0b4794b4822b4916b498cb499ab4aafb4ae5b4af2b4afcb4bb7b4f0ab51bbb5230b52bab5332b53a9b53d8b53f8b551bb5562b5617b57a8b57f4b5984b5a28b5cb8b5d62b5e0eb5f15b622eb626bb664bb6692b678ab67e8b68afb6a25b6cabb6cf2b6db1b6fcbb708db7109b7209b7271b72dcb73a0b7457b7475b7560b758fb7632b7810b785ab78c1b79c3b7ae8b7b04b7b80b7dc5b7f54b7f74b807fb8127b819ab83e9b8472b84ceb8574b85a5b863eb8997b89b1b8ab4b8b24b8b3cb8b64b8c7db8ca2b8d77b8dd1b8e0db8e13b8ec3b8fd7b915fb928cb9295b92dab937cb93e3b9412b944bb97abb97b0b988bb9944b997ab997bb9d6db9d86b9e20ba174ba20aba293ba38fba3f4ba41eba459ba516ba666ba680ba71aba71bba8f9baa86bab06bab4dbab6abacc8bad07bad41badecbae8bbaea8bb01ebb030bb052bb06abb147bb15cbb350bb354bb40abb43abb44abb47abb49abb842bb9fabbae3bbdf7bbf72bc079bc1e2bc1e7bc1fabc26dbc275bc289bc351bc359bc469bc481bc4b2bc4c3bc4f1bc5e8bc699bc6c4bc866bc93bbca0abca9ebcb3abcbdabcc93bcec2bcee3bcf50bd0d5bd370bd485bd4d0bd5c4bd5d0bd65cbd760bd79bbd806bd844bd897bd9d1bda08bda10bdb0bbdb0ebdb88bdd51bde3cbdebabe1ddbe22fbe258be2b5be4c3be4c6be4f1be61dbe648be821be8c3be968bea65bed22bed31beee6bef46bf004bf040bf197bf248bf2bbbf38cbf3f3bf425bf5afbf7f9bf82ebf8c6bf8c9bf9acbfa9dbfc5abfc82bfd87bfda8bfdb7bfdbfbfee7bffe9c00e8c029dc0348c03dcc04bfc0544c0554c0689c0737c074cc0781c07b2c07efc0b40c0c5ec0d04c0dd0c0e02c0e27c0ec5c0ee8c10d1c11e2c11fec120ec140ec14fec1728c186fc19a8c1a34c1b79c1c7fc1c8bc1ca8c1dccc1e50c1ec4c1f26c1fc4c2023c2118c21a7c227fc233fc2371c2516c2588c25f6c274ac2790c2896c293bc296fc2afcc2cd1c2d14c2dabc310bc3224c33f9c3408c36bec36d4c36dac38dac3a17c3ce4c3cf5c3ddbc3e02c3e37c3f3dc3f85c3fd2c404bc40e9c4104c4327c43d4c487ac490cc490ec4926c4975c49bbc4a14c4a45c4e1fc4eecc4f7fc5076c511bc5166c536bc536dc547fc54efc5617c56ebc578ec57b4c58b2c5938c597ec5a9ac5b58c5c94c5da7c5e86c5f2bc5f2ec5f32c6009c605ec608ac60efc6131c631ec6426c6430c649ec652bc6569c67d8c6818c6819c6921c6a3bc6a52c6a8dc6b7ec6bcdc6c7cc6ca4c6d82c6effc70bdc72b0c72dfc7324c751cc75c5c7612c7620c7758c7771c780cc78cac7ac5c7be7c7cfec8046c8053c807bc81c1c82a0c82ecc846bc8479c857ac859cc8690c86fcc8746c88f9c8913c8d07c8d61c8df7c8e8ec8ea8c8fdcc9023c9073c93a3c93b2c94c3c954ec9592c95d6c95d9c9767c97d4c9985c9aaac9b09c9b61c9be1ca09aca146ca1efca2d9ca380ca419ca4cdca5ecca5feca714ca716ca815ca8c3ca99bca9acca9b3ca9c5cab96cad59caedccaef0caefecaf21cb1c6cb1eecb23dcb297cb3adcb4f7cb51dcb5c5cb5cdcb60ccb685cb6c4cb880cb917cba03cba40cbac6cbc4ccbc58cbca7cbe31cbe55cbfa7cbfb0cc012cc057cc0becc1eccc2f6cc531cc58dcc5aecc6e2cc6fccc715cc755cc8e4cca6fcca74ccb9eccbaeccd35ccf35ccf95ccffacd02ecd03acd0aacd210cd24fcd3bacd454cd526cd770cd7a4cd7cbcd817cd911cda6ccdaa8cdb0dcdba7cdbeecdd6ccdde4cde41cdeb3cdee7cdf12cdf64ce01fce12ece394ce3b7ce400ce66ace7adce7fbce805ce839ce957cea55cebbfcec10cecd9ced80cede8cef07cef4fcef54cefe0cf02acf096cf21bcf3accf498cf49ecf54bcf618cf736cf75acfa1bcfb64cfce9cfdd4cfdf7cff06cff74d0011d013fd0162d0194d01ccd0433d0581d097bd09afd0a4ad0b32d0b93d0d1ad0d83d0f24d106ad10acd10f6d12ddd1337d149fd15ead15f3d164ed16d8d16e0d1838d1930d1ce2d1eebd1f22d1fa8d21cbd238ed243ad2495d255ad2560d2666d27b3d2822d29abd29b3d29e1d2a12d2a76d2b07d2b1fd2b27d2b37d2b99d2d22d2e3ed2f2ad2f7fd3111d316dd31b5d32a0d3547d35f9d3650d36d7d389fd38f5d3986d399bd399dd3a52d3a80d3c83d3e08d3faed4299d437ed43fcd45c6d45dcd4673d4766d4892d4906d4982d4a3ed4a9bd4b4ed4d64d4d7ad4dc1d4fb4d4ff7d514fd5228d522fd533fd534cd5451d55fdd5663d56ded56ebd585bd5a33d5ab0d5b2dd5dcfd5e61d5ea5d5f65d5f85d5fcdd5ff0d5ffed6045d61e7d61f2d61f9d6259d63dbd63ddd63e4d6458d6467d64bfd6570d660ed66bad67efd67fcd6803d6874d6952d69f3d6a68d6b09d6c10d6c16d6ccdd6ce7d702ad70e8d717bd71bcd737ad74c7d7691d76b5d76fbd77fdd7902d793bd795ad7a31d7b0ad7c65d7c6ad7c76d7cbbd7d64d7ddcd7e55d7ec2d7f5bd7f91d7fc6d829ed84ecd856ed86f4d88acd88c1d88fed89b4d8ad0d8b69d8c38d8dcfd8eecd8f00d8f3dd8fd4d8fddd93e9d9437d9551d95a8d95bbd9784d980cd99f4d9a75d9ac2d9b6cd9cb6d9da1d9de0d9ed6d9f5ada0c9da177da30cda31fda3fcda418da43eda536da56eda5c5da5ddda715da928daa0edacd6dace0dadc5daeb2dafbbdb06bdb141db1dcdb3d8db428db48cdb513db516db63cdb63edb7f8db8c3db94cdb98cdbb3bdbc39dbcbfdbcebdbd15dbddcdbebcdc06fdc1ecdc237dc27bdc42bdc436dc5e6dc72ddc752dc795dc97ddcb02dcc1fdcc9cdcedcdd0cddd166dd3d7dd3e9dd567dd634dd705dd70edd7f5dd829dd8f9ddc46ddcf8ddf69ddfd0de2aade3f3de4c5de558de56cde6cede7a1de7d9de8d3de928dec9ddece1deea2deea5def11def88def9ddf05fdf0b4df0e5df2b0df2cfdf333df348df5e3df613df740df75edf7a1df7eddf7fadf8c2dfa26dfa93dfccddfd35dfde6dfe1ddfe8adff1de000ee0035e0282e029de034fe03efe0400e041fe0538e0553e06f7e07d4e08ece0ac5e0b2be0c58e0d09e0d0ee0e0ce0f4ee1239e12f1e1409e140fe157be164fe1851e18b5e1a0de1affe1cbae1d54e1dcde1e31e1e45e20bae2113e2159e219fe21e0e224de237de23bfe23cae23eae248de24e0e258ee264fe26d4e27dee27fbe2985e29f8e29ffe2a08e2b5be2bc7e2bf4e2c48e2d24e2d96e2f20e2fd5e302be30b1e31d0e329be33c1e37aae38f0e39f6e3a04e3a39e3aa3e3ad4e3b22e3c08e3c26e3cb2e3ce7e3d20e3f32e409de40c2e412de4142e421ae4226e4499e4536e4589e4689e46bde489de48ade4a48e4a9ce4b73e4cd9e4cdfe4d93e4da2e4e54e4ea0e4f2be4fafe51ade51cfe51fde522fe524be528de558ee56dde574ee5802e5868e59c5e5cd4e5cdae5ceae5e2ce6086e615ce6285e641de64f2e65b1e661ce6662e672fe6973e6db0e6dffe6f19e7120e7214e7302e7380e7487e7501e7534e780de7896e794ee7af5e7b14e7c34e7e45e7e7ee7ef8e80f3e81c6e82f1e8305e8413e845ce8476e8493e853fe861ee87bde87cae87d8e87f1e888be89ace89b5e8a28e8b52e8b64e8bece8bf8e8cdbe8d81e8dbfe8e5fe8e7be8ff6e9035e914ce9280e938de9533e98a5e997ae999be9a51e9a84e9b72e9cade9f35e9fa8e9fbfea044ea0adea46bea520ea69bea6abea6bfea890ea8dcea945ea94dea970ea9b4eaa5aeaab2eab70eabcaead6ceae31eae7aeaefbeb138eb153eb19deb27aeb36ceb39eeb458eb546eb5e3eb673eb74beb7c6eb845eb84aeb892eb8e8eba35eba8feba94ebad6ebb23ebbafebc87ebca2ebd4febde7ebdffebe5febf6eec099ec0cdec533ec70bec7e6ec8b4ec8faec959eca91ecad0ecb06ecdd7ecdfaece04ece10ecf8eecfcaed0cfed2f3ed49eed4c4ed507ed68aed831ed901ed92ced98deda5fedb14edc41edd52ede9fee08dee0aeee0b5ee103ee3a1ee3f8ee4a3ee769ee788ee85eee9cfeeadfeec02eed00eee1deee60eefacef08fef33aef35cef37def3adef4bbef4beef542ef5a2ef5b2ef617ef755ef78fef796ef93cef984efa19efc61efecfeffbaeffdff0014f0196f0219f035cf04b3f052cf0577f06baf06dff08d4f0a81f0a8ff0b19f0bc2f0d76f0f11f1037f10acf1151f122ff12e8f12fcf1359f1372f13e4f13eaf15c3f1617f1806f190af1913f193af19fdf1a2bf1a79f1d4bf1db7f1e3af1e91f1eb1f1f40f2019f209cf21d7f2202f23faf24a4f2517f2664f2776f2970f29a9f2d7cf2dbef2eb8f3008f300df300ef3057f33b5f355af3576f35f4f37f6f38abf394df398df39a2f3ae1f3b97f3bfcf3d8ef3e28f3edbf3f53f3fe1f404df405bf407ff40f9f42cff43fdf4455f4594f45c9f45dbf469bf46eef4738f47dbf4aa4f4adbf4b1ff4dc1f4e1cf4fc0f4fe4f506df5074f5140f5195f51a7f5245f5250f52e0f5367f54f9f5522f5569f55f4f571cf574ff586df590af5ae0f5b6cf5b76f5b8ef5cbaf5d21f5d5bf6349f6372f6377f6418f645df64b0f6505f65cbf6611f6724f681cf6828f6869f6a22f6a2ff6ae3f6beaf6c9bf6ccff6cd9f6e58f6e94f6f1bf6f22f70a2f717df71e3f7322f738df7447f766ef7729f77edf788cf7a2ef7aa6f7ab8f7b30f7c3ef7c8df7d27f7deaf7ebef806ef813ff82f9f8334f843cf8455f8466f8591f85d9f860bf8879f8ad2f8ae8f8cfaf8e1cf924af92d2f93b0f94f4f97b3f98c2f995ff9974f9c38f9d13f9dfef9e4cf9e80f9f18f9f2df9f4af9fa1fa190fa223fa2acfa378fa3a1fa4affa5a6fa5f5fa650fa90ffaa1dfabdefac8bfacdefae1efae5cfaee5faffafb1dffb214fb247fb2adfb2b0fb4c9fb529fb710fb89dfb96afb9fafbdd9fbe3bfc0e2fc0e3fc253fc3dbfc486fc4f4fc771fc8c9fc8edfc9b0fcaa9fcb6dfcb9afcd56fcd66fcdb6fd070fd130fd339fd3a1fd5affd764fd782fd85afd911fd91bfd94efdbacfdc11fdf14fdf85fe1a0fe1b5fe1cafe237fe2fefe717fe74efe78bfe7d3fe911fea51feac9feae2fedb5fee1cfee3aff00aff361ff415ff49bff4ecff4f0ff547ff622ff6e8ff758ff7a6ff7f1ff84fff88bff8aeffae7ffb11ffb3affbcaffcbbffd13ffe06ffe47ffe99"
+}

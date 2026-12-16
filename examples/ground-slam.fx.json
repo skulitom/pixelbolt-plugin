@@ -1,0 +1,774 @@
+{
+  "format": "pixelforge-fx",
+  "version": 1,
+  "name": "ground-slam",
+  "width": 96,
+  "height": 56,
+  "palette": { "k": "#22141a", "r": "#4c3129", "d": "#7d5641", "m": "#b0865f", "l": "#dcbd8f", "w": "#fffbea" },
+  "symbols": {
+    "rock-big-0": [
+      "..kkkkkk...",
+      ".kllllddk..",
+      ".klllddddk.",
+      ".klldrddddk",
+      "klldrrrrrrk",
+      "kdddrrrrrrk",
+      ".kddrrrrrk.",
+      "..kdrrrrrk.",
+      "...kkkkkk.."
+    ],
+    "rock-big-45": [
+      ".....kk...",
+      "...kkldk..",
+      ".kklllddk.",
+      "kmmllldddk",
+      "kmmmmdrrrk",
+      ".kmmddrrrk",
+      ".kddddrrrk",
+      ".kddddrrrk",
+      "..kdddrrrk",
+      "...kkdrkk.",
+      ".....kk..."
+    ],
+    "rock-big-90": [
+      "...kk....",
+      "..klmkkk.",
+      ".kllmmmmk",
+      "kllllmmrk",
+      "kmmmmlrrk",
+      "kmmmmdrrk",
+      "kmmmdrrrk",
+      "kmmddrrrk",
+      "kmdddrrk.",
+      ".kkddrk..",
+      "...kkk..."
+    ],
+    "rock-big-135": [
+      "......kk...",
+      "...kkkllk..",
+      "..klllllk..",
+      ".klllllddk.",
+      ".klllllddk.",
+      "klllllldddk",
+      "kmmmmmrrrrk",
+      ".kmmmrrrrk.",
+      ".kmrrrrrk..",
+      "..kkkkkk..."
+    ],
+    "rock-big-180": [
+      "..kkkkkk...",
+      ".kllllldk..",
+      ".klllllddk.",
+      "klllllldddk",
+      "klllllldrrk",
+      "kddddldrrk.",
+      ".kddddrrrk.",
+      "..kddrrrrk.",
+      "...kkkkkk.."
+    ],
+    "rock-big-225": [
+      "...kk.....",
+      ".kkldkk...",
+      "kllldddk..",
+      "kmllddddk.",
+      "kmllddddk.",
+      "kmmlddrrk.",
+      "kmmmdrrrrk",
+      "kdddrrrrrk",
+      ".kddrrrkk.",
+      "..kdrkk...",
+      "...kk....."
+    ],
+    "rock-big-270": [
+      "...kkk...",
+      "..klmmkk.",
+      ".kllmmmdk",
+      "klllmmddk",
+      "klllmdddk",
+      "kmlmddddk",
+      "kmmrddddk",
+      "kmrrrrrrk",
+      "krrrrrrk.",
+      ".kkkrrk..",
+      "....kk..."
+    ],
+    "rock-big-315": [
+      "...kkkkkk..",
+      "..klmmmmdk.",
+      ".kllmmdddk.",
+      "klllmdddddk",
+      "kdddrrrrrrk",
+      ".kddrrrrrk.",
+      ".kddrrrrrk.",
+      "..krrrrrk..",
+      "..krrkkk...",
+      "...kk......"
+    ],
+    "rock-0": [
+      "...kk....",
+      "..kmmkk..",
+      ".kllmmmk.",
+      ".kllmrrrk",
+      "klddrrrrk",
+      "kddrrrrrk",
+      ".kdrrrrrk",
+      "..kkkkkk."
+    ],
+    "rock-45": [
+      "..kkkkk..",
+      ".klllddk.",
+      "kmmmmddk.",
+      "kmmddrddk",
+      "kddddrrrk",
+      ".kkddrrk.",
+      "...kdrk..",
+      "....kk..."
+    ],
+    "rock-90": [
+      "..kk....",
+      ".kldkk..",
+      "klllddk.",
+      "kmmlddrk",
+      "kmmmrrrk",
+      "kmmrrrk.",
+      "kmrrrrk.",
+      "krrrrk..",
+      ".kkkk..."
+    ],
+    "rock-135": [
+      "...kkk..",
+      "..klmmk.",
+      "..klmmrk",
+      ".klllmrk",
+      "kllllmrk",
+      "kddddrrk",
+      ".kddrrrk",
+      "..kdrkk.",
+      "...kk..."
+    ],
+    "rock-180": [
+      ".kkkkkk..",
+      "kmlllldk.",
+      "kmmlllddk",
+      "kmmmlddrk",
+      "kmmmrrrk.",
+      ".krrrrrk.",
+      "..kkrrk..",
+      "....kk..."
+    ],
+    "rock-225": [
+      "...kk....",
+      "..klmk...",
+      ".kllmmkk.",
+      "klllmmmmk",
+      "kddlmmrrk",
+      ".kddrrrrk",
+      ".kddrrrk.",
+      "..kkkkk.."
+    ],
+    "rock-270": [
+      "...kkkk.",
+      "..kmmmmk",
+      ".klmmmdk",
+      ".klmmddk",
+      "kllldddk",
+      "klddrddk",
+      ".kddrrrk",
+      "..kkdrk.",
+      "....kk.."
+    ],
+    "rock-315": [
+      "...kk...",
+      ".kkldk..",
+      "klllddk.",
+      "kllddddk",
+      "kmrrrrrk",
+      "kmrrrrk.",
+      "kmrrrk..",
+      ".krrrk..",
+      "..kkk..."
+    ],
+    "rock-small-0": [
+      "..kkk..",
+      ".klldk.",
+      "kllddk.",
+      "kddrrdk",
+      ".kdrrrk",
+      "..kdrk.",
+      "...kk.."
+    ],
+    "rock-small-45": [
+      ".kkk..",
+      "kmmmk.",
+      "kmmrrk",
+      "kmrrrk",
+      "kmrrrk",
+      "krrrk.",
+      ".kkk.."
+    ],
+    "rock-small-90": [
+      "...kk..",
+      "..kldk.",
+      ".kllddk",
+      "klddrdk",
+      "kdddrrk",
+      ".kdrkk.",
+      "..kk..."
+    ],
+    "rock-small-135": [
+      ".kkkkk.",
+      "kmmmmrk",
+      "kmmmrrk",
+      "kmmrrrk",
+      ".krrrk.",
+      "..kkk.."
+    ],
+    "rock-small-180": [
+      "..kk...",
+      ".kldk..",
+      "kllldk.",
+      "kdllddk",
+      ".kddrrk",
+      ".kdrrk.",
+      "..kkk.."
+    ],
+    "rock-small-225": [
+      "..kkk.",
+      ".kmmmk",
+      "kmmmrk",
+      "kmmmrk",
+      "kmmrrk",
+      ".krrrk",
+      "..kkk."
+    ],
+    "rock-small-270": [
+      "...kk..",
+      ".kkldk.",
+      "klldddk",
+      "kdlddrk",
+      "kddrrk.",
+      ".kdrk..",
+      "..kk..."
+    ],
+    "rock-small-315": [
+      "..kkk..",
+      ".kmmmk.",
+      "kmmmrrk",
+      "kmmrrrk",
+      "kmrrrrk",
+      ".kkkkk."
+    ],
+    "crack-left-1": [
+      "............................ddd......",
+      "..........................ddrrrdd..dd",
+      "........................ddrrkkkrrddrr",
+      "......................ddrrkkkkkkkrrkk",
+      "......................rrkkkkkkkkkkkkk",
+      "......................kkkkkklllkkkkkk",
+      "......................kkllll...llkkll",
+      "......................ll.........ll..",
+      ".....................................",
+      ".....................................",
+      ".....................................",
+      "....................................."
+    ],
+    "crack-left-2": [
+      "............................ddd......",
+      "..........................ddrrrdd..dd",
+      "..................dddd..ddrrkkkrrddrr",
+      "...............dddrrrrddrrkkkkkkkrrkk",
+      "...............rrrkkkkrrkkkkkkkkkkkkk",
+      ".........d...ddkkkkkkkkkkkkklllkkkkkk",
+      ".........rdddrrkkklllkkkllll...llkkll",
+      ".........krrrkklll..rkll.........ll..",
+      ".........lkkkll...krkl...............",
+      "..........lll...kklkl................",
+      "................ll.l.................",
+      "....................................."
+    ],
+    "crack-left-3": [
+      "............................ddd......",
+      "..........................ddrrrdd..dd",
+      "..................dddd..ddrrkkkrrddrr",
+      "...............dddrrrrddrrkkkkkkkrrkk",
+      "...............rrrkkkkrrkkkkkkkkkkkkk",
+      ".......ddd...ddkkkkkkkkkkkkklllkkkkkk",
+      "dddddddrrrdddrrkkklllkkkllll...llkkll",
+      "kkkkkrrkkkrrrkklll..rkll.........ll..",
+      "lllllkklllkkkll...krkl...............",
+      ".....ll...lll...kklkl................",
+      "................ll.l.................",
+      "....................................."
+    ],
+    "crack-left-4": [
+      "............................ddd......",
+      "..........................ddrrrdd..dd",
+      "..........................rrkkkrrddrr",
+      "..................dddd..ddkkkkkkkrrkk",
+      "...............dddrrrrddrrkklllkkkkkk",
+      "........dd...ddrrrkkkkrrkkll...llkkll",
+      "........kkdddkkkkklllkkkll.......ll..",
+      "........llkkklllll..klll.............",
+      "..........lll.....kkl................",
+      "................kkll.................",
+      "................ll...................",
+      "....................................."
+    ],
+    "crack-left-5": [
+      "............................ddd......",
+      "..........................ddrrrdd..dd",
+      "..........................rrkkkrrddrr",
+      "..................dddd..ddkkkkkkkrrkk",
+      "..................rrrrddrrkklllkkkkkk",
+      "..................kkkkrrkkll...llkkll",
+      "..................llllkkll.......ll..",
+      "......................ll.............",
+      ".....................................",
+      ".....................................",
+      ".....................................",
+      "....................................."
+    ],
+    "crack-right-1": [
+      ".....................................",
+      "..ddd................................",
+      "ddrrrd..ddd..........................",
+      "rrkkkrddrrrdd........................",
+      "kkkkkkrrkkkrrdd......................",
+      "kkkkkkkkkkkkkrr......................",
+      "kklllkkkkkkkkkk......................",
+      "ll...lkklllllkk......................",
+      "......ll.....ll......................",
+      ".....................................",
+      "....................................."
+    ],
+    "crack-right-2": [
+      ".....................................",
+      "..ddd................................",
+      "ddrrrd..ddd..........rkkk............",
+      "rrkkkrddrrrdd...ddd.rklll............",
+      "kkkkkkrrkkkrrdddrrrrkl...............",
+      "kkkkkkkkkkkkkrrrkkkkl................",
+      "kklllkkkkkkkkkkkkkkkrdddddd..........",
+      "ll...lkklllllkkklllkkrrrrrrd.........",
+      "......ll.....lll...lkkkkkkkr.........",
+      "....................lllllllk.........",
+      "...........................l........."
+    ],
+    "crack-right-3": [
+      ".....................................",
+      "..ddd................................",
+      "ddrrrd..ddd..........rkkk............",
+      "rrkkkrddrrrdd...ddd.rklll............",
+      "kkkkkkrrkkkrrdddrrrrkl...............",
+      "kkkkkkkkkkkkkrrrkkkkl................",
+      "kklllkkkkkkkkkkkkkkkrdddddd....dddd..",
+      "ll...lkklllllkkklllkkrrrrrrddddrrrkdd",
+      "......ll.....lll...lkkkkkkkrrrrkkklkk",
+      "....................lllllllkkkklll.ll",
+      "...........................llll......"
+    ],
+    "crack-right-4": [
+      ".....................................",
+      "..ddd................................",
+      "ddrrrd..ddd..........kkkk............",
+      "rrkkkrddrrr.........kllll............",
+      "kkkkkkrrkkkdd...dddkl................",
+      "kklllkkkkkkrrdddrrrl.................",
+      "ll...lkklllkkrrrkkkrddddddd..........",
+      "......ll...llkkklllkrkkkkkkdd........",
+      ".............lll...lkllllllkk........",
+      "....................l......ll........",
+      "....................................."
+    ],
+    "crack-right-5": [
+      ".....................................",
+      "..ddd................................",
+      "ddrrrd..ddd..........................",
+      "rrkkkrddrrr..........................",
+      "kkkkkkrrkkkdd...ddd..................",
+      "kklllkkkkkkrrdddrrr..................",
+      "ll...lkklllkkrrrkkk..................",
+      "......ll...llkkklll..................",
+      ".............lll.....................",
+      ".....................................",
+      "....................................."
+    ]
+  },
+  "effects": {
+    "ground-slam": {
+      "frames": 15,
+      "duration": [40, 40, 50, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 120, 120],
+      "seed": 7,
+      "looks": {
+        "dust": {
+          "colors": ["m", "l"],
+          "thresholds": [0.15, 0.4],
+          "lit": { "colors": ["w"], "thresholds": [0.55] },
+          "shade": { "colors": ["d"], "thresholds": [0.5] },
+          "reach": 2,
+          "outline": "k",
+          "front": true
+        },
+        "flash": {
+          "colors": ["l", "w"],
+          "thresholds": [0.15, 0.4],
+          "shade": { "colors": ["m"], "thresholds": [0.6] },
+          "reach": 2,
+          "outline": "d",
+          "front": true
+        }
+      },
+      "cleanup": { "corners": true, "strays": true },
+      "layers": [
+        {
+          "kind": "burst",
+          "look": "dust",
+          "at": [48, 45],
+          "frames": [1, 8],
+          "ease": "linear",
+          "drift": [[0, 0], [0, -2], [0, -5], [0, -7]],
+          "radius": [10, 11.5, 9.5, 7, 5, 3.5],
+          "power": [1, 1, 0.95, 0.85, 0.7, 0.6],
+          "squash": [[1.8, 0.8], [1.1, 1]],
+          "noise": 0.2,
+          "scale": 4,
+          "floor": 47
+        },
+        {
+          "kind": "burst",
+          "look": "dust",
+          "at": [45, 44],
+          "frames": [2, 14],
+          "ease": "linear",
+          "curve": true,
+          "drift": [
+            [0, 0],
+            [-16.86, -1.19],
+            [-24.62, -1.74],
+            [-28.18, -1.99],
+            [-29.81, -2.1],
+            [-30.56, -2.16],
+            [-30.91, -2.18],
+            [-31.07, -2.19]
+          ],
+          "radius": [4, 8.4, 10, 10.2, 9.6, 8.2, 6.4, 4.6],
+          "power": [1, 1, 1, 1, 0.9, 0.75, 0.6, 0.5],
+          "noise": 0.2,
+          "scale": 4,
+          "floor": 47
+        },
+        {
+          "kind": "burst",
+          "look": "dust",
+          "at": [45.5, 44],
+          "frames": [2, 12],
+          "ease": "linear",
+          "curve": true,
+          "drift": [
+            [0, 0],
+            [-11.07, -0.95],
+            [-16.16, -1.39],
+            [-18.49, -1.59],
+            [-19.56, -1.68],
+            [-20.06, -1.73],
+            [-20.29, -1.74],
+            [-20.39, -1.75]
+          ],
+          "radius": [3.6, 7, 8.2, 8.2, 7.4, 6, 4.6, 3.4],
+          "power": [1, 1, 1, 1, 0.9, 0.75, 0.6, 0.5],
+          "noise": 0.2,
+          "scale": 4,
+          "floor": 47
+        },
+        {
+          "kind": "burst",
+          "look": "dust",
+          "at": [37, 42],
+          "frames": [3, 11],
+          "ease": "linear",
+          "curve": true,
+          "drift": [
+            [0, 0],
+            [-4.16, -1.34],
+            [-6.21, -2.38],
+            [-7.25, -3.25],
+            [-7.75, -4.03],
+            [-8, -4.77],
+            [-8.13, -5.49],
+            [-8.19, -6.19]
+          ],
+          "radius": [2.8, 4.6, 5.4, 5.4, 5, 4.2, 3.4, 2.8],
+          "power": [1, 1, 1, 1, 0.9, 0.75, 0.6, 0.5],
+          "noise": 0.2,
+          "scale": 4,
+          "floor": 47
+        },
+        {
+          "kind": "burst",
+          "look": "dust",
+          "at": [51, 44],
+          "frames": [2, 14],
+          "ease": "linear",
+          "curve": true,
+          "drift": [
+            [0, 0],
+            [16.86, -1.19],
+            [24.62, -1.74],
+            [28.18, -1.99],
+            [29.81, -2.1],
+            [30.56, -2.16],
+            [30.91, -2.18],
+            [31.07, -2.19]
+          ],
+          "radius": [4, 8.4, 10, 10.2, 9.6, 8.2, 6.4, 4.6],
+          "power": [1, 1, 1, 1, 0.9, 0.75, 0.6, 0.5],
+          "noise": 0.2,
+          "scale": 4,
+          "floor": 47
+        },
+        {
+          "kind": "burst",
+          "look": "dust",
+          "at": [50.5, 44],
+          "frames": [2, 12],
+          "ease": "linear",
+          "curve": true,
+          "drift": [
+            [0, 0],
+            [11.07, -0.95],
+            [16.16, -1.39],
+            [18.49, -1.59],
+            [19.56, -1.68],
+            [20.06, -1.73],
+            [20.29, -1.74],
+            [20.39, -1.75]
+          ],
+          "radius": [3.6, 7, 8.2, 8.2, 7.4, 6, 4.6, 3.4],
+          "power": [1, 1, 1, 1, 0.9, 0.75, 0.6, 0.5],
+          "noise": 0.2,
+          "scale": 4,
+          "floor": 47
+        },
+        {
+          "kind": "burst",
+          "look": "dust",
+          "at": [59, 42],
+          "frames": [3, 11],
+          "ease": "linear",
+          "curve": true,
+          "drift": [
+            [0, 0],
+            [4.16, -1.34],
+            [6.21, -2.38],
+            [7.25, -3.25],
+            [7.75, -4.03],
+            [8, -4.77],
+            [8.13, -5.49],
+            [8.19, -6.19]
+          ],
+          "radius": [2.8, 4.6, 5.4, 5.4, 5, 4.2, 3.4, 2.8],
+          "power": [1, 1, 1, 1, 0.9, 0.75, 0.6, 0.5],
+          "noise": 0.2,
+          "scale": 4,
+          "floor": 47
+        },
+        {
+          "kind": "burst",
+          "look": "flash",
+          "at": [48, 46],
+          "frames": [0, 3],
+          "ease": "linear",
+          "radius": [12, 11, 6],
+          "power": [1.6, 1.2, 0.7],
+          "squash": [1.4, 1],
+          "noise": 0.15,
+          "floor": 47
+        },
+        {
+          "kind": "star",
+          "look": "flash",
+          "at": [48, 43],
+          "frames": [0, 3],
+          "points": 8,
+          "ratio": 0.45,
+          "radius": [28, 22, 12],
+          "width": [5, 4, 2],
+          "core": [7, 5, 2],
+          "power": [1.5, 1.3, 0.8],
+          "floor": 47,
+          "cue": "impact"
+        }
+      ],
+      "emitters": [
+        {
+          "name": "crack-left",
+          "at": [29, 50],
+          "burst": 1,
+          "start": 1,
+          "life": 12,
+          "play": "life",
+          "shapes": [
+            [
+              "crack-left-1",
+              "crack-left-2",
+              "crack-left-3",
+              "crack-left-3",
+              "crack-left-3",
+              "crack-left-3",
+              "crack-left-3",
+              "crack-left-3",
+              "crack-left-3",
+              "crack-left-4",
+              "crack-left-4",
+              "crack-left-5"
+            ]
+          ]
+        },
+        {
+          "name": "crack-right",
+          "at": [67, 48],
+          "burst": 1,
+          "start": 1,
+          "life": 12,
+          "play": "life",
+          "shapes": [
+            [
+              "crack-right-1",
+              "crack-right-2",
+              "crack-right-3",
+              "crack-right-3",
+              "crack-right-3",
+              "crack-right-3",
+              "crack-right-3",
+              "crack-right-3",
+              "crack-right-3",
+              "crack-right-4",
+              "crack-right-4",
+              "crack-right-5"
+            ]
+          ]
+        },
+        {
+          "name": "rocks-big",
+          "at": [48, 42],
+          "ring": { "radius": 7, "arc": [252, 288], "even": true, "outward": true, "squash": [1.3, 0.7] },
+          "burst": 2,
+          "start": 1,
+          "angle": [-5, 5],
+          "speed": [11, 11.5],
+          "gravity": [0, 2.2],
+          "drag": 0.06,
+          "floor": 41,
+          "bounce": 0.3,
+          "rest": true,
+          "life": 10,
+          "play": "loop",
+          "shapes": [
+            [
+              "rock-big-0",
+              "rock-big-45",
+              "rock-big-90",
+              "rock-big-135",
+              "rock-big-180",
+              "rock-big-225",
+              "rock-big-270",
+              "rock-big-315"
+            ],
+            [
+              "rock-big-0",
+              "rock-big-315",
+              "rock-big-270",
+              "rock-big-225",
+              "rock-big-180",
+              "rock-big-135",
+              "rock-big-90",
+              "rock-big-45"
+            ]
+          ]
+        },
+        {
+          "name": "rocks",
+          "at": [48, 42],
+          "ring": { "radius": 7, "arc": [234, 306], "even": true, "outward": true, "squash": [1.3, 0.7] },
+          "burst": 2,
+          "start": 1,
+          "angle": [-5, 5],
+          "speed": [7.2, 7.6],
+          "gravity": [0, 1.7],
+          "drag": 0.06,
+          "floor": 42,
+          "bounce": 0.3,
+          "rest": true,
+          "life": 10,
+          "play": "loop",
+          "shapes": [
+            ["rock-0", "rock-45", "rock-90", "rock-135", "rock-180", "rock-225", "rock-270", "rock-315"],
+            ["rock-0", "rock-315", "rock-270", "rock-225", "rock-180", "rock-135", "rock-90", "rock-45"]
+          ]
+        },
+        {
+          "name": "rocks-small",
+          "at": [48, 42],
+          "ring": { "radius": 7, "arc": [222, 318], "even": true, "outward": true, "squash": [1.3, 0.7] },
+          "burst": 2,
+          "start": 1,
+          "angle": [-5, 5],
+          "speed": [6, 7],
+          "gravity": [0, 2],
+          "drag": 0.06,
+          "floor": 43,
+          "bounce": 0.3,
+          "rest": true,
+          "life": 9,
+          "play": "loop",
+          "shapes": [
+            [
+              "rock-small-0",
+              "rock-small-45",
+              "rock-small-90",
+              "rock-small-135",
+              "rock-small-180",
+              "rock-small-225",
+              "rock-small-270",
+              "rock-small-315"
+            ],
+            [
+              "rock-small-0",
+              "rock-small-315",
+              "rock-small-270",
+              "rock-small-225",
+              "rock-small-180",
+              "rock-small-135",
+              "rock-small-90",
+              "rock-small-45"
+            ]
+          ]
+        },
+        {
+          "name": "rocks-big-puff",
+          "from": "rocks-big",
+          "when": "death",
+          "burst": 1,
+          "life": 3,
+          "blob": { "look": "dust", "radius": [5.5, 5, 4], "power": [1.3, 1, 0.7] }
+        },
+        {
+          "name": "rocks-puff",
+          "from": "rocks",
+          "when": "death",
+          "burst": 1,
+          "life": 3,
+          "blob": { "look": "dust", "radius": [4.6, 4.2, 3.4], "power": [1.3, 1, 0.7] }
+        },
+        {
+          "name": "rocks-small-puff",
+          "from": "rocks-small",
+          "when": "death",
+          "burst": 1,
+          "life": 3,
+          "blob": { "look": "dust", "radius": [4, 3.4, 2.8], "power": [1.3, 1, 0.7] }
+        }
+      ]
+    }
+  }
+}

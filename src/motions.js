@@ -86,8 +86,8 @@ function expandWalkCycles(source) {
     if (!Array.isArray(rest?.parts) || rest.parts.length > 64 || rest.parts.some(part => !part || typeof part !== 'object'))
       fail(`${path}.rest`, 'name a drawn rest pose with up to 64 placed parts');
     for (const [i, part] of rest.parts.entries()) {
-      if (part.at !== undefined && (!Array.isArray(part.at) || part.at.length !== 2 || !part.at.every(Number.isInteger)))
-        fail(`poses.poses[${source.poses.indexOf(rest)}].parts[${i}].at`, 'expected two integer coordinates');
+      if (part.at !== undefined && (!Array.isArray(part.at) || part.at.length !== 2 || !part.at.every(source.stableMotion ? Number.isFinite : Number.isInteger)))
+        fail(`poses.poses[${source.poses.indexOf(rest)}].parts[${i}].at`, source.stableMotion ? 'expected two coordinates' : 'expected two integer coordinates');
     }
     const direction = cycle.direction;
     if (!['up', 'down', 'left', 'right'].includes(direction)) fail(`${path}.direction`, 'expected up, down, left or right');
@@ -131,17 +131,24 @@ function expandWalkCycles(source) {
           source.poses.push({ name: frame, mirror: animations[name].frames[step], duration });
           continue;
         }
-        const rise = Math.round(CUTOUT_STEP[step][2] * bob / 2);
+        const rise = CUTOUT_STEP[step][2] * bob / 2;
+        // The eight cutout poses define discrete footfalls, including the lifted
+        // passing foot. Keep those pixel offsets for a grid-aligned rest. With
+        // fractional placement carry the phase through both travel and lift.
+        const place = (axis, start, travel, up = 0) => {
+          if (source.stableMotion && !Number.isInteger(start + (rest.origin?.[axis] ?? 0))) return start + travel - up;
+          return start + Math.sign(travel) * Math.round(Math.abs(travel)) - Math.round(up);
+        };
         const parts = rest.parts.map(part => {
           if (part.attach) return part; // The parent carries its children.
           const [x, y] = part.at ?? [0, 0];
           const limb = roles.get(part.name);
-          if (!limb) return { ...part, at: [x, y - rise] };
+          if (!limb) return { ...part, at: [x, place(1,y,0,rise)] };
           const [travel, height] = CUTOUT_STEP[(step + limb.offset) % 8];
           const arm = limb.role === 'arms';
-          const reach = Math.sign(travel) * Math.round(Math.abs(travel) * stride / (arm ? 4 : 2)) * sign * (arm ? -1 : 1);
-          const upwards = arm ? rise : Math.round(height * lift / 2);
-          return { ...part, at: [x + (side ? reach : 0), y + (side ? 0 : reach) - upwards] };
+          const reach = travel * stride / (arm ? 4 : 2) * sign * (arm ? -1 : 1);
+          const upwards = arm ? rise : height * lift / 2;
+          return { ...part, at: [place(0,x,side ? reach : 0), place(1,y,side ? 0 : reach,upwards)] };
         });
         const pose = { ...rest, name: frame, duration, parts };
         delete pose.contacts; // A static rest's contact declarations don't describe this moving foot.
@@ -648,7 +655,7 @@ export function expandMotions(input, compileRest, probeJoints) {
 // clockwise; the spring is stepped in fixed substeps with only + − × ÷, sqrt and craft trigonometry, and rounded to
 // whole degrees once, at the end. A loop's cycle runs again until it repeats, so its first frame follows its last; a
 // one-shot starts a frame before its first, from the rest pose, still.
-const TAIL = Object.freeze({
+export const TAIL = Object.freeze({
   gravity: 12, // body sizes a second²
   drag: 18, // per second: how quickly still air would bring a link to rest
   inertia: .4, // the share of its attach point's starts and stops a link feels (a rigid rod feels them all)

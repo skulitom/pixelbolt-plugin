@@ -1,7 +1,6 @@
 // Shared constants, staggered grid, smooth-obstacle geometry, pressure projection, advection, viscosity, yield stress,
 // granular friction and temperature helpers for pixelforge-fluid. Browser-compatible and deterministic: only + − × ÷ and
 // sqrt, fixed sweeps and visiting orders, and craft.js's seeded hashing.
-import { random } from './craft.js';
 
 export const FLUID_KINDS = ['gas', 'liquid'];
 export const FLUID_FIELDS = ['density', 'temperature', 'speed', 'depth', 'light', 'shadow', 'strand', 'ionization', 'current'];
@@ -300,23 +299,48 @@ export function project(g, active, iterations, target, coupling = null) {
   if (g.release) return projectLiquid(g, active, iterations, target, coupling);
   if (g.geo) return projectOpen(g, active, iterations, target);
   const { W, H, u, v, p, div, solid, walls, count } = g, omega = 1.6;
+  const regular = new Uint8Array(H).fill(1);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const c = j * W + i;
-    if (!active[c]) { p[c] = 0; count[c] = 0; continue; }
+    if (!active[c]) { p[c] = 0; count[c] = 0; regular[j] = 0; continue; }
     div[c] = u[j * (W + 1) + i + 1] - u[j * (W + 1) + i] + v[(j + 1) * W + i] - v[j * W + i] - target[c];
     count[c] = (i > 0 ? (solid[c - 1] ? 0 : 1) : (walls.left ? 0 : 1)) + (i < W - 1 ? (solid[c + 1] ? 0 : 1) : (walls.right ? 0 : 1))
       + (j > 0 ? (solid[c - W] ? 0 : 1) : (walls.top ? 0 : 1)) + (j < H - 1 ? (solid[c + W] ? 0 : 1) : (walls.bottom ? 0 : 1));
+    if (i > 0 && i + 1 < W && count[c] !== 4) regular[j] = 0;
   }
+  // Inactive cells already hold zero pressure. Read the left neighbour immediately after its
+  // update, retaining the same left, right, upper, lower visiting order for each active cell.
   for (let it = 0; it < iterations; it++) {
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-      const c = j * W + i, n = count[c];
-      if (!n) continue;
-      let sum = 0;
-      if (i > 0 && active[c - 1]) sum += p[c - 1];
-      if (i < W - 1 && active[c + 1]) sum += p[c + 1];
-      if (j > 0 && active[c - W]) sum += p[c - W];
-      if (j < H - 1 && active[c + W]) sum += p[c + W];
-      p[c] += omega * ((sum - div[c]) / n - p[c]);
+    for (let j = 0; j < H; j++) {
+      const start = j * W, end = start + W;
+      let left = 0;
+      const ordinaryInterior = j > 0 && j + 1 < H && regular[j];
+      for (let c = start; c < end; c++) {
+        // The interior of this row has four neighbours throughout. The two end cells
+        // use the ordinary boundary rule. Keep the newly written left pressure in order.
+        if (c === start + 1 && ordinaryInterior) {
+          for (; c < end - 1; c++) {
+            let sum = 0;
+            sum += left;
+            sum += p[c + 1];
+            sum += p[c - W];
+            sum += p[c + W];
+            left = p[c] + omega * ((sum - div[c]) / 4 - p[c]);
+            p[c] = left;
+          }
+        }
+        const n = count[c];
+        if (n) {
+          let sum = 0;
+          sum += left;
+          if (c + 1 < end) sum += p[c + 1];
+          if (j > 0) sum += p[c - W];
+          if (j + 1 < H) sum += p[c + W];
+          const diff = sum - div[c];
+          p[c] += omega * ((n === 4 ? diff / 4 : diff / n) - p[c]);
+        }
+        left = p[c];
+      }
     }
   }
   for (let j = 0; j < H; j++) for (let i = 0; i <= W; i++) {
@@ -420,6 +444,8 @@ function projectLiquid(g, active, iterations, target, coupling) {
   const { W, H, N, u, v, p, div, geo, uFixed, vFixed, airP, pockets } = g, X = W + 1, steps = Math.ceil(iterations / 3), m = pockets ? pockets.Pn.length : 0;
   if (!g.cg) g.cg = { diag: new Float64Array(N), ax: new Float64Array(N), ay: new Float64Array(N), solve: new Uint8Array(N), prec: new Float64Array(N), r: new Float64Array(N), z: new Float64Array(N), s: new Float64Array(N), q: new Float64Array(N) };
   const { diag, ax, ay, solve, prec, r, z, s, q } = g.cg;
+  // Outside these row intervals every solve cell is inactive. Later contact passes can only remove cells.
+  const first = new Int32Array(H).fill(W), last = new Int32Array(H).fill(-1);
   // The bodies the solve moves (see couplingOf).
   const bodies = coupling && coupling.list.length ? coupling.list : null;
   // The open share of each face: pixel faces are open or shut, a smooth obstacle's may be half open.
@@ -429,6 +455,8 @@ function projectLiquid(g, active, iterations, target, coupling) {
     diag[c] = l + rr + t + b;
     solve[c] = active[c] && diag[c] > 0 ? 1 : 0;
     if (!solve[c]) { p[c] = airP ? airP[c] : 0; div[c] = 0; continue; }
+    if (i < first[j]) first[j] = i;
+    last[j] = i;
     if (geo) {
       div[c] = rr * u[j * X + i + 1] - l * u[j * X + i] + b * v[c + W] - t * v[c] - target[c];
       if (g.uWall) div[c] += (1 - rr) * g.uWall[j * X + i + 1] - (1 - l) * g.uWall[j * X + i] + (1 - b) * g.vWall[c + W] - (1 - t) * g.vWall[c];
@@ -479,8 +507,9 @@ function projectLiquid(g, active, iterations, target, coupling) {
   // changes by the push on its faces over its mass, and the flow out of the cells beside it with it (the term J·M⁻¹·Jᵀ,
   // which keeps the system symmetric and positive definite).
   const times = (x, out, xn, outn, moving = false) => {
-    for (let j = 0, c = 0; j < H; j++) for (let i = 0; i < W; i++, c++) {
-      if (!solve[c]) { out[c] = 0; continue; }
+    out.fill(0);
+    for (let j = 0; j < H; j++) for (let i = first[j], c = j * W + i; i <= last[j]; i++, c++) {
+      if (!solve[c]) continue;
       let t = diag[c] * x[c];
       if (ax[c]) t -= ax[c] * x[c + 1];
       if (ay[c]) t -= ay[c] * x[c + W];
@@ -498,14 +527,15 @@ function projectLiquid(g, active, iterations, target, coupling) {
     }
   };
   const precondition = (from, out) => {
-    for (let j = 0, c = 0; j < H; j++) for (let i = 0; i < W; i++, c++) {
-      if (!solve[c]) { out[c] = 0; continue; }
+    out.fill(0);
+    for (let j = 0; j < H; j++) for (let i = first[j], c = j * W + i; i <= last[j]; i++, c++) {
+      if (!solve[c]) continue;
       let t = from[c];
       if (i > 0 && ax[c - 1]) t += ax[c - 1] * prec[c - 1] * out[c - 1];
       if (j > 0 && ay[c - W]) t += ay[c - W] * prec[c - W] * out[c - W];
       out[c] = t * prec[c];
     }
-    for (let c = N - 1; c >= 0; c--) {
+    for (let j = H - 1; j >= 0; j--) for (let c = j * W + last[j], end = j * W + first[j]; c >= end; c--) {
       if (!solve[c]) continue;
       let t = out[c];
       if (ax[c]) t += ax[c] * prec[c] * out[c + 1];

@@ -107,6 +107,15 @@ a{
   color:var(--muted);
   margin-right:16px
 }
+.normal-export{
+  display:flex;
+  align-items:center;
+  font-size:11px;
+  color:var(--muted);
+  gap:4px;
+  cursor:pointer
+}
+.normal-export input{accent-color:var(--accent)}
 .local i,.workspace-footer i{
   display:inline-block;
   width:6px;
@@ -987,6 +996,14 @@ dialog code{
 }
 .motion-tools:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:8px 16px; font-size:12px; }
 .motion-tools input { width:72px; color:inherit; background:#18212b; border:1px solid #506473; border-radius:4px; padding:4px; }
+#trail-tools:not([hidden]),.trail-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;padding:8px 0}
+#trail-tools:not([hidden]){padding:4px 16px;color:var(--ink)}
+#trail-names{max-width:30ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trail-dialog{width:min(980px,94vw);max-width:94vw;max-height:90vh;overflow:auto}
+#trail-dialog #trail-options{display:block;width:100%;padding:8px;font:13px monospace;background:#111725;color:#deecff;border:1px solid #577089}
+#trail-dialog canvas{max-width:100%;image-rendering:pixelated}
+#trail-dialog details,#trail-message{margin-top:10px;overflow-wrap:anywhere}
+#trail-dialog .pair{margin:12px 0}
 .motion-summary { padding:4px 16px 10px; font-size:12px; color:#c9d8ce; }
 /* The Parts view's key: a swatch and name per part, then the same view from the command line and over MCP. */
 .parts-legend:not([hidden]) { display:flex; flex-direction:column; gap:6px; padding:4px 16px 10px; font-size:12px; color:#c9d8ce; }
@@ -1080,3 +1097,69 @@ dialog code{
 #stack-detail-strip figure { margin: 0; min-width: 0; text-align: center; }
 #stack-detail-strip canvas { width: 100%; image-rendering: pixelated; background: #293948; }
 #stack-detail-strip figcaption { font: 11px var(--mono); }
+
+/* Layer review uses its own canvas so hiding paint cannot affect the editor or its exports. */
+#layers-open { margin-right: auto; }
+#layers-open.has-issues, #depth-cover-count { color: #ffab87; }
+#layers-dialog { --warm: #ffab87; width: min(1150px,96vw); max-width: 96vw; max-height: 94vh; overflow: auto;
+  background: var(--paper); padding: 20px; font-size: 13px; }
+#layers-dialog h2 { font-size: 18px; }
+#layers-dialog button, #layers-dialog select { padding: 6px 9px; background: var(--raised); border-radius: 5px; border: 1px solid var(--line); }
+#layers-dialog button:disabled { cursor: default; }
+#layers-dialog button:hover:enabled, #layers-dialog select:hover:enabled { border-color: var(--secondary); }
+#layers-dialog input { accent-color: var(--accent); }
+#layers-dialog button[aria-pressed=true], #layers-dialog #depth-play { background: var(--accent); color: var(--paper); }
+.depth-layout { display: grid; grid-template-columns: minmax(0,1fr) 330px; gap: 20px; }
+.depth-toolbar, .depth-stats { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.depth-toolbar label { color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.depth-toolbar select { max-width: min(180px,50vw); }
+#depth-next-issue, #depth-download { margin-left: auto; }
+#depth-wrap { position: relative; }
+#depth-board { display: grid; place-items: center; min-height: 178px; overflow: hidden; border-radius: 8px; padding-block: 6px;
+  background: repeating-conic-gradient(#20222a 0 25%,#282b33 25% 50%) 0 0 / 20px 20px; }
+#depth-image, #depth-loupe { image-rendering: pixelated; display: block; }
+#depth-image { cursor: crosshair; }
+#depth-pin { pointer-events: none; position: absolute; width: 16px; height: 16px; border: 2px solid white; border-radius: 50%;
+  transform: translate(-50%,-50%); box-shadow: inset 0 0 0 1px #23232a, 0 0 0 1px #23232a; }
+#depth-frame, #depth-xy { font: 12px var(--mono); }
+#depth-time { flex: 1; min-width: 66px; }
+.depth-stats { margin: 7px 0; justify-content: space-between; }
+#depth-clip-count { color: var(--accent); }
+.depth-track { display: flex; gap: 1px; height: 26px; }
+#layers-dialog .depth-track button { display: flex; flex: 1; align-items: end; border-radius: 2px; background: #21242c; border: 0; padding: 0; min-width: 0; }
+.depth-track span { background: #484b55; width: 100%; height: 4px; border-radius: 2px; }
+#depth-cover .hit { background: var(--warm); }
+#depth-clip .hit { background: var(--accent); }
+#depth-jitter-count { color: #c6b0ff; }
+#depth-jitter .hit { background: #c6b0ff; }
+.depth-track .here, .depth-track button:hover { outline: 1px solid white; outline-offset: -1px; }
+.depth-track .depth-flag span { background: #f8da71; height: 10px; }
+#depth-status { margin-top: 12px; padding: 9px 12px; background: var(--raised); border-radius: 5px; overflow-wrap: anywhere; }
+.depth-rail { padding-left: 16px; border-left: 1px solid var(--line); min-width: 0; }
+.depth-rail .depth-stats:first-child { margin-top: 0; }
+.depth-hit { display: grid; grid-template-columns: 95px minmax(0,1fr); gap: 9px; align-items: center; min-height: 86px; }
+#depth-loupe { width: 95px; background: #0c0e13; }
+#depth-stack, #depth-list { overflow-y: auto; scrollbar-width: thin; }
+#depth-stack { max-height: 112px; color: var(--muted); }
+#depth-stack div, #depth-list div { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+#depth-stack div { padding-block: 4px; }
+#depth-stack div:first-child { color: var(--ink); }
+#depth-stack i { width: 11px; height: 11px; border-radius: 2px; flex-shrink: 0; }
+#depth-stack span, #layers-dialog #depth-list button:first-of-type { text-align: left; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#depth-list { max-height: 385px; }
+#depth-list div { border-bottom: 1px solid var(--line); padding: 4px; }
+#depth-list .chosen { background: var(--selection); box-shadow: inset 2px 0 0 var(--accent); }
+#depth-list small { color: var(--muted); font: 12px var(--mono); }
+#layers-dialog #depth-list button { padding: 3px 6px; font-size: 12px; }
+#layers-dialog #depth-list button:first-of-type { background: transparent; border-color: transparent; font-size: 13px; }
+.depth-rules { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#depth-note { color: var(--muted); margin: 6px 0; }
+#layers-dialog summary { cursor: pointer; color: var(--accent); }
+@media (max-width: 900px) {
+  #layers-dialog { padding: 12px; }
+  .depth-layout { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .depth-rail { border: 0; padding: 0; }
+  #depth-next-issue, #depth-download { margin-left: 0; }
+  .depth-track { gap: 0; }
+  #depth-list { max-height: 240px; }
+}

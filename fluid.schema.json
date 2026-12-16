@@ -119,6 +119,10 @@
             "type": "boolean",
             "description": "Seamless loop: emitter timing, pulses, orbits and noise repeat every cycle; the simulation warms up and its closing frames blend toward the frames before frame 0."
           },
+          "residue": {
+            "type": "boolean",
+            "description": "True when a gas one-shot is meant to end with its last frame still drawn (smoke left hanging). Without it the compile warns when the last frame still draws gas that nothing feeds any more, since that is cut off where a game ends the effect. Not for a loop or a liquid."
+          },
           "seed": {
             "type": "integer",
             "minimum": 0,
@@ -608,6 +612,10 @@
             "maxItems": 32,
             "description": "Solid shapes from symbols: their visible pixels block the flow (decorations with solid: false only draw). One may hang off the canvas by up to its own size; what hangs off is clipped, as the edge clips the fluid."
           },
+          "receiver": {
+            "type": "boolean",
+            "description": "A one-shot gas accepting timed puffs, even without emitters."
+          },
           "emitters": {
             "type": "array",
             "items": {
@@ -993,7 +1001,7 @@
               "additionalProperties": false
             },
             "maxItems": 16,
-            "description": "1–16 sources; a liquid with a fill, or a gas with electrodes, may have none (an empty list)."
+            "description": "Up to 16 sources. Liquid with a fill and gas with electrodes or receiver may have none."
           },
           "electric": {
             "type": "object",
@@ -2414,10 +2422,31 @@
         },
         "required": [
           "frames",
-          "emitters",
           "look"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "emitters"
+            ]
+          },
+          {
+            "required": [
+              "electric"
+            ]
+          },
+          {
+            "required": [
+              "receiver"
+            ],
+            "properties": {
+              "receiver": {
+                "const": true
+              }
+            }
+          }
+        ]
       }
     },
     "sheet": {

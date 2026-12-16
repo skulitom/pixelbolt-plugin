@@ -12,13 +12,15 @@
 // off (unless the effect says `residue: true`), and compile --frames thinning a loop unevenly. The whole effect is
 // reviewed even where a compile keeps only its back or front part (compile --animation): the parts are what a game
 // draws. A refusal names a route checked against the limit it reports: a release's share and an effect's frames are
-// confirmed by simulating them again (shareHolds, framesRoute), a count for compile --frames thins every loop evenly or
+// confirmed by simulating them again (shareHolds, framesRoute). Where effects share the simulation limit, the whole
+// source is checked at the suggested counts. A count for compile --frames thins every loop evenly or
 // names the loop frames that let it (evenFrames), and loop frames and counts past 256 frames are confirmed by
 // compiling them (trialCompile), ROUTE_TRIALS times at most.
 // Browser-compatible and deterministic: seeded hashing and polynomial trigonometry, no Math.random.
 import { PixelError, parseColor, renderProject, CANVAS_SIDE, FRAME_AREA, frameFits, frameAreaProblem, frameTotalProblem, joinErrors, fail, isObject, sameWidth, sourceVersion } from './core.js';
+import { visitEffectFrames } from './recipe.js';
 import { fields, point, compilePoses, number, integer, range, pair, pick, pickWhole } from './authoring.js';
-import { patternProblem, ditherThreshold, traceLine, random, hash, sinDeg, cosDeg, ease, EASINGS, rotateRows } from './craft.js';
+import { patternProblem, ditherThreshold, traceLine, random, hash, sinDeg, cosDeg, ease, EASINGS, rotateRows, frameBody, bodyScratch, LOOSE_PIECE } from './craft.js';
 import { LAYER_DEPTHS, readShapes, renderShapes, holdBands, settleHolds, tween, sample, sequenceFrame, atan2Deg, pathWalker, paletteKey } from './shapes.js';
 import { createLight, spreadLight, readLight, meanOfFive, lightCodes, codeGrid, DRAWN, SURFACE, SHINING } from './light.js';
 import { compileFluid } from './fluid.js';
@@ -36,7 +38,7 @@ export const SPRITE_PIXELS = ['all', 'edge', 'outline'];
 const clear = char => char === '.' || char === ' ';
 // operations: what the recipe a compile delivers draws, every effect's frames it keeps (each turned copy's and part's)
 // together; simulated: what every effect may draw in all, kept or not, since every frame is simulated (simulate).
-const LIMITS = { effects: 64, emitters: 16, spawned: 4096, alive: 1024, operations: 20000, simulated: 80000 };
+const LIMITS = { effects: 64, emitters: 16, spawned: 4096, alive: 1024, operations: 20000, simulated: 88000 };
 // A particle's symbol stays at most 256 a side, whether written as rows or taken from a recipe: it is stamped for every
 // particle drawn, and one partly off the canvas is cropped into a grid of its own, so it is not the canvas. A sprite
 // taken from a recipe spans that recipe's canvas and follows the frame (frameFits), but as a `sprite` emitter or an
@@ -163,7 +165,9 @@ function readEmitter(emitter, path, context, earlier) {
     for (const key of ['when', 'inherit']) if (emitter[key] !== undefined && !(key === 'inherit' && emitter.path !== undefined)) fail(`${path}.${key}`, `${key} applies to a child emitter or one moving along a path; set from to the emitter it spawns from`);
   }
   const start = integer(emitter.start ?? 0, `${path}.start`, 0, frames - 1);
-  if (emitter.end !== undefined && emitter.rate === undefined && !release) fail(`${path}.end`, 'end applies to rate emitters and releases');
+  // A sprite that only draws is shown from start until end, an animation from its first frame: an effect that plays
+  // inside this one from the frame it is due. A loop draws it on every frame, from that phase.
+  if (emitter.end !== undefined && emitter.rate === undefined && !release && !(drawOnly && !loop)) fail(`${path}.end`, drawOnly ? 'a loop draws its sprite on every frame; end applies in a one-shot' : 'end applies to rate emitters, releases and sprites that only draw');
   const end = integer(emitter.end ?? frames, `${path}.end`, start + 1, frames);
   // A keyed rate, 2–8 values spread from start to end, ramps the emission (thick at first and tapering, say); what each
   // frame spawns is what the running total adds, so fractions carry over as with a steady rate.
@@ -428,6 +432,22 @@ function lowering(emitters, indexes, who, alive) {
 // Simulates one effect and returns its frames' operations plus counts for the metadata.
 function simulate(effect, context) {
   const { frames, loop, seed, emitters, view, solid } = effect, { width, height, symbols } = context;
+  // A whole-symbol tint sets the same keys each time the same view and stage are stamped.
+  // The operation still gets its own remap, layered over the particle's original one.
+  let tints;
+  const tintOf = (rows, stage) => {
+    tints ??= new Map();
+    let stages = tints.get(rows);
+    if (!stages) { stages = new Map(); tints.set(rows, stages); }
+    let tint = stages.get(stage);
+    if (!tint) {
+      const keys = [...new Set(rows.join(''))].filter(char => !clear(char));
+      tint = Object.fromEntries(keys.map(key => [key, stage]));
+      stages.set(stage, tint);
+    }
+    return tint;
+  };
+
   // A symbol turned k × 45°, made once per compile and added to the recipe's symbols after every effect is read, so no
   // effect can name one another effect happened to make.
   const spun = (name, k) => {
@@ -579,7 +599,9 @@ function simulate(effect, context) {
   // What a sprite emitter draws of the sprite itself this frame (all of it, or what is left after a release), as
   // palette-key codes over the canvas; its pixel particles are added on top.
   const sheet = (e, index, t) => {
-    const chars = new Uint16Array(width * height), { rows, w, h } = e.sprite.frame(t % frames), { x, y, draw } = e.sprite, leaves = releases[index]?.leaves;
+    const chars = new Uint16Array(width * height), shown = !e.drawOnly ? t % frames : loop ? ((t - e.start) % frames + frames) % frames : t < e.start || t >= e.end ? -1 : t - e.start;
+    if (shown < 0) return { chars, any: false };
+    const { rows, w, h } = e.sprite.frame(shown), { x, y, draw } = e.sprite, leaves = releases[index]?.leaves;
     let any = false;
     if (draw) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const X = x + i, Y = y + j;
@@ -746,6 +768,7 @@ function simulate(effect, context) {
       if (e.face) p.facing = facing(e, p.vx, p.vy, p.facing);
       return [X, Y, x, y];
     });
+    let crops;
     // Draw oldest first, with `behind` emitters' particles under everyone else's. Particles partly off the canvas are
     // cropped into grid operations and trails keep only their on-canvas pixels, so nothing clips.
     const sheets = drawing ? emitters.map((e, index) => (e.sprite && (e.sprite.draw || e.pixel) ? sheet(e, index, t) : null)) : null;
@@ -775,12 +798,17 @@ function simulate(effect, context) {
       const progress = fading && into >= 0 ? (into + 1) / (fading + 1) : 0, gone = (x, y) => progress > 0 && e.threshold(x - X + p.faded[0], y - Y + p.faded[1]) < progress;
       if (e.trail) {
         const [fromX, fromY] = p.trail[Math.max(0, p.trail.length - 1 - e.trail.length)];
-        const pixels = [];
-        if (fromX !== X || fromY !== Y) traceLine(fromX, fromY, X, Y, (x, y) => pixels.push([x, y]));
-        const visible = pixels.filter(([x, y]) => inside(x, y));
-        if (visible.length === pixels.length && pixels.length) ops.push({ op: 'line', x: fromX, y: fromY, x2: X, y2: Y, color: e.trail.color });
-        else ops.push(...visible.map(([x, y]) => ({ op: 'pixel', x, y, color: e.trail.color })));
-        operations += visible.length === pixels.length ? Math.min(1, pixels.length) : visible.length;
+        if (fromX !== X || fromY !== Y) {
+          // A Bresenham line stays between its endpoints. Only a trail that leaves the canvas needs individual pixels.
+          if (inside(fromX, fromY) && inside(X, Y)) {
+            ops.push({ op: 'line', x: fromX, y: fromY, x2: X, y2: Y, color: e.trail.color });
+            operations++;
+          } else {
+            traceLine(fromX, fromY, X, Y, (x, y) => {
+              if (inside(x, y)) { ops.push({ op: 'pixel', x, y, color: e.trail.color }); operations++; }
+            });
+          }
+        }
       }
       // Tint stages spread over the life like `play: life`, over the particle's own remap; a stage that is one colour
       // turns the whole particle that colour.
@@ -804,12 +832,30 @@ function simulate(effect, context) {
       // row under the floor it lands on, and a spinning one came to rest a row lower upright than lying on its side.
       const left = X - (turned ? turned.pivot[0] : Math.floor(w / 2)), middle = Y - (turned ? turned.pivot[1] : Math.floor(h / 2)), top = p.floor === null ? middle : Math.min(middle, Math.floor(p.floor + 0.5) - h + 1);
       if (left >= width || top >= height || left + w <= 0 || top + h <= 0) { culled++; return; }
-      const recolour = whole ? { ...p.remap, ...Object.fromEntries([...new Set(rows.join(''))].filter(char => !clear(char)).map(char => [char, stage])) } : colours;
+      const recolour = whole ? { ...p.remap, ...tintOf(rows, stage) } : colours;
       const remap = recolour && Object.keys(recolour).length ? { remap: recolour } : {};
       const x0 = Math.max(0, -left), y0 = Math.max(0, -top), x1 = Math.min(w, width - left), y1 = Math.min(h, height - top);
       if (!progress && x0 === 0 && y0 === 0 && x1 === w && y1 === h) { ops.push({ op: 'stamp', symbol, x: left, y: top, ...remap }); operations++; return; }
-      const kept = rows.slice(y0, y1).map((row, j) => [...row.slice(x0, x1)].map((char, i) => (char === ' ' || gone(left + x0 + i, top + y0 + j) ? '.' : char)).join(''));
-      if (kept.some(row => /[^.]/.test(row))) { ops.push({ op: 'grid', x: left + x0, y: top + y0, rows: kept, ...remap }); operations++; }
+      let kept;
+      if (progress) {
+        kept = rows.slice(y0, y1).map((row, j) => [...row.slice(x0, x1)].map((char, i) => (char === ' ' || gone(left + x0 + i, top + y0 + j) ? '.' : char)).join(''));
+        if (!kept.some(row => /[^.]/.test(row))) return;
+      } else {
+        // Two particles showing the same clipped symbol in this frame read the same strings.
+        // The final recipe's JSON copy gives every grid its own editable rows.
+        crops ??= new Map();
+        let views = crops.get(rows);
+        if (!views) { views = new Map(); crops.set(rows, views); }
+        const key = x0 + ',' + y0 + ',' + x1 + ',' + y1;
+        kept = views.get(key);
+        if (kept === undefined) {
+          kept = rows.slice(y0, y1).map(row => row.slice(x0, x1).replaceAll(' ', '.'));
+          if (!kept.some(row => /[^.]/.test(row))) kept = null;
+          views.set(key, kept);
+        }
+        if (kept === null) return;
+      }
+      ops.push({ op: 'grid', x: left + x0, y: top + y0, rows: kept, ...remap }); operations++;
     });
     // Each sprite emitter's grid (what is left of its sprite, under its pixel particles, oldest first) is cropped to its
     // drawn pixels and goes first in its pass, in emitter order, under the particles drawn as symbols.
@@ -890,7 +936,7 @@ function simulate(effect, context) {
       // particles spawned and what the recipe delivers, all at once.
       // A trial (compileEffects `rerun`) is told no route: it only asks whether the effect holds.
       const drawn = Math.min(frames, Math.max(1, t - first + 1)), need = Math.ceil(operations * frames / drawn);
-      const plan = context.plan?.(), route = plan ? framesRoute(byFrame, drawn, loop, context.keep, plan) : null;
+      const plan = context.plan?.(true), route = plan ? framesRoute(byFrame, drawn, loop, context.keep, plan) : null;
       // The effects before it are named with their shares; when not one of this effect's frames fits beside them, the
       // route is the largest one's frames (compileEffects `earlier`), leaving this one what it needs to simulate and,
       // n of each animation's frames kept, about what it delivers.
@@ -999,7 +1045,7 @@ function framesRoute(byFrame, known, loop, keep, plan) {
     if (tried.has(key)) { cap = route.made; continue; }
     tried.add(key);
     const trial = plan.rerun(route.made, route.keep);
-    if (trial.holds) return route;
+    if (trial.holds && (!plan.confirm || plan.confirm(route))) return route;
     if (trial.byFrame && trial.known) ({ byFrame, known } = trial);
     if (!trial.delivered) cap = route.made;
   }
@@ -1014,7 +1060,12 @@ function framesEstimate(byFrame, known, loop, keep, plan, cap) {
     most = f + 1;
   }
   const room = n => (typeof plan.operations === 'function' ? plan.operations(n) : plan.operations);
-  const fits = (made, n) => keptPicks(made, n, loop, f => byFrame.ops[f] > 0).reduce((sum, f) => sum + byFrame.ops[f] + plan.extra, 0) * plan.weight <= room(n);
+  const fits = (made, n) => {
+    // Keeping all of this shortened effect does not change the caller's frame count.
+    // A shared-limit route must leave its siblings room at the count the reply actually uses.
+    const siblingKeep = plan.confirm && n === made ? keep : n;
+    return keptPicks(made, n, loop, f => byFrame.ops[f] > 0).reduce((sum, f) => sum + byFrame.ops[f] + plan.extra, 0) * plan.weight <= room(siblingKeep);
+  };
   if (!keep) {
     for (let made = most; made > 0; made--) if (fits(made)) return { made, keep: made, change: [] };
   }
@@ -1038,6 +1089,9 @@ function framesEstimate(byFrame, known, loop, keep, plan, cap) {
   return { ...free, change: evenLoops(free.keep, loops, change => plan.within?.(change, free.made) ?? true) };
 }
 
+// Whether the reply changes the compile's frame count as well as the source's.
+const namesKeep = ({ made, keep: n }, keep) => n < made && (!keep || n < keep);
+
 // A particle refusal's frames route (framesRoute) for an effect of `frames` compiled with `keep`: its frames (`name`'s,
 // when the route is another effect's), and the frames kept when fewer than keep (or than it makes) fit; '' when none
 // fits.
@@ -1045,7 +1099,7 @@ function routeText(route, frames, keep, name) {
   if (!route) return '';
   const { made, keep: n, change } = route, whose = name ? `${name}'s` : "the effect's";
   const kept = `frames ${n} (pixelbolt compile --frames ${n})${onceText(change, false)}`;
-  if (n < made && (!keep || n < keep)) return made < frames ? `, or ${whose} frames: ${made} fit, compiled with ${kept}` : `, or compile with ${kept}`;
+  if (namesKeep(route, keep)) return made < frames ? `, or ${whose} frames: ${made} fit, compiled with ${kept}` : `, or compile with ${kept}`;
   return made < frames ? `, or ${whose} frames (${made} fit)` : '';
 }
 
@@ -1338,11 +1392,15 @@ function turnLayer(layer, view) {
   if (Array.isArray(layer.through)) out.through = layer.through.map(place);
   if (Array.isArray(layer.path)) out.path = layer.path.map(place);
   if (layer.drift !== undefined) out.drift = isPair(layer.drift) ? shift(layer.drift) : Array.isArray(layer.drift) ? layer.drift.map(key => (isPair(key) ? shift(key) : key)) : layer.drift;
-  if (['ring', 'slash', 'beam', 'glyph', 'star', 'burst'].includes(layer.kind)) { const tilt = typeof layer.tilt === 'number' ? layer.tilt : 0; out.tilt = view.turn + (view.mirror ? -tilt : tilt); }
+  if (['ring', 'slash', 'beam', 'glyph', 'star', 'burst', 'sector'].includes(layer.kind)) { const tilt = typeof layer.tilt === 'number' ? layer.tilt : 0; out.tilt = view.turn + (view.mirror ? -tilt : tilt); }
   if (view.mirror) {
     if (layer.kind === 'slash' && isPair(layer.arc)) out.arc = [180 - layer.arc[0], 180 - layer.arc[1]];
+    // A mirrored wedge runs clockwise from the mirror of its second angle to the mirror of its first.
+    if (layer.kind === 'sector' && Array.isArray(layer.arc) && layer.arc.length === 2) { const flipped = angle => (Array.isArray(angle) ? angle.map(key => (typeof key === 'number' ? 180 - key : key)) : typeof angle === 'number' ? 180 - angle : angle); out.arc = [flipped(layer.arc[1]), flipped(layer.arc[0])]; }
     if (layer.kind === 'star') out.angle = 180 - (typeof layer.angle === 'number' ? layer.angle : 0);
-    if ((layer.kind === 'star' || layer.kind === 'glyph') && layer.spin !== undefined) out.spin = negated(layer.spin);
+    if ((layer.kind === 'star' || layer.kind === 'glyph' || layer.kind === 'sector') && layer.spin !== undefined) out.spin = negated(layer.spin);
+    // Its angles were swapped, so what dimmed toward the first now dims toward the second.
+    if (layer.kind === 'sector' && typeof layer.tail === 'number') out.tail = -layer.tail;
   }
   return out;
 }
@@ -1479,6 +1537,8 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
   // simulated: the drawing operations every effect simulates (simulate, LIMITS.simulated), and by each effect (`by`).
   // records: what each effect simulated, by name, for a route a later effect's refusal points at it (`earlier`).
   let lightCacheBytes = 0;
+  // A shared simulation refusal can try this effect and then an earlier one. Both draw on the same trial allowance.
+  let particleRouteTrials = 0;
   const shapeWork = { spent: 0 }, probed = { spent: 0 }, simulated = { spent: 0, by: new Map() }, pointed = new Set(), touching = new Map(), ending = new Map(), records = new Map();
   // totalFrames: the frames the effects counted so far make (at most 256); keptFrames: those delivered with `frames`
   // (the pixels' total is on them); counted: each effect's own frames, how many of the recipe's each makes and whether
@@ -1515,16 +1575,20 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
     noted.push(error);
     if (noted.length === 10) throw joinErrors(noted, true);
   };
+  const slight = new Set();
   try {
   effects: for (const [base, effect] of Object.entries(source.effects)) {
     const path = `fx.effects.${base}`;
     identifier(base, path);
-    fields(effect, ['frames', 'duration', 'loop', 'seed', 'emitters', 'layers', 'looks', 'cleanup', 'turn', 'light', 'edges', 'shine', 'residue'], path);
+    fields(effect, ['frames', 'duration', 'loop', 'seed', 'emitters', 'layers', 'looks', 'cleanup', 'turn', 'light', 'edges', 'shine', 'residue', 'specks'], path);
     // light: true writes the light track into the frames as a point named light, which scene lights can follow.
     const lightPoint = flag(effect.light, `${path}.light`), edges = readEdges(effect.edges, `${path}.edges`);
     // residue: true says a one-shot is meant to end with its last frame still drawn (debris at rest, a mark on the
     // ground), so the review below doesn't warn about it.
     const stays = flag(effect.residue, `${path}.residue`);
+    // specks: true says the effect is meant to be only small bits and thin lines (sparks or motes laid over other
+    // art), so the review below doesn't warn that nothing in it has a body.
+    if (flag(effect.specks, `${path}.specks`)) slight.add(base);
     // The recipe's limits on frames, checked once an effect, before anything is simulated or painted rather than after.
     // Each frame of an effect is one of the recipe's for each turned copy, and three for each when the effect draws
     // anything behind a character (its -back and -front parts too), of those the compile keeps. That is read from the
@@ -1623,12 +1687,24 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
     // 256 frames with this one making `made` and those loops changed (evenLoops). rerun: the trial a route is confirmed by.
     let shapes = null, shine = null, effectStart = 0, animationsBefore = 0;
     const extra = () => 2 * ((shapes ? 1 : 0) + (shapes?.looks.some(look => look.front) ? 1 : 0) + (shine ? 1 : 0));
-    const plan = () => {
+    const plan = (sharedLimit = false) => {
       const all = [...counted, ...aheadOf(base)];
       return {
         copies, weight: shares.reduce((total, [whole, parts]) => total + whole + parts / 2, 0), extra: extra(),
         simulated: LIMITS.simulated - effectStart, operations: n => LIMITS.operations - deliveredBy(animationsBefore, n),
         loops: loopsOf(all.filter(entry => entry[3] !== base)), rerun: trial ? null : rerun,
+        // A change to one effect also changes the room left for its siblings. Check the source with the
+        // exact changes the reply will name, including the original frame-count option when it stays implicit.
+        confirm: sharedLimit && !trial && all.some(entry => entry[3] !== base) ? route => {
+          if (particleRouteTrials >= ROUTE_TRIALS) return false;
+          const thins = namesKeep(route, keep);
+          const changes = [[base, effect.frames, route.made], ...(thins ? route.change : [])];
+          // Shortening a fixed duration list would require another edit that the reply never names.
+          if (changes.some(([name, from, to]) => from !== to && Array.isArray(source.effects[name].duration))) return false;
+          const result = trialCompile(source, changes, { frames: thins ? route.keep : keep, animation, animationPath });
+          if (result !== 'field') particleRouteTrials++;
+          return result === true;
+        } : null,
         within: (change, made) => all.reduce((total, [n, k, , name]) => total + (name === base ? made : change.find(([other]) => other === name)?.[2] ?? n) * k, 0) <= 256
       };
     };
@@ -1672,7 +1748,7 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       const taken = by.slice(0, 4).map(([name, ops]) => `${name} ${ops.toLocaleString('en-US')}`).concat(by.length > 4 ? [`${by.length - 4} more`] : []).join(', ');
       const top = routed ? by.find(([name]) => name !== base && records.has(name)) : null;
       if (!top) return { taken };
-      const [name, ops] = top, record = records.get(name), other = record.plan(), room = LIMITS.simulated - need * copies - (effectStart - ops);
+      const [name, ops] = top, record = records.get(name), other = record.plan(true), room = LIMITS.simulated - need * copies - (effectStart - ops);
       const route = room > 0 ? framesRoute(record.byFrame, record.frames, record.loop, keep, { ...other, simulated: room, operations: n => other.operations(n) - delivers(n), rerun: (made, n) => record.rerun(made, n, other.simulated - room, delivers(n)) }) : null;
       return { taken, route: ` (here or in ${name})${routeText(route, record.frames, keep, name)}` };
     };
@@ -1708,8 +1784,8 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       // Once per effect, not per turned copy: what a layer spanning the loop reads at the end of each frame must close.
       if (shapes && first) shapes.layers.forEach((layer, i) => {
         if (!layer.seams?.length) return;
-        const keys = layer.seams.filter(key => key !== 'reveal');
-        loopNotes.push(`${path}.layers[${i}]: this ${layer.kind} spans the loop, so ${[...(keys.length ? [`its ${keys.join(' and ')} keys must end where they start`] : []), ...(layer.seams.includes('reveal') ? ['a reveal draws it on again every cycle (leave reveal out)'] : [])].join(', and ')}; otherwise the loop jumps`);
+        const keys = layer.seams.filter(key => key !== 'reveal' && key !== 'turn');
+        loopNotes.push(`${path}.layers[${i}]: this ${layer.kind} spans the loop, so ${[...(keys.length ? [`its ${keys.join(' and ')} keys must end where they start`] : []), ...(layer.seams.includes('reveal') ? ['a reveal draws it on again every cycle (leave reveal out)'] : []), ...(layer.seams.includes('turn') ? ['its arc and spin must bring the wedge back onto itself by the end (as wide as it began, and a whole turn on or the turn between two of its repeat copies)'] : [])].join(', and ')}; otherwise the loop jumps`);
       });
       const list = effect.emitters ?? (layered ? [] : undefined);
       try {
@@ -1791,11 +1867,12 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       // its last, which shapes draw through `wrap`.
       // Frames are drawn in order with one memory, so the looks' bands hold from frame to frame (shapes.js holdBands).
       const memory = shapes?.looks.some(look => look.margins) ? holdBands() : null;
+      const shapeCanvas = {};
       const opsAt = (i, drawn, work) => {
         const wrap = i === count ? count : 0;
-        const grid = shapes && renderShapes(shapes, i, width, height, drawn.blobs, work, false, split, wrap, memory);
+        const grid = shapes && renderShapes(shapes, i, width, height, drawn.blobs, work, false, split, wrap, memory, shapeCanvas);
         // Looks with front: true draw a second grid over the particles.
-        const over = shapes?.looks.some(look => look.front) ? renderShapes(shapes, i, width, height, drawn.blobs, work, true, split, wrap, memory) : null;
+        const over = shapes?.looks.some(look => look.front) ? renderShapes(shapes, i, width, height, drawn.blobs, work, true, split, wrap, memory, shapeCanvas) : null;
         if (!parts) return { ops: [...drawn.behind, ...gridOp(grid), ...drawn.output, ...gridOp(over)] };
         // Each side keeps the usual order (behind particles, shapes, particles, front looks), and the back side goes first.
         const back = [...drawn.back.behind, ...gridOp(grid?.parts.back), ...drawn.back.output, ...gridOp(over?.parts.back)];
@@ -1893,9 +1970,9 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
   // An entry is built by the JSON parser and not written as an object: twice in CI, under Node 24, every entry of one
   // compile's track came back holding the last frame's glow (its place and colour were right), which nothing written
   // here can do. The engine's compiled code shared one number between the objects of a loop; the parser's never do.
-  const lightOf = data => {
+  const lightOf = ({ bytes: data, start }) => {
     let sum = 0, sx = 0, sy = 0, r = 0, g = 0, bl = 0;
-    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    for (let i = 0, p = start; i < data.length; i += 4, p++) {
       const alpha = data[i + 3] / 255, lum = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
       if (!alpha || lum < 0.5) continue;
       const w = lum * alpha;
@@ -1919,33 +1996,64 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
     for (const part of frameParts(list, area)) renderProject({ ...recipe, frames: part, animations: { review: { frames: part.map(frame => frame.name) } } }).frames.forEach(frame => visit(frame.data, i++));
   };
   const at = new Map(), whole = frameParts(recipe.frames, area).length === 1;
-  if (whole) renderRuns(recipe.frames, (data, i) => at.set(recipe.frames[i].name, data));
+  // Each review image keeps its canvas offset. Pixels outside its span are transparent black.
+  // The complete frame group and atlas use the renderer's usual validation.
+  const compact = whole && area * recipe.frames.length > 1048576;
+  const view = (bytes, start = 0) => ({ bytes, start, words: new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4) });
+  const holdPixels = data => {
+    if (!compact) return view(data);
+    const words = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+    let left = 0, right = words.length;
+    while (left < right && !words[left]) left++;
+    while (right > left && !words[right - 1]) right--;
+    if ((right - left) * 2 > words.length) return view(data.slice());
+    return view(data.slice(left * 4, right * 4), left);
+  };
+  if (compact) {
+    const names = recipe.frames.map(frame => frame.name);
+    visitEffectFrames({ ...recipe, animations: { review: { frames: names } } }, (data, i) => at.set(names[i], holdPixels(data)));
+  } else if (whole) renderRuns(recipe.frames, (data, i) => at.set(recipe.frames[i].name, view(data)));
   const eachFrame = (names, visit) => {
     if (whole && at.has(names[0])) names.forEach((name, k) => visit(at.get(name), k));
-    else renderRuns(names.map(name => frameOf.get(name)), visit);
+    else renderRuns(names.map(name => frameOf.get(name)), (data, k) => visit(view(data), k));
   };
   // The frame each loop should go on to after its last, drawn with the same palette and symbols.
-  renderRuns(nextFrames, (data, i) => at.set(nextFrames[i].name, data));
+  renderRuns(nextFrames, (data, i) => at.set(nextFrames[i].name, holdPixels(data)));
   // Whether each frame of a one-shot draws, for the frames a compile keeps of it (keepFrames).
   const draws = new Map();
-  const differ = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) n++; return n; };
+  const differ = (a, b) => {
+    let changed = 0;
+    if (a.start === b.start && a.words.length === b.words.length) {
+      for (let i = 0; i < a.words.length; i++) if (a.words[i] !== b.words[i]) changed++;
+    } else {
+      const end = Math.max(a.start + a.words.length, b.start + b.words.length);
+      for (let p = Math.min(a.start, b.start); p < end; p++) {
+        if ((a.words[p - a.start] ?? 0) !== (b.words[p - b.start] ?? 0)) changed++;
+      }
+    }
+    return changed;
+  };
   // The pixels a frame draws on each side's outermost row or column.
-  const onEdges = data => {
-    const drawn = (x, y) => data[(y * width + x) * 4 + 3] !== 0, count = { left: 0, right: 0, top: 0, bottom: 0 };
+  const onEdges = ({ bytes, start }) => {
+    const drawn = (x, y) => Boolean(bytes[(y * width + x - start) * 4 + 3]), count = { left: 0, right: 0, top: 0, bottom: 0 };
     for (let x = 0; x < width; x++) { if (drawn(x, 0)) count.top++; if (drawn(x, height - 1)) count.bottom++; }
     for (let y = 0; y < height; y++) { if (drawn(0, y)) count.left++; if (drawn(width - 1, y)) count.right++; }
     return count;
   };
-  const leftover = new Set();
+  // How much body a frame's drawing has (frameBody in craft.js): its pixels, the largest square they fill, and how
+  // many of them are lines and dots one pixel wide or loose bits of a few pixels.
+  const scratch = bodyScratch(width, height);
+  const bodyOf = ({ bytes, start }) => frameBody(width, height, p => Boolean(bytes[(p - start) * 4 + 3]), scratch);
+  const leftover = new Set(), bodiless = new Map();
   for (const [name, animation, effect] of reviewed) {
     const of = effect.turn?.of ?? name, length = animation.frames.length;
     const end = ending.get(effect.part?.of ?? name);
     // What the review keeps of the frames as they go by: the first and the last, a loop's largest step from one frame
     // to the next, and for a whole effect (not a part) each frame's light and what it draws on the canvas's edges.
     let first = null, last = null, largest = 0;
-    const light = [], edges = {};
+    const light = [], edges = {}, mass = { square: 0, pixels: 0, thin: 0, loose: 0 };
     eachFrame(animation.frames, (frame, k) => {
-      if (animation.loop === false) { let any = false; for (let i = 3; i < frame.length && !any; i += 4) any = frame[i] !== 0; draws.set(animation.frames[k], any); }
+      if (animation.loop === false) { let any = false; for (let i = 3; i < frame.bytes.length && !any; i += 4) any = frame.bytes[i] !== 0; draws.set(animation.frames[k], any); }
       if (last && animation.loop !== false) largest = Math.max(largest, differ(last, frame));
       if (!k) first = frame;
       last = frame;
@@ -1953,14 +2061,16 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       light.push(lightOf(frame));
       const count = onEdges(frame);
       for (const side of EDGE_SIDES) if (count[side]) { const e = (edges[side] ??= { pixels: 0, frames: [k, k] }); e.pixels = Math.max(e.pixels, count[side]); e.frames[1] = k; }
+      const body = bodyOf(frame);
+      mass.square = Math.max(mass.square, body.square); mass.pixels += body.pixels; mass.thin += body.thin; mass.loose += body.loose;
     });
     const residue = () => {
       const ops = end?.sprites?.[effect.part?.side ?? 'whole'];
       let sprites;
-      if (ops?.length) renderRuns([{ name: 'background', ops }], data => { sprites = data; });
+      if (ops?.length) renderRuns([{ name: 'background', ops }], data => { sprites = view(data); });
       let count = 0;
-      for (let i = 0; i < last.length; i += 4) {
-        if (last[i + 3] && (!sprites || last[i] !== sprites[i] || last[i + 1] !== sprites[i + 1] || last[i + 2] !== sprites[i + 2] || last[i + 3] !== sprites[i + 3])) count++;
+      for (let p = 0; p < last.words.length; p++) {
+        if (last.bytes[p * 4 + 3] && (!sprites || last.words[p] !== sprites.words[last.start + p])) count++;
       }
       return count;
     };
@@ -1988,6 +2098,20 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
     if (cut.length) {
       const where = cut.map(side => `${side}: up to ${edges[side].pixels} pixel${edges[side].pixels === 1 ? '' : 's'} a frame, ${edges[side].frames[0] === edges[side].frames[1] ? `frame ${edges[side].frames[0]}` : `frames ${edges[side].frames[0]}–${edges[side].frames[1]}`}`).join('; ');
       warnings.push(`fx.effects.${of}: ${name} draws on the canvas's ${cut.length === 1 ? `${cut[0]} edge` : `${cut.slice(0, -1).join(', ')} and ${cut.at(-1)} edges`} (${where}), so whatever reaches past it is cut off: keep it further inside or grow the canvas, or, if the effect is meant to touch that side (a bolt from the sky, a figure standing on the bottom row), list it in edges`);
+    }
+    // An effect in which nothing is more than a few pixels thick, a quarter or more of it lines and dots one pixel
+    // wide, reads as specks beside one with a body: the effects agents built that blind judges marked lowest were
+    // these, and none of the reviewed presets is. Once per effect: its turned copies are drawn the same way. Said
+    // after what the frames themselves get wrong (an edge, an end, a seam), which is fixed first. Not said of a canvas
+    // the size of a screen (160 pixels or more on a side): rain, snow or ash over a scene is small bits by nature.
+    if (Math.max(width, height) < 160 && mass.pixels && mass.square <= 4 && mass.thin * 4 >= mass.pixels && !slight.has(of) && !bodiless.has(of)) {
+      bodiless.set(of, `fx.effects.${of}: nothing ${name} draws is more than ${mass.square} pixel${mass.square === 1 ? '' : 's'} thick, and ${Math.round(100 * mass.thin / mass.pixels)}% of it is lines and dots one pixel wide, so it reads as specks beside an effect with a body. Draw what it is about as filled shapes 8 pixels or more across with an outline (a burst, a ring with width, sprites of 7 to 11 pixels), or, only if it is small bits laid over art that has the body (rain across a scene, embers over a drawn fire), set specks: true`);
+    }
+    // An effect with a body can still be mostly loose bits (a flash for two frames, then forty chips of confetti): a
+    // sixth or more of all it draws in pieces of a few pixels. The same judges marked those lowest, and the reviewed
+    // presets keep that share near a tenth at most. The same opt-out and the same canvases as the warning above.
+    if (Math.max(width, height) < 160 && mass.pixels && mass.loose * 6 >= mass.pixels && !slight.has(of) && !bodiless.has(of)) {
+      bodiless.set(of, `fx.effects.${of}: ${Math.round(100 * mass.loose / mass.pixels)}% of what ${name} draws is loose bits of ${LOOSE_PIECE} pixels or fewer (the shipped effects keep that near a tenth at most), and scattered bits read as noise beside an effect with shapes. Draw fewer and bigger pieces (sprites of 7 to 11 pixels, filled, with a dark edge) and keep the small ones as a short trail behind those, or, only if it is small bits laid over art that has the body (rain across a scene, embers over a drawn fire), set specks: true`);
     }
     if (animation.loop === false) {
       effect.residue = residue();
@@ -2042,6 +2166,7 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       warnings.push(`fx.effects.${of}: frames ${keep} thins its ${F}-frame loop unevenly, so some kept frames last longer than others and the loop stutters; ${even.length ? `frames ${named} an even step` : `give the loop a multiple of ${keep} frames`}`);
     }
   }
+  warnings.push(...bodiless.values());
   if (delivered.total > LIMITS.operations) {
     const longest = Math.max(...lists.map(list => list.ops.length));
     let most = Math.min(keep ?? longest, longest) - 1;

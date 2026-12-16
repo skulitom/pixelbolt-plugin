@@ -1,3 +1,5 @@
+// Export a prepared scene as engine assets or an animation. Its offline player is part of the byte-stable bundle.
+import { readTar } from './tar.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { prepareScene, renderScene, sceneImage, sceneColors, sceneHaze, scenePlanes, wholeDraws, parallaxOf, MAX_PLANE } from './scene.js';
@@ -8,6 +10,7 @@ import { PixelError, errorAt, buildAtlas, inspectProject, namesAnimations, large
 import { spriteFrames, canvasTexture, normalsYUp, tileSets, parallaxScene } from './godot.js';
 import { tileSource } from './export.js';
 import { tiledTileset, tiledMap } from './tiled.js';
+import { needsPlan, lowerScene } from './scene-plan.js';
 
 // A prepared scene as one looping GIF: the scene at each frame's start, through its duration once, `fps` frames a
 // second (25 unless given, which GIF's 10 ms steps hold exactly), each enlarged `scale` times and, with `background`
@@ -45,6 +48,8 @@ export function sceneGIF(scene, { fps, scale = 1, background, sheet = false } = 
     if (error instanceof PixelError && error.path === 'gif' && failed >= 0 && error.message.includes('a GIF frame holds 256')) throw explainSceneColors(scene, failed, failed * frameMs, blend, error.message);
     throw error;
   }
+  const grid = scene.warnings.find(note => note.startsWith('mixed-size:'));
+  if (grid) gif.notes.push(grid);
   if (sheet) {
     const shown = Array.from({ length: count }, (_, k) => ({ name: `frame ${k + 1}`, duration: Math.round(frameMs), get data() { return asGIFShows(at(k, 1).data, blend); } }));
     gif.sheet = inspectProject({ width: gif.width / scale, height: gif.height / scale, palette: {}, frames: shown, animations: {} }, { maxCells: 256 });
@@ -125,7 +130,12 @@ function evenRate(scene, rate) {
   return `At ${rate.label} fps (${Math.round(own * 100) / 100} ms a GIF frame) frames of ${listed} are held for uneven numbers of GIF frames, so their animation stutters; fps ${label}${step === shared ? '' : ` (${step} ms a frame)`} holds each for a whole number.`;
 }
 
-export async function createSceneBundle(source, options) {
+export async function createSceneBundle(source, options = {}) {
+  if (needsPlan(source)) {
+    const { document, warnings, plan } = lowerScene(source);
+    options = { ...options, plan, sourceWarnings: [...(options.sourceWarnings ?? []), ...warnings] };
+    source = document;
+  }
   const scene = prepareScene(source, options), view = renderScene(scene), files = new Map();
   files.set('scene.json', Buffer.from(JSON.stringify(source, null, 2) + '\n'));
   files.set('scene.png', encodePNG(view.data, view.width, view.height));
@@ -197,6 +207,7 @@ export async function createSceneBundle(source, options) {
   const objects = wholeDraws(scene, unlit.draws), map = tiledMap(scene, objects.draws, { tilesets: tiledSets });
   tileWarnings.push(...map.warnings.map(warning => `scene.tmx: ${warning}`), ...(objects.covered.length ? [`scene.tmx: ${pieced(objects.covered)}`] : []));
   files.set('scene.tmx', Buffer.from(map.text));
+  if (options.plan) alignment.authoring = options.plan;
   alignment.tiled = 'scene.tmx';
   // The same planes as images, hazed, for engines that scroll images, and a Godot scene scrolling them with Parallax2D
   // nodes. A plane is a run of draws on one plane, so it holds what one or more of the map's layers hold. A placement
@@ -265,7 +276,23 @@ export async function createSceneBundle(source, options) {
   files.set('review.json', Buffer.from(JSON.stringify({ placements: view.placements, warnings: [...view.warnings, ...tileWarnings] }, null, 2) + '\n'));
   // The page that replays the scene, with what it runs on in player/: the folder's top level is what a game takes
   // (scene.tscn, scene.tmx, planes/, assets/), not a dozen engine modules among it.
-  for (const file of ['core.js', 'recipe.js', 'inspect.js', 'craft.js', 'font.js', 'authoring.js', 'pose-geometry.js', 'motions.js', 'autotile.js', 'terrain.js', 'slopes.js', 'stack-facets.js', 'stack-paths.js', 'stack.js', 'scene.js']) files.set(`player/${file}`, await readFile(new URL(file, import.meta.url)));
+  // The engine sources are part of each exported game. Load their pinned bytes independently of the live renderer.
+  const player = readTar(await readFile(new URL('../studio/scene-preview.tar', import.meta.url)));
+  for (const file of ['core.js', 'recipe.js', 'inspect.js', 'craft.js', 'font.js', 'authoring.js', 'pose-geometry.js', 'motions.js', 'autotile.js', 'terrain.js', 'slopes.js', 'stack-facets.js', 'stack-paths.js', 'stack.js', 'scene.js']) files.set(`player/${file}`, player.get(`src/${file}`).read());
+  // Upgrade the offline rasterizer only for recipes that use newer drawing settings.
+  const needsRenderer = spec => spec?.stableRims !== undefined || spec?.stableMotion !== undefined || spec?.depth !== undefined || spec?.materials !== undefined || spec?.materialStyle !== undefined ||
+    spec?.frames?.some(f => f.ops?.[0]?.turn || f.layers?.some(l => l.ops?.[0]?.turn));
+  const materials = source.lighting?.normals !== undefined || Object.values(source.assets).some(a => (a.recipe ?? a).materials !== undefined);
+  if (materials || Object.values(source.assets).some(a => needsRenderer(a.recipe ?? a) || needsRenderer(a.normal) || needsRenderer(a.emissive))) {
+    for (const file of ['core.js', 'recipe.js', 'craft.js', 'ink.js', 'depth.js', 'temporal.js', 'detail.js', 'materials.js', 'finishes.js', 'material-motion.js', 'material-physics.js', 'material-support.js', 'inspect.js', 'font.js', 'autotile.js'])
+      files.set(`player/${file}`, await readFile(new URL(file, import.meta.url)));
+  }
+  // The archived viewer predates phase offsets and nested attachments.
+  // It has the same dependencies. Upgrade just this module for those scenes.
+  if (materials || scene.instances.some(p => p.phase !== undefined || (p.attach && scene.instances[p.attach.index].attach))) {
+    if (!files.has('player/materials.js')) files.set('player/materials.js', await readFile(new URL('materials.js', import.meta.url)));
+    files.set('player/scene.js', await readFile(new URL('./scene.js', import.meta.url)));
+  }
   for (const file of ['scene-player.js', 'scene.css']) files.set(`player/${file}`, await readFile(new URL(`../studio/${file}`, import.meta.url)));
   const page = await readFile(new URL('../studio/scene.html', import.meta.url), 'utf8'), placed = page.replace('href="./scene.css"', 'href="./player/scene.css"').replace('src="./scene-player.js"', 'src="./player/scene-player.js"');
   if (placed === page || !placed.includes('./player/scene.css') || !placed.includes('./player/scene-player.js')) throw new Error('studio/scene.html no longer names scene.css and scene-player.js as the scene export expects');
@@ -279,7 +306,7 @@ export async function createSceneBundle(source, options) {
 // Whether a placement plays an animation of more than one frame from the scene's start, and whether it moves or changes
 // by cues: a trajectory, keyed lift, an attachment or a sequence.
 const plays = (scene, instance) => !instance.hidden && typeof instance.animation === 'string' && scene.assets[instance.asset].recipe.animations[instance.animation].frames.length > 1;
-const moves = instance => Boolean(instance.sequence?.length || instance.trajectory || instance.attach || Array.isArray(instance.lift));
+const moves = instance => Boolean(instance.phase || instance.sequence?.length || instance.trajectory || instance.attach || Array.isArray(instance.lift));
 // The placements scene.tscn plays on an AnimatedSprite2D, by index, each { frames (its asset's SpriteFrames, or the
 // hazed copy's for a hazed placement), animation, scale (placement pixels per sheet pixel) }: those that play an
 // animation of more than one frame from the start and stand still while they do (they don't move, have no cues and

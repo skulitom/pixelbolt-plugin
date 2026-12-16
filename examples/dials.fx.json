@@ -1,0 +1,281 @@
+{
+  "format": "pixelforge-fx",
+  "version": 1,
+  "name": "dials",
+  "width": 48,
+  "height": 48,
+  "palette": {
+    "1": "#b8741a",
+    "2": "#f2b93b",
+    "3": "#ffe58a",
+    "k": "#14161f",
+    "s": "#4a5266",
+    "m": "#7c869c",
+    "l": "#b4bdd0",
+    "w": "#eef2fa",
+    "n": "#17406e",
+    "b": "#2a7fd0",
+    "c": "#5fd0ff",
+    "W": "#fffbe0",
+    "g": "#0f3d2a",
+    "h": "#1b6b45",
+    "e": "#39c07a",
+    "f": "#b6ffcf",
+    "r": "#e0483c",
+    "q": "#12141cc8",
+    "o": "#ffb52e80",
+    "y": "#ffd95ab8",
+    "Y": "#fff3b0e6"
+  },
+  "symbols": {
+    "tw-5": [
+      "..3..",
+      "..3..",
+      "33W33",
+      "..3..",
+      "..3.."
+    ],
+    "tw-3": [
+      ".3.",
+      "3W3",
+      ".3."
+    ],
+    "tw-1": ["3"]
+  },
+  "effects": {
+    "cooldown": {
+      "frames": 20,
+      "duration": [70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 50, 50, 60, 70, 80, 90, 100, 110],
+      "loop": false,
+      "seed": 3,
+      "cleanup": { "corners": true, "strays": true },
+      "looks": {
+        "shade": { "colors": ["q"], "thresholds": [0.3], "outline": "l" },
+        "hand": { "colors": ["w"], "thresholds": [0.3] },
+        "gold": { "colors": ["1", "2", "3", "W"], "thresholds": [0.12, 0.32, 0.58, 0.85] },
+        "glint": { "colors": ["3", "W"], "thresholds": [0.25, 0.6] }
+      },
+      "layers": [
+        {
+          "kind": "sector",
+          "look": "shade",
+          "at": [23.5, 23.5],
+          "radius": 30,
+          "arc": [[-90, 270], 270],
+          "box": [30, 30],
+          "frames": [0, 13],
+          "ease": "linear"
+        },
+        {
+          "kind": "sector",
+          "look": "hand",
+          "at": [23.5, 23.5],
+          "radius": 30,
+          "arc": [[-91, 269], [-89, 271]],
+          "width": 2,
+          "box": [30, 30],
+          "frames": [0, 13],
+          "ease": "linear"
+        },
+        {
+          "kind": "sector",
+          "look": "gold",
+          "at": [23.5, 23.5],
+          "radius": 30,
+          "arc": [0, 360],
+          "box": [32, 32],
+          "frames": [12, 15],
+          "power": [1, 0.5]
+        },
+        {
+          "kind": "ring",
+          "look": "gold",
+          "at": [23.5, 23.5],
+          "radius": [13, 22],
+          "width": [6, 2],
+          "frames": [13, 19],
+          "power": [1.1, 0.25],
+          "ease": "out"
+        },
+        {
+          "kind": "star",
+          "look": "glint",
+          "at": [23.5, 23.5],
+          "radius": [9, 23],
+          "points": 4,
+          "width": [3.5, 1.5],
+          "frames": [12, 16],
+          "power": [1.3, 0.6]
+        }
+      ],
+      "emitters": [
+        {
+          "at": [23.5, 23.5],
+          "ring": { "radius": 13, "outward": true },
+          "burst": 7,
+          "start": 13,
+          "speed": [0.9, 1.6],
+          "drag": 0.12,
+          "life": [4, 5],
+          "shapes": [["tw-5", "tw-5", "tw-3", "tw-3", "tw-1"]],
+          "play": "once"
+        }
+      ]
+    },
+    "gauge": {
+      "frames": 24,
+      "duration": 70,
+      "loop": true,
+      "seed": 5,
+      "cleanup": { "corners": true, "strays": true },
+      "looks": {
+        "low": { "colors": ["h", "e"], "thresholds": [0.3, 0.6], "outline": "k" },
+        "mid": { "colors": ["1", "2"], "thresholds": [0.3, 0.6], "outline": "k" },
+        "high": {
+          "colors": ["r"],
+          "thresholds": [0.3],
+          "outline": "k",
+          "lit": { "colors": ["3"], "thresholds": [0.6] }
+        },
+        "tick": { "colors": ["l"], "thresholds": [0.3] },
+        "needle": { "colors": ["w"], "thresholds": [0.3], "outline": "k" },
+        "hub": { "colors": ["s", "m", "l"], "thresholds": [0.2, 0.5, 0.8], "outline": "k" }
+      },
+      "layers": [
+        { "kind": "sector", "look": "low", "at": [23.5, 33.5], "radius": 21, "inner": 15, "arc": [180, 270] },
+        { "kind": "sector", "look": "mid", "at": [23.5, 33.5], "radius": 21, "inner": 15, "arc": [270, 322] },
+        { "kind": "sector", "look": "high", "at": [23.5, 33.5], "radius": 21, "inner": 15, "arc": [322, 360] },
+        {
+          "kind": "sector",
+          "look": "tick",
+          "at": [23.5, 33.5],
+          "radius": 13,
+          "inner": 10,
+          "arc": [179, 181],
+          "width": 1.2,
+          "repeat": 12,
+          "floor": 34
+        },
+        {
+          "kind": "sector",
+          "look": "needle",
+          "at": [23.5, 33.5],
+          "radius": 19,
+          "arc": [179, 181],
+          "width": 2.4,
+          "spin": [8, 60, 48, 120, 104, 168, 150, 8]
+        },
+        { "kind": "burst", "look": "hub", "at": [23.5, 33.5], "radius": 4.5, "noise": 0 }
+      ]
+    },
+    "radar": {
+      "frames": 24,
+      "duration": 70,
+      "loop": true,
+      "seed": 7,
+      "cleanup": { "corners": true, "strays": true },
+      "looks": {
+        "screen": { "colors": ["g"], "thresholds": [0.05] },
+        "grid": { "colors": ["h"], "thresholds": [0.3] },
+        "sweep": { "colors": ["h", "e", "f"], "thresholds": [0.16, 0.5, 0.86] },
+        "blip": { "colors": ["e", "f", "W"], "thresholds": [0.25, 0.5, 0.8] },
+        "rim": { "colors": ["s", "m", "l"], "thresholds": [0.25, 0.5, 0.8], "outline": "k" }
+      },
+      "layers": [
+        { "kind": "burst", "look": "screen", "at": [23.5, 23.5], "radius": 20.5, "noise": 0 },
+        { "kind": "ring", "look": "grid", "at": [23.5, 23.5], "radius": 10, "width": 1.2 },
+        { "kind": "sector", "look": "grid", "at": [23.5, 23.5], "radius": 20, "arc": [-1, 1], "width": 1, "repeat": 4 },
+        { "kind": "sector", "look": "sweep", "at": [23.5, 23.5], "radius": 20, "arc": [0, 80], "spin": 360, "tail": 1 },
+        {
+          "kind": "burst",
+          "look": "blip",
+          "at": [33, 30],
+          "radius": 2.6,
+          "noise": 0,
+          "power": [0.8, 0.45, 0.15, 0, 0, 0, 1.2, 0.8]
+        },
+        {
+          "kind": "burst",
+          "look": "blip",
+          "at": [13, 15],
+          "radius": 3.2,
+          "noise": 0,
+          "power": [0, 0, 0, 1.2, 0.7, 0.3, 0, 0]
+        },
+        { "kind": "ring", "look": "rim", "at": [23.5, 23.5], "radius": 21.5, "width": 3 }
+      ]
+    },
+    "fan": {
+      "frames": 8,
+      "duration": 60,
+      "loop": true,
+      "seed": 2,
+      "cleanup": { "corners": true, "strays": true },
+      "looks": {
+        "air": { "colors": ["n", "b"], "thresholds": [0.25, 0.7] },
+        "blade": { "colors": ["s", "m", "l"], "thresholds": [0.3, 0.625, 0.9], "outline": "k" },
+        "frame": { "colors": ["s", "m", "l"], "thresholds": [0.25, 0.5, 0.8], "outline": "k" },
+        "hub": { "colors": ["m", "l", "w"], "thresholds": [0.2, 0.5, 0.8], "outline": "k" }
+      },
+      "layers": [
+        {
+          "kind": "burst",
+          "look": "air",
+          "at": [23.5, 23.5],
+          "radius": 19,
+          "noise": 0,
+          "power": [0.8, 1, 0.85, 1, 0.8]
+        },
+        {
+          "kind": "sector",
+          "look": "blade",
+          "at": [23.5, 23.5],
+          "radius": 18,
+          "arc": [-21, 21],
+          "repeat": 4,
+          "spin": 90,
+          "tail": 0.5
+        },
+        { "kind": "ring", "look": "frame", "at": [23.5, 23.5], "radius": 21, "width": 3.4 },
+        { "kind": "burst", "look": "hub", "at": [23.5, 23.5], "radius": 5, "noise": 0 }
+      ]
+    },
+    "spotlight": {
+      "frames": 24,
+      "duration": 70,
+      "loop": true,
+      "seed": 9,
+      "cleanup": { "corners": true, "strays": true },
+      "looks": {
+        "cone": { "colors": ["o", "y"], "thresholds": [0.1, 0.5] },
+        "pool": { "colors": ["2", "3", "W"], "thresholds": [0.2, 0.5, 0.8] },
+        "lamp": { "colors": ["s", "m", "l"], "thresholds": [0.2, 0.5, 0.8], "outline": "k" },
+        "lens": { "colors": ["3", "W"], "thresholds": [0.2, 0.6] }
+      },
+      "layers": [
+        {
+          "kind": "sector",
+          "look": "cone",
+          "at": [23.5, 6.5],
+          "radius": 44,
+          "arc": [75, 105],
+          "spin": [-20, -10, 10, 20, 10, -10, -20],
+          "fade": 0.35,
+          "soft": 0.8,
+          "floor": 40
+        },
+        {
+          "kind": "burst",
+          "look": "pool",
+          "at": [23.5, 40],
+          "radius": 10,
+          "squash": [1, 0.34],
+          "noise": 0,
+          "drift": [[12.2, 0], [5.9, 0], [-5.9, 0], [-12.2, 0], [-5.9, 0], [5.9, 0], [12.2, 0]]
+        },
+        { "kind": "burst", "look": "lamp", "at": [23.5, 5.5], "radius": 5.5, "noise": 0 },
+        { "kind": "burst", "look": "lens", "at": [23.5, 7.5], "radius": 2.8, "noise": 0 }
+      ]
+    }
+  }
+}

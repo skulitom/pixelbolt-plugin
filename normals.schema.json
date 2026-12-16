@@ -218,13 +218,12 @@
           "additionalProperties": {
             "type": "array",
             "items": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "maxItems": 2,
-            "minItems": 2,
-            "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+            "minItems": 2
           },
           "description": "Named frame positions (hands, hit points, glyph advance), exported in the atlas in exported pixels."
         },
@@ -315,13 +314,12 @@
           "additionalProperties": {
             "type": "array",
             "items": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "maxItems": 2,
-            "minItems": 2,
-            "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+            "minItems": 2
           },
           "description": "Shared [dx, dy] translations for layers in this frame. A layer refers to one by group."
         },
@@ -403,12 +401,12 @@
           "maximum": 1
         },
         "x": {
-          "type": "integer",
+          "type": "number",
           "minimum": -4096,
           "maximum": 4096
         },
         "y": {
-          "type": "integer",
+          "type": "number",
           "minimum": -4096,
           "maximum": 4096
         },
@@ -535,12 +533,12 @@
               "const": "pixel"
             },
             "x": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -568,12 +566,12 @@
               "const": "rect"
             },
             "x": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -618,12 +616,12 @@
               "const": "ellipse"
             },
             "x": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -668,12 +666,12 @@
               "const": "line"
             },
             "x": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -684,12 +682,12 @@
               "description": "In a layer with sort \"ground\": the row this stands on, which orders the drawing far to near. Default: the lowest row it draws (a line's lower end). Text needs it."
             },
             "x2": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y2": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -713,12 +711,12 @@
               "const": "polygon"
             },
             "x": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -733,13 +731,12 @@
               "items": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
+                  "type": "number",
                   "minimum": -4096,
                   "maximum": 4096
                 },
                 "maxItems": 2,
-                "minItems": 2,
-                "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+                "minItems": 2
               },
               "maxItems": 256,
               "minItems": 3,
@@ -852,12 +849,12 @@
               "const": "grid"
             },
             "x": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -915,12 +912,12 @@
               "const": "stamp"
             },
             "x": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -965,6 +962,54 @@
                 "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
               },
               "description": "Recolor grid characters for this operation only: character → palette name or colour."
+            },
+            "turn": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "angle": {
+                  "type": "integer",
+                  "minimum": -360,
+                  "maximum": 360
+                },
+                "pivot": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -4096,
+                    "maximum": 4096
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+                },
+                "at": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -4096,
+                    "maximum": 4096
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+                },
+                "flipX": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "source",
+                "angle",
+                "pivot",
+                "at"
+              ],
+              "additionalProperties": false,
+              "description": "For display at larger scales, rotate the source symbol about pivot onto at in the stamp. The ordinary symbol is its native drawing."
             }
           },
           "required": [
@@ -1060,12 +1105,12 @@
               "const": "copy"
             },
             "x": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
             "y": {
-              "type": "integer",
+              "type": "number",
               "minimum": -4096,
               "maximum": 4096
             },
@@ -2108,6 +2153,635 @@
             "$ref": "#/$defs/rows"
           }
         },
+        "materialStyle": {
+          "type": "object",
+          "properties": {
+            "light": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -4096,
+                "maximum": 4096
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+            },
+            "sun": {
+              "type": "string",
+              "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+            },
+            "bounce": {
+              "type": "string",
+              "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+            },
+            "pitch": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            },
+            "resolution": {
+              "enum": [
+                "auto",
+                "low",
+                "high"
+              ]
+            },
+            "palette": {
+              "type": "boolean",
+              "description": "Match material paint to opaque project palette colours before layer blending."
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "materials": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+          },
+          "additionalProperties": {
+            "properties": {
+              "physics": {
+                "description": "Opt into heat transfer and impact between painted layers. Incompatible with a timed state.",
+                "oneOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "temperature": {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 4,
+                        "description": "Starting temperature. Room air is zero."
+                      },
+                      "power": {
+                        "type": "number",
+                        "minimum": -4,
+                        "maximum": 4,
+                        "description": "Heat added per second. Negative cools."
+                      },
+                      "range": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1024,
+                        "description": "Heat exchange radius in pixels."
+                      },
+                      "group": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                        "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+                        "not": {
+                          "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+                        }
+                      },
+                      "breakSpeed": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 4096,
+                        "description": "Minimum closing speed in pixels per second for a brittle layer."
+                      },
+                      "support": {
+                        "oneOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                            "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+                            "not": {
+                              "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+                            }
+                          }
+                        ],
+                        "description": "On solids, settle under gravity (true), preserve the drawn position (false), or adhere to a named touching layer. Ice and fuel detect nearby ledges by default."
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "state",
+                    "physics"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "physics": {
+                      "const": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "glass",
+                        "water"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "physics": {
+                      "not": {
+                        "type": "object",
+                        "required": [
+                          "support"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "not": {
+                        "enum": [
+                          "glass",
+                          "ice",
+                          "crystal"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "physics": {
+                      "not": {
+                        "type": "object",
+                        "required": [
+                          "breakSpeed"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "solid"
+                  },
+                  "physics": {},
+                  "bevel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32
+                  },
+                  "detail": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "metal",
+                      "wood",
+                      "fabric",
+                      "rubber",
+                      "scales",
+                      "wet",
+                      "crystal",
+                      "ice"
+                    ]
+                  },
+                  "physics": {},
+                  "bevel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32
+                  },
+                  "detail": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "period": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 60000
+                  },
+                  "state": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "wet",
+                          "heat",
+                          "melt",
+                          "burn",
+                          "crack"
+                        ]
+                      },
+                      "start": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 15360000
+                      },
+                      "duration": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 15360000
+                      },
+                      "from": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "to": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "repeat": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "glass"
+                  },
+                  "physics": {},
+                  "bevel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32
+                  },
+                  "detail": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "affects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                      "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+                      "not": {
+                        "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+                      }
+                    },
+                    "maxItems": 64,
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "tint": {
+                    "type": "string",
+                    "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "surfaceY": {
+                    "type": "integer",
+                    "minimum": -4096,
+                    "maximum": 4096
+                  },
+                  "refraction": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "period": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 60000
+                  },
+                  "paintSurface": {
+                    "type": "boolean",
+                    "description": "Extend the effect across the painted medium itself. Off by default."
+                  },
+                  "state": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "crack"
+                        ]
+                      },
+                      "start": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 15360000
+                      },
+                      "duration": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 15360000
+                      },
+                      "from": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "to": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "repeat": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "water"
+                  },
+                  "physics": {},
+                  "bevel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32
+                  },
+                  "detail": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "affects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                      "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+                      "not": {
+                        "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+                      }
+                    },
+                    "maxItems": 64,
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "tint": {
+                    "type": "string",
+                    "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "surfaceY": {
+                    "type": "integer",
+                    "minimum": -4096,
+                    "maximum": 4096
+                  },
+                  "refraction": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "period": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 60000
+                  },
+                  "paintSurface": {
+                    "type": "boolean",
+                    "description": "Extend the effect across the painted medium itself. Off by default."
+                  },
+                  "react": {
+                    "type": "boolean",
+                    "description": "Measure contact and motion of affected layers and disturb the medium."
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "fog",
+                      "smoke"
+                    ]
+                  },
+                  "bevel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32
+                  },
+                  "detail": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "affects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                      "description": "Portable name. CON, PRN, AUX, NUL, COM1–9 and LPT1–9 are reserved in any case. Frame and animation names must be unique ignoring case.",
+                      "not": {
+                        "pattern": "^(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])$"
+                      }
+                    },
+                    "maxItems": 64,
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "tint": {
+                    "type": "string",
+                    "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "surfaceY": {
+                    "type": "integer",
+                    "minimum": -4096,
+                    "maximum": 4096
+                  },
+                  "refraction": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  },
+                  "period": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 60000
+                  },
+                  "paintSurface": {
+                    "type": "boolean",
+                    "description": "Extend the effect across the painted medium itself. Off by default."
+                  },
+                  "react": {
+                    "type": "boolean",
+                    "description": "Measure contact and motion of affected layers and disturb the medium."
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "description": "Surface relief and interactions keyed by layer name. Paint a medium before its affected subjects."
+        },
+        "depth": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+            "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "inFrontOf": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Draw this layer after the named layers when present together."
+              },
+              "behind": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Draw this layer before the named layers when present together."
+              },
+              "protectFrom": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Skip later paint from these layers wherever this layer is opaque."
+              },
+              "requireVisible": {
+                "type": "boolean",
+                "description": "Report missing, empty, disabled, clipped, masked or unexpectedly covered paint in each frame."
+              },
+              "allowCoverBy": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Permit intentional coverage by these named layers during a visibility check."
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "if": {
+              "required": [
+                "allowCoverBy"
+              ]
+            },
+            "then": {
+              "required": [
+                "requireVisible"
+              ],
+              "properties": {
+                "requireVisible": {
+                  "const": true
+                }
+              }
+            }
+          },
+          "description": "Layer order, visibility checks and selective masks keyed by unique layer names."
+        },
+        "stableMotion": {
+          "type": "boolean",
+          "description": "Compose fractional placement before snapping and stabilize recurring layer details across playback. Off by default."
+        },
+        "stableRims": {
+          "type": "boolean",
+          "description": "Use direction-independent line ties, round outline widths and stabilize dark painted rims before compositing. Off by default."
+        },
         "parts": {
           "type": "object",
           "maxProperties": 64,
@@ -2518,6 +3192,106 @@
         "frames"
       ],
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stableMotion": {
+                "const": true
+              }
+            },
+            "required": [
+              "stableMotion"
+            ]
+          },
+          "else": {
+            "properties": {
+              "frames": {
+                "items": {
+                  "properties": {
+                    "points": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "groups": {
+                      "additionalProperties": {
+                        "items": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "ops": {
+                      "items": {
+                        "properties": {
+                          "x": {
+                            "type": "integer"
+                          },
+                          "y": {
+                            "type": "integer"
+                          },
+                          "x2": {
+                            "type": "integer"
+                          },
+                          "y2": {
+                            "type": "integer"
+                          },
+                          "points": {
+                            "items": {
+                              "items": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "layers": {
+                      "items": {
+                        "properties": {
+                          "x": {
+                            "type": "integer"
+                          },
+                          "y": {
+                            "type": "integer"
+                          },
+                          "ops": {
+                            "items": {
+                              "properties": {
+                                "x": {
+                                  "type": "integer"
+                                },
+                                "y": {
+                                  "type": "integer"
+                                },
+                                "x2": {
+                                  "type": "integer"
+                                },
+                                "y2": {
+                                  "type": "integer"
+                                },
+                                "points": {
+                                  "items": {
+                                    "items": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "if": {
         "properties": {
           "frames": {

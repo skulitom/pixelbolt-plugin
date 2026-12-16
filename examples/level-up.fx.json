@@ -1,0 +1,352 @@
+{
+  "format": "pixelforge-fx",
+  "version": 1,
+  "name": "level-up",
+  "width": 64,
+  "height": 96,
+  "anchor": [32, 80],
+  "palette": {
+    "d": "#7c4a1e",
+    "o": "#b8742a",
+    "g": "#e0a83a",
+    "y": "#ffd84d",
+    "Y": "#fff3b0",
+    "W": "#fffef0",
+    "s": "#4a4e63"
+  },
+  "symbols": {
+    "stand-in": [
+      "....ssssssss....",
+      "...ssssssssss...",
+      "...ssssssssss...",
+      "...ssssssssss...",
+      "...ssssssssss...",
+      "...ssssssssss...",
+      "...ssssssssss...",
+      "....ssssssss....",
+      "......ssss......",
+      "...ssssssssss...",
+      "..ssssssssssss..",
+      ".sss.ssssss.sss.",
+      ".sss.ssssss.sss.",
+      ".sss.ssssss.sss.",
+      ".sss.ssssss.sss.",
+      ".ss..ssssss..ss.",
+      ".....ssssss.....",
+      ".....ssssss.....",
+      "....sss..sss....",
+      "....sss..sss....",
+      "....sss..sss....",
+      "....sss..sss....",
+      "....sss..sss....",
+      "...ssss..ssss..."
+    ],
+    "chevron-13": [
+      "......W......",
+      ".....WWW.....",
+      "....WWYWW....",
+      "...WWY.YWW...",
+      "..WWY...YWW..",
+      ".WWY.....YWW.",
+      "WWY.......YWW",
+      "yy.........yy"
+    ],
+    "chevron-11": [
+      ".....W.....",
+      "....WWW....",
+      "...WWYWW...",
+      "..WWY.YWW..",
+      ".WWY...YWW.",
+      "WWY.....YWW",
+      "yy.......yy"
+    ],
+    "chevron-9": [
+      "....W....",
+      "...WWW...",
+      "..WWyWW..",
+      ".WWy.yWW.",
+      "WWy...yWW",
+      "yy.....yy"
+    ],
+    "chevron-7": [
+      "...W...",
+      "..WWW..",
+      ".WWyWW.",
+      "WWy.yWW",
+      "yy...yy"
+    ],
+    "chevron-5": [
+      "..W..",
+      ".WYW.",
+      "WY.YW",
+      "y...y"
+    ],
+    "star-11": [
+      ".....g.....",
+      ".....y.....",
+      ".....y.....",
+      ".....Y.....",
+      "....yWy....",
+      "gyyYWWWYyyg",
+      "....yWy....",
+      ".....Y.....",
+      ".....y.....",
+      ".....y.....",
+      ".....g....."
+    ],
+    "star-9": [
+      "....g....",
+      "....y....",
+      "....Y....",
+      "...yWy...",
+      "gyYWWWYyg",
+      "...yWy...",
+      "....Y....",
+      "....y....",
+      "....g...."
+    ],
+    "star-7": [
+      "...y...",
+      "...Y...",
+      "..yYy..",
+      "yYYWYYy",
+      "..yYy..",
+      "...Y...",
+      "...y..."
+    ],
+    "star-5": [
+      "..y..",
+      "..Y..",
+      "yYWYy",
+      "..Y..",
+      "..y.."
+    ],
+    "star-3": [
+      ".Y.",
+      "YWY",
+      ".Y."
+    ],
+    "star-3y": [
+      ".y.",
+      "yYy",
+      ".y."
+    ],
+    "streak-9": [
+      "W",
+      "W",
+      "Y",
+      "Y",
+      "y",
+      "y",
+      "g",
+      "o",
+      "d"
+    ],
+    "streak-6": [
+      "W",
+      "Y",
+      "y",
+      "g",
+      "o",
+      "d"
+    ],
+    "streak-4": [
+      "Y",
+      "y",
+      "g",
+      "o"
+    ],
+    "streak-2": [
+      "g",
+      "o"
+    ],
+    "mote": ["Y"],
+    "mote-g": ["g"]
+  },
+  "effects": {
+    "level-up": {
+      "frames": 20,
+      "duration": { "from": 45, "to": 95, "ease": "in" },
+      "seed": 1,
+      "edges": ["top"],
+      "looks": {
+        "floor": { "colors": ["d", "o", "g", "y", "Y", "W"], "thresholds": [0.1, 0.2, 0.34, 0.52, 0.7, 0.9] },
+        "glow": { "colors": ["o", "g", "y"], "thresholds": [0.07, 0.18, 0.36] },
+        "core": { "colors": ["Y", "W"], "thresholds": [0.15, 0.55] }
+      },
+      "cleanup": { "corners": true, "strays": true },
+      "layers": [
+        {
+          "kind": "star",
+          "look": "floor",
+          "at": [32, 80],
+          "frames": [0, 3],
+          "points": 4,
+          "ratio": 1,
+          "radius": [22, 29],
+          "width": [2.5, 1],
+          "core": 0,
+          "squash": [1, 0.4],
+          "power": [1.5, 0.5],
+          "depth": "split"
+        },
+        {
+          "kind": "burst",
+          "look": "floor",
+          "at": [32, 80],
+          "frames": [0, 4],
+          "radius": [13, 15, 13],
+          "squash": [1, 0.4],
+          "noise": 0.25,
+          "scale": 4,
+          "power": [2.2, 1.4, 0.5],
+          "ease": "linear",
+          "depth": "split"
+        },
+        {
+          "kind": "ring",
+          "look": "floor",
+          "at": [32, 80],
+          "frames": [1, 12],
+          "radius": [8, 29],
+          "width": [6, 5, 3.5],
+          "squash": [1, 0.4],
+          "noise": [0.1, 0.3, 0.6, 0.95],
+          "scale": 5,
+          "power": [1.8, 1.5, 1.2, 0.9, 0.55, 0.3],
+          "depth": "split"
+        },
+        {
+          "kind": "ring",
+          "look": "floor",
+          "at": [32, 80],
+          "frames": [5, 13],
+          "radius": [5, 19],
+          "width": [3, 2.5, 2],
+          "squash": [1, 0.4],
+          "noise": [0.1, 0.4, 0.95],
+          "scale": 5,
+          "power": [1.3, 1, 0.6, 0.3],
+          "depth": "split"
+        },
+        {
+          "kind": "beam",
+          "look": "glow",
+          "at": [32, 80],
+          "to": [32, -24],
+          "frames": [1, 11],
+          "width": [10, 24, 22, 22, 15, 8, 3, 0],
+          "reveal": 0.4,
+          "wobble": 0,
+          "squash": [1, 0.4],
+          "ease": "linear",
+          "depth": "split",
+          "cue": "rise"
+        },
+        {
+          "kind": "beam",
+          "look": "core",
+          "at": [32, 80],
+          "to": [32, -24],
+          "frames": [1, 11],
+          "width": [5, 12, 11, 11, 7.5, 4, 1.5, 0],
+          "reveal": 0.4,
+          "wobble": 0.18,
+          "wavelength": 16,
+          "waves": 4,
+          "squash": [1, 0.4],
+          "ease": "linear",
+          "depth": "split"
+        }
+      ],
+      "emitters": [
+        {
+          "name": "streaks-left",
+          "at": [15, 78],
+          "area": [10, 10],
+          "rate": [0.8, 1, 0.9, 0.4, 0],
+          "start": 1,
+          "end": 9,
+          "angle": [270, 270],
+          "speed": [4.5, 7],
+          "drag": 0.05,
+          "life": [5, 7],
+          "depth": "split",
+          "shapes": [
+            ["streak-9", "streak-9", "streak-6", "streak-6", "streak-4", "streak-2"],
+            ["streak-6", "streak-6", "streak-4", "streak-2"]
+          ]
+        },
+        {
+          "name": "streaks-right",
+          "at": [49, 78],
+          "area": [10, 10],
+          "rate": [0.8, 1, 0.9, 0.4, 0],
+          "start": 1,
+          "end": 9,
+          "angle": [270, 270],
+          "speed": [4.5, 7],
+          "drag": 0.05,
+          "life": [5, 7],
+          "depth": "split",
+          "shapes": [
+            ["streak-9", "streak-9", "streak-6", "streak-6", "streak-4", "streak-2"],
+            ["streak-6", "streak-6", "streak-4", "streak-2"]
+          ]
+        },
+        {
+          "name": "arrows",
+          "at": [32, 51],
+          "rate": 0.5,
+          "start": 7,
+          "end": 13,
+          "angle": [270, 270],
+          "speed": [7, 7],
+          "drag": 0.03,
+          "life": [7, 7],
+          "shapes": [["chevron-13", "chevron-13", "chevron-13", "chevron-11", "chevron-9", "chevron-7", "chevron-5"]],
+          "tint": [{}, {}, {}, {}, {}, { "W": "Y" }, { "W": "Y", "Y": "y", "y": "g" }]
+        },
+        {
+          "name": "stars-left",
+          "path": [[15, 70], [8, 62], [17, 55], [9, 47], [18, 40], [10, 32], [17, 24], [10, 16]],
+          "area": [2, 2],
+          "rate": 1,
+          "start": 6,
+          "end": 13,
+          "angle": [268, 272],
+          "speed": [0.5, 1.5],
+          "drag": 0.03,
+          "life": [6, 7],
+          "depth": "split",
+          "shapes": [
+            ["star-3", "star-7", "star-11", "star-11", "star-9", "star-7", "star-5", "star-3y"],
+            ["star-3", "star-5", "star-9", "star-9", "star-7", "star-5", "star-3y"],
+            ["star-3", "star-5", "star-7", "star-7", "star-5", "star-3y"],
+            ["mote", "star-3", "star-5", "star-5", "star-3y", "mote-g"]
+          ]
+        },
+        {
+          "name": "stars-right",
+          "path": [[55, 66], [46, 59], [54, 51], [45, 44], [53, 36], [46, 28], [54, 21], [47, 13]],
+          "area": [2, 2],
+          "rate": 1,
+          "start": 6,
+          "end": 13,
+          "angle": [268, 272],
+          "speed": [0.5, 1.5],
+          "drag": 0.03,
+          "life": [6, 7],
+          "depth": "split",
+          "shapes": [
+            ["star-3", "star-7", "star-11", "star-11", "star-9", "star-7", "star-5", "star-3y"],
+            ["star-3", "star-5", "star-9", "star-9", "star-7", "star-5", "star-3y"],
+            ["star-3", "star-5", "star-7", "star-7", "star-5", "star-3y"],
+            ["mote", "star-3", "star-5", "star-5", "star-3y", "mote-g"]
+          ]
+        },
+        { "name": "stand-in", "sprite": { "symbol": "stand-in", "draw": true }, "at": [24, 56], "depth": "between" }
+      ]
+    }
+  }
+}

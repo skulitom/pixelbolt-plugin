@@ -3,6 +3,30 @@ import { fail, isObject } from '/core.js';
 
 export const $ = id => document.getElementById(id);
 
+// A CSS pixel can span a fractional number of screen pixels. Fit may shrink an oversized
+// review, but every enlargement has one whole device-pixel pitch, even at browser zoom.
+export function screenZoom(zoom, fit = false) {
+  if (zoom < 1) return zoom;
+  const ratio = window.devicePixelRatio || 1;
+  return Math.max(1, (fit ? Math.floor : Math.round)(zoom * ratio)) / ratio;
+}
+
+// Start at a whole CSS coordinate and scale the complete element, including its guides. Giving
+// layout a fractional CSS width instead lets the browser round the last column independently.
+export function alignScreen(element, zoom, display) {
+  const style = element.style;
+  style.left = style.top = style.transform = '';
+  if (zoom < 1 || Number.isInteger(window.devicePixelRatio || 1)) return;
+  if (getComputedStyle(element).position === 'static') style.position = 'relative';
+  // Quarter-step display ratios share an integer origin every four CSS pixels.
+  // Align in document coordinates so scrolling cannot change the raster phase.
+  const rect = element.getBoundingClientRect(), x = rect.x + window.scrollX, y = rect.y + window.scrollY;
+  style.left = (Math.round(x / 4) * 4 - x) + 'px';
+  style.top = (Math.round(y / 4) * 4 - y) + 'px';
+  style.transformOrigin = '0 0';
+  style.transform = 'scale(' + (display / zoom) + ')';
+}
+
 let toastTimer;
 export function toast(message) { $('toast').textContent = message; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000); }
 

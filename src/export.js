@@ -1,5 +1,7 @@
-import { renderProject, buildAtlas, scalePixels, PixelError, isObject, animationFps, namesAnimations, exportsStill, exportAtlas, stillTileSet, largestScale } from './core.js';
-import { encodePNG, encodeAPNG, crc32 } from './png.js';
+// Build deterministic sprite bundles and write their members together. Every animation reuses its frames' PNG streams.
+import { renderProject, buildAtlas, scalePixels, displayPixels, displayScale, PixelError, isObject, animationFps, namesAnimations, exportsStill, exportAtlas, stillTileSet, largestScale } from './core.js';
+import { normalProject } from './materials.js';
+import { encodePNG, pngFrameEncoder, animationFromPNGFrames, crc32 } from './png.js';
 import { readFile, readdir, mkdir, access, rmdir, stat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { writeFailure, writeFileGroup } from './write-group.js';
@@ -7,6 +9,9 @@ import { embedRecipe, recipeKind } from './share.js';
 import { spriteFrames, tileSets, canvasTexture, normalsYUp } from './godot.js';
 import { tiledTileset } from './tiled.js';
 import { autotileFrames } from './autotile.js';
+import { createHash } from 'node:crypto';
+import { clipTrack } from './clip-track.js';
+import { pixelWidth } from './review-player.js';
 
 const json = value => JSON.stringify(value, null, 2) + '\n';
 // Compact, deterministic JSON for generated recipes: any object or array that fits within `width` columns stays on one
@@ -62,8 +67,13 @@ export function generateCSS(project, atlas) {
 // makes one). Its sheet is written beside the colour sheet on the same grid, as authored (+Y down) and with green
 // flipped as Godot and Unity read a normal map, with a Godot CanvasTexture pairing the two that the SpriteFrames then
 // draws through, so an AnimatedSprite2D with it takes light from Light2D nodes.
-export async function createBundle(spec, { normal } = {}) {
-  const project = renderProject(spec);
+export async function createBundle(spec, { normal, plain = false, origins, motionTrack, paper2d = false, emissive } = {}) {
+  if (typeof plain !== 'boolean') throw new PixelError('plain','expected true or false');
+  if (plain && normal !== undefined) throw new PixelError('plain','choose plain export or a normal pass');
+  if (typeof paper2d !== 'boolean') throw new PixelError('paper2d','expected true or false');
+  if (emissive !== undefined && (!paper2d || plain))
+    throw new PixelError('emissive','supply paper2d and a normal map before emission in slot 1');
+  const project = renderProject(spec, { normals: !plain && normal === undefined }, origins);
   const { width, height, sheet, frames, name } = project;
   const atlas = buildAtlas(project);
   const tiles = godotTiles(spec, project, atlas);
@@ -89,12 +99,24 @@ export async function createBundle(spec, { normal } = {}) {
   const files = new Map();
   files.set(`${name}.png`, encodePNG(atlas.data, atlas.width, atlas.height));
   files.set(`${name}.atlas.json`, Buffer.from(json(atlas.metadata)));
+  if (motionTrack !== undefined) {
+    const track = clipTrack(project, motionTrack);
+    if (track.fallback) project.warnings.push('motionTrack uses time: ' + track.fallback.join(', '));
+    track.binding = { source: digest(JSON.stringify([1, spec, motionTrack])) };
+    writeTrack(files, name, track);
+    files.set('clip-player.js', await readFile(new URL('./clip-player.js', import.meta.url)));
+  }
   if (tiles) files.set(`${name}.tileset.tres`, Buffer.from(tiles.text));
   if (tiles?.tiled) files.set(`${name}.tsx`, Buffer.from(tiles.tiled));
-  if (normal !== undefined) {
+  // Preserve the two-file PNG + SpriteFrames path. A generated pass
+  // gets its own lit resource. Authored passes keep their existing binding.
+  const litName = normal === undefined ? name+'.lit.tres' : name+'.tres';
+  const godot = still ? null : spriteFrames(atlas.metadata, normal !== undefined ? { image: `${name}.canvas.tres` } : {});
+  if (godot) files.set(`${name}.tres`, Buffer.from(godot.text));
+  if (!plain) {
     // Rendered for its frames only: the sheet it would pack by itself is never written (a normal pass with a flat
     // background fills every frame, and its own trimmed atlas was refused at a scale the colour sheet holds).
-    const pass = renderProject({ ...normal, sheet: { ...(isObject(spec.sheet) ? spec.sheet : {}), trim: false, scale: 1 } });
+    const pass = normal === undefined ? normalProject(project) : renderProject({ ...normal, sheet: { ...(isObject(spec.sheet) ? spec.sheet : {}), trim: false, scale: 1 } });
     const differs = pass.width !== width || pass.height !== height ? `it is ${pass.width}×${pass.height} and the colour recipe ${width}×${height}` : pass.frames.length !== frames.length ? `it has ${pass.frames.length} frames and the colour recipe ${frames.length}` : pass.frames.find((frame, i) => frame.name !== frames[i].name);
     if (differs) throw new PixelError('normal', `a normal pass shares the colour recipe's size and frames: ${typeof differs === 'string' ? differs : `its frame "${differs.name}" is "${frames[pass.frames.indexOf(differs)].name}" in the colour recipe`}. Derive it from this recipe with a pixelforge-normals source`);
     // The normal sheet is drawn on the colour sheet's own cells, so the atlas and the SpriteFrames read both sheets at
@@ -118,34 +140,74 @@ export async function createBundle(spec, { normal } = {}) {
     files.set(`${name}.normal_y_up.png`, encodePNG(normalsYUp(lit.data), lit.width, lit.height));
     files.set(`${name}.canvas.tres`, Buffer.from(canvasTexture({ diffuse: `${name}.png`, normal: `${name}.normal_y_up.png` })));
   }
-  const godot = still ? null : spriteFrames(atlas.metadata, normal !== undefined ? { image: `${name}.canvas.tres` } : {});
-  if (godot) files.set(`${name}.tres`, Buffer.from(godot.text));
+  if (paper2d) {
+    if (still) throw new PixelError('paper2d','choose an animated sprite sheet');
+    if (emissive !== undefined) {
+      if (sheet.trim) throw new PixelError('emissive','set sheet.trim to false so every pass has a full, independent frame');
+      const glow = renderProject({ ...emissive, sheet: { scale:1, trim:false } });
+      if (glow.width !== width || glow.height !== height || glow.frames.length !== frames.length ||
+          glow.frames.some((f,i) => f.name !== frames[i].name))
+        throw new PixelError('emissive','match the colour canvas and ordered frame names');
+      const aligned = buildAtlas({ ...glow, sheet });
+      files.set(name + '.emissive.png', encodePNG(aligned.data, aligned.width, aligned.height));
+    }
+    files.set('pixelbolt_paper2d.py', await readFile(new URL('./pixelbolt_paper2d.py', import.meta.url)));
+    writePaper(files,name);
+  }
+  if (godot && !plain && normal === undefined) {
+    files.set(litName, Buffer.from(spriteFrames(atlas.metadata, { image:name+'.canvas.tres' }).text));
+  }
   // Frame times Godot holds as fractions play within a ten-millionth of their length: a fact for whoever opens the
   // .tres, written in README.txt and kept in `notes`, not a warning for every reply to carry.
   const notes = [];
   if (godot?.approximate.length) notes.push(`${name}.tres: the frame times of ${godot.approximate.length === 1 ? 'animation' : 'animations'} ${godot.approximate.slice(0, 8).join(', ')}${godot.approximate.length > 8 ? ', …' : ''} share no step of 9 ms or more, so Godot gets fractional frame durations, kept as 32-bit floats: each frame plays within a ten-millionth of its length. Frame times in multiples of 10 ms are exact.`);
   files.set(`${name}.pixel.json`, Buffer.from(json(spec)));
   if (!still) files.set(`${name}.css`, Buffer.from(generateCSS(project, atlas)));
-  const scaledFrames = frames.map(f => ({ ...f, data: scalePixels(f.data, width, height, sheet.scale) }));
-  for (const frame of scaledFrames) files.set(`frames/${frame.name}.png`, encodePNG(frame.data, width * sheet.scale, height * sheet.scale));
+  const frameWidth = width * sheet.scale, frameHeight = height * sheet.scale;
+  const encodeFrame = pngFrameEncoder(frameWidth, frameHeight);
+  const encoded = frames.map(frame => {
+    const data = sheet.scale === 1 ? frame.data : scalePixels(frame.data, width, height, sheet.scale);
+    const { bytes, compressed } = encodeFrame(data);
+    files.set(`frames/${frame.name}.png`, bytes);
+    return { name: frame.name, duration: frame.duration, compressed };
+  });
   // Browsers play an animation frame of 10 ms or less at 100 ms, ten times too slow, so the APNGs give such frames
   // 11 ms, the shortest that plays as written. The atlas, CSS and Canvas player keep the exact durations.
   const raised = new Set();
-  if (!still) for (const [key, anim] of Object.entries(project.animations)) files.set(`animations/${key}.png`, encodeAPNG(anim.frames.map(i => {
-    const frame = scaledFrames[i];
+  if (!still) for (const [key, anim] of Object.entries(project.animations)) files.set(`animations/${key}.png`, animationFromPNGFrames(anim.frames.map(i => {
+    const frame = encoded[i];
     if (frame.duration > 10) return frame;
     raised.add(frame.name);
     return { ...frame, duration: 11 };
-  }), width * sheet.scale, height * sheet.scale, anim.loop));
+  }), frameWidth, frameHeight, anim.loop));
   if (raised.size) project.warnings.push(`${raised.size} frame${raised.size === 1 ? '' : 's'} of 10 ms or less (${[...raised].slice(0, 8).join(', ')}${raised.size > 8 ? ', …' : ''}) last 11 ms in the animated PNGs: browsers play such short frames at 100 ms. The atlas, CSS and player keep the exact durations.`);
   if (!still) files.set('player.js', await readFile(new URL('./runtime.js', import.meta.url)));
-  files.set('preview.html', Buffer.from(still ? sheetHTML(project, Boolean(tiles)) : previewHTML(project)));
-  const lit = normal === undefined ? '' : `\n${name}.normal.png: the normal pass on the same grid, +Y down as Pixelbolt draws it\n${name}.normal_y_up.png: the same with green flipped, as Godot and Unity read a normal map\n${name}.canvas.tres: a Godot 4 CanvasTexture of ${name}.png and ${name}.normal_y_up.png; ${still ? `a Sprite2D takes ${name}.canvas.tres as its texture and is shaded by PointLight2D and DirectionalLight2D nodes. Keep the three files together` : `${name}.tres draws through it, so an AnimatedSprite2D with ${name}.tres is shaded by PointLight2D and DirectionalLight2D nodes, and a Sprite2D takes ${name}.canvas.tres as its texture. Keep the four files together`}\n`;
+  // Game assets always use the requested sheet grid, including trimmed or
+  // paired material passes. Embed a separate screen render for playback.
+  const views = new Map();
+  const pitch = still ? 1 : displayScale(project, animationPixels / (frameWidth * frameHeight));
+  if (pitch > 1) {
+    const screen = pngFrameEncoder(width * pitch, height * pitch);
+    const seen = new Map();
+    for (const [key, anim] of Object.entries(project.animations)) {
+      const played = anim.frames.map(i => {
+        if (!seen.has(i)) {
+          const { data, duration } = frames[i];
+          const { compressed } = screen(displayPixels(data, width, height, pitch));
+          seen.set(i, { duration: Math.max(11, duration), compressed });
+        }
+        return seen.get(i);
+      });
+      views.set(key, 'data:image/png;base64,' + animationFromPNGFrames(played, width * pitch, height * pitch, anim.loop).toString('base64'));
+    }
+  }
+  files.set('preview.html', Buffer.from(still ? sheetHTML(project, Boolean(tiles)) : previewHTML(project, views, pitch)));
+  const lit = plain ? '' : `\n${name}.normal.png: the normal pass on the same grid, +Y down as Pixelbolt draws it\n${name}.normal_y_up.png: the same with green flipped, as Godot and Unity read a normal map\n${name}.canvas.tres: a Godot 4 CanvasTexture of ${name}.png and ${name}.normal_y_up.png; ${still ? `a Sprite2D takes ${name}.canvas.tres as its texture and is shaded by PointLight2D and DirectionalLight2D nodes. Keep the three files together` : `${litName} draws through it, so an AnimatedSprite2D with ${litName} is shaded by PointLight2D and DirectionalLight2D nodes, and a Sprite2D takes ${name}.canvas.tres as its texture. Keep the four files together`}\n`;
   // The sheet is called transparent only when it holds a pixel that is not fully opaque.
   let kind = 'opaque RGBA';
   for (let i = 3; i < atlas.data.length; i += 4) if (atlas.data[i] !== 255) { kind = 'transparent RGBA'; break; }
   const phaser = `\nPhaser: in preload(), this.load.atlas('${name}', '${name}.png', '${name}.atlas.json');\nIn create(), this.add.sprite(0, 0, '${name}', '${project.frames[0].name}');\n`;
-  files.set('README.txt', Buffer.from((tiles ? tilesetReadme(project, tiles, still, kind) : still ? stillsReadme(project, kind) : spriteReadme(project, kind)) + phaser + (still ? '' : timingText(project)) + lit + notes.map(note => `\nGodot: ${note}\n`).join('')));
+  files.set('README.txt', Buffer.from((tiles ? tilesetReadme(project, tiles, still, kind) : still ? stillsReadme(project, kind) : spriteReadme(project, kind)) + phaser + lit + (still ? '' : timingText(project)) + notes.map(note => `\nGodot: ${note}\n`).join('')));
   // A forced export over an earlier export of this recipe removes the frame and animation PNGs that export's atlas
   // lists and this one no longer has. Another recipe's export in the same folder keeps its PNGs, and so does a PNG
   // put in frames/ by hand.
@@ -158,12 +220,42 @@ export async function createBundle(spec, { normal } = {}) {
 // sprite's in the folder, so it goes only when no other export is there. A normal pass's CanvasTexture and normal maps
 // are never removed: a TileSet, SpriteFrames or scene an editor saved, which stays, may draw through them, and left
 // behind they are files nothing this export writes names.
+const digest = data => createHash('sha256').update(data).digest('hex');
+function writePaper(files,name) {
+  const layers = ['.atlas.json','.png','.normal.png','.emissive.png'].map(ext=>name+ext).filter(f=>files.has(f));
+  const hashes = Object.fromEntries(layers.map(f=>[f,digest(files.get(f))]));
+  files.set(name+'.paper2d.json',Buffer.from(json({ version:1, atlas:layers[0], hashes, slots:layers.slice(2),
+    normal:'RGB +X right, +Y down, +Z toward camera', emission:'sRGB, straight alpha', geometry:'colour' })));
+}
+function writeTrack(files, name, track) {
+  track.binding.atlas = digest(files.get(name + '.atlas.json'));
+  track.binding.sheet = digest(files.get(name + '.png'));
+  const bytes = Buffer.from(json(track));
+  if (bytes.length > 8388608) throw new PixelError('motionTrack', 'over 8 MiB of occurrences and markers');
+  files.set(name + '.motion.json', bytes);
+  files.set(name + '.motion.sha256', Buffer.from(digest(bytes) + '\n'));
+}
+
+// Rebuild from the known inputs. Identical frame pixels alone cannot
+// authorize a contact list, animation reorder or changed travel settings.
+export function verifyMotionTrack(files, spec, settings) {
+  const name = spec.name, project = renderProject(spec), desired = clipTrack(project, settings);
+  const copy = new Map(files);
+  writeTrack(copy, name, { ...desired, binding: { source: digest(JSON.stringify([1, spec, settings])) } });
+  for (const ext of ['.motion.json', '.motion.sha256']) {
+    if (!files.has(name + ext) || !copy.get(name + ext).equals(files.get(name + ext)))
+      throw new PixelError('motionTrack', 'stale or altered motion delivery');
+  }
+  return JSON.parse(copy.get(name + '.motion.json'));
+}
+
 const bundleResources = name => {
   const sheet = image => `\n[ext_resource type="Texture2D" path="${image}" id="1_sheet"]\n`, tileset = /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<tileset version="[\d.]+" name="([^"]*)" /;
   return [
     { file: `${name}.tileset.tres`, wrote: text => text.startsWith('[gd_resource type="TileSet" format=3]\n') && text.includes(sheet(`${name}.png`)) },
     { file: `${name}.tsx`, wrote: text => tileset.exec(text)?.[1] === name && text.includes(`\n <image source="${name}.png" `) && !text.includes('tiledversion=') },
     { file: `${name}.tres`, wrote: text => text.startsWith('[gd_resource type="SpriteFrames" format=3]\n') && (text.includes(sheet(`${name}.png`)) || text.includes(sheet(`${name}.canvas.tres`))) },
+    { file: `${name}.lit.tres`, wrote: text => text.startsWith('[gd_resource type="SpriteFrames" format=3]\n') && text.includes(sheet(`${name}.canvas.tres`)) },
     { file: `${name}.css`, wrote: text => text.startsWith('/* Pixelbolt: ') && text.includes(`\n.pf-${name} {\n`) },
     { file: 'player.js', shared: true, wrote: async text => text === await readFile(new URL('./runtime.js', import.meta.url), 'utf8') }
   ];
@@ -286,14 +378,31 @@ const popcount = mask => { let bits = 0; for (let m = mask; m; m &= m - 1) bits+
 // The frame and animation PNGs an export wrote, as its atlas metadata names them. Anything else lists nothing.
 const keysOf = value => (value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : []);
 const atlasFiles = metadata => [...keysOf(metadata?.frames).map(frame => `frames/${frame}.png`), ...keysOf(metadata?.animations).map(key => `animations/${key}.png`)];
+// Keep the PNG's native grid when a preview opens directly from disk.
+function previewFit(width, zoom) {
+  return `<script>
+${pixelWidth.toString()}
+function fit() {
+  for (const img of document.images) {
+    const native = ${width} || img.naturalWidth;
+    if (!native) continue;
+    const room = document.body.clientWidth - 48;
+    img.style.width = pixelWidth(native, ${zoom}, room, window.devicePixelRatio || 1) + 'px';
+  }
+}
+window.addEventListener('resize', fit);
+window.addEventListener('load', fit);
+fit();
+</script>`;
+}
 // The preview of stills or a still tile set (`tiles`): the sheet, enlarged.
 function sheetHTML(project, tiles) {
   const { name, width, sheet } = project, zoom = Math.max(1, Math.min(4, Math.floor(1024 / (sheet.columns * (width + sheet.padding * 2) * sheet.scale))));
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${name} · Pixelbolt</title><style>body{font:16px system-ui;background:#17191d;color:#e6e7eb;margin:48px}figure{margin:0;padding:24px;background:#252930;border-radius:12px;display:inline-block;max-width:100%;overflow:auto}img{zoom:${zoom};image-rendering:pixelated}a{color:#c4b9f3}</style><h1>${name}</h1><p>${tiles ? 'Tile sheet with' : 'Sheet of'} ${project.frames.length} ${tiles ? 'tiles' : 'stills'}.</p><figure><img src="${name}.png" alt="${name} ${tiles ? 'tile ' : ''}sheet"></figure><p>${tiles ? `<a href="${name}.tileset.tres">Godot TileSet</a> · ` : ''}<a href="${name}.atlas.json">Atlas metadata</a> · <a href="${name}.pixel.json">Editable source</a></p></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${name} · Pixelbolt</title><style>body{font:16px system-ui;background:#17191d;color:#e6e7eb;margin:48px}figure{margin:0;padding:24px;background:#252930;border-radius:12px;display:inline-block;max-width:100%;box-sizing:border-box;overflow:auto}img{image-rendering:pixelated}a{color:#c4b9f3}</style><h1>${name}</h1><p>${tiles ? 'Tile sheet with' : 'Sheet of'} ${project.frames.length} ${tiles ? 'tiles' : 'stills'}.</p><figure><img src="${name}.png" alt="${name} ${tiles ? 'tile ' : ''}sheet"></figure><p>${tiles ? `<a href="${name}.tileset.tres">Godot TileSet</a> · ` : ''}<a href="${name}.atlas.json">Atlas metadata</a> · <a href="${name}.pixel.json">Editable source</a></p>${previewFit(0, zoom)}</html>`;
 }
-function previewHTML(project) {
-  const { name, animations } = project;
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${name} · Pixelbolt</title><link rel="stylesheet" href="${name}.css"><style>body{font:16px system-ui;background:#17191d;color:#e6e7eb;margin:48px}main{display:flex;gap:32px;flex-wrap:wrap}figure{margin:0;padding:24px;background:#252930;border-radius:12px;max-width:100%;box-sizing:border-box}img{width:${project.width * Math.min(8, Math.max(1, Math.floor(256 / project.width)))}px;max-width:100%;image-rendering:pixelated}figcaption{margin-top:20px}a{color:#c4b9f3}</style><h1>${name}</h1><p>Animated PNGs. Original frame timing and transparency are preserved.</p><main>${Object.keys(animations).map(key => `<figure><img src="animations/${key}.png" alt="${key} animation"><figcaption>${key}</figcaption></figure>`).join('')}</main><p><a href="${name}.png">Sprite sheet</a> · <a href="${name}.atlas.json">Atlas metadata</a> · <a href="${name}.pixel.json">Editable source</a></p></html>`;
+function previewHTML(project, views, pitch) {
+  const { name, animations } = project, zoom = views.size ? pitch : Math.min(8, Math.max(1, Math.floor(256 / project.width)));
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${name} · Pixelbolt</title><link rel="stylesheet" href="${name}.css"><style>body{font:16px system-ui;background:#17191d;color:#e6e7eb;margin:48px}main{display:flex;gap:32px;flex-wrap:wrap}figure{margin:0;padding:24px;background:#252930;border-radius:12px;max-width:100%;box-sizing:border-box;overflow:auto}img{width:${project.width * zoom}px;image-rendering:pixelated}figcaption{margin-top:20px}a{color:#c4b9f3}</style><h1>${name}</h1><p>Animated PNGs. Original frame timing and transparency are preserved.</p><main>${Object.keys(animations).map(key => `<figure><img src="${views.get(key) ?? `animations/${key}.png`}" alt="${key} animation"><figcaption>${key}</figcaption></figure>`).join('')}</main><p><a href="${name}.png">Sprite sheet</a> · <a href="${name}.atlas.json">Atlas metadata</a> · <a href="${name}.pixel.json">Editable source</a></p>${previewFit(project.width, zoom)}</html>`;
 }
 
 // Store-mode ZIP keeps the already-compressed PNGs intact and needs no dependency.
@@ -335,6 +444,10 @@ export async function embedBundleRecipe(bundle, recipe, version) {
     if (!embedded.has(bytes)) embedded.set(bytes, await embedRecipe(bytes, recipe, version));
     bundle.files.set(name, embedded.get(bytes));
   }
+  const key = bundle.project?.name;
+  if (key && bundle.files.has(key + '.motion.json'))
+    writeTrack(bundle.files, key, JSON.parse(bundle.files.get(key + '.motion.json')));
+  if (key && bundle.files.has(key + '.paper2d.json')) writePaper(bundle.files,key);
 }
 // Windows and macOS file systems ignore case by default, so `Hero.pixel.json` and `hero.pixel.json` are one file there.
 const folded = process.platform === 'win32' || process.platform === 'darwin';

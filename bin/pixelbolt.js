@@ -753,6 +753,8 @@ try {
     } else if (['compile', 'autotile', 'overlay', 'import'].includes(command)) {
       if (!options.out || !/\.json$/i.test(options.out)) throw new Error(`${command} requires --out <new.json>`);
       let value, metadata, input, warnings, preview, testMap, tilemap, margins, kept, recolored, made, notes, compiledRecipe;
+      // The palette file import --colors read, guarded with its other inputs below.
+      let coloursFile;
       if (command === 'compile' || command === 'autotile') {
         input = await readResolved(positional[0]);
         if (options.metadata && !/\.json$/i.test(options.metadata)) throw new Error('--metadata must name a .json file');
@@ -790,6 +792,7 @@ try {
           const listed = value.split(',').map(item => item.trim());
           if (value.trim() === '' || !Number.isNaN(Number(value))) return Number(value);
           if (listed.every(item => /^(?:#?[0-9a-f]{6}|#[0-9a-f]{3})$/i.test(item))) return listed.map(item => item.startsWith('#') ? item : `#${item}`);
+          coloursFile = value;
           const loaded = await readProject(value, '--colors', 'a palette: a JSON list of colours, a map of names to colours, or a recipe');
           return Array.isArray(loaded) ? loaded : Object.values(isObject(loaded?.palette) ? loaded.palette : isObject(loaded) ? loaded : {}).filter(colour => typeof colour === 'string');
         };
@@ -817,7 +820,7 @@ try {
       if (options.preview !== undefined && !/\.png$/i.test(options.preview)) throw new Error('--preview must name a new .png file');
       if (options.preview !== undefined && !preview) throw new Error(`--preview draws an autotile set over a test map; this source is not an autotile set. Compile without it, then look at the frames with pixelbolt inspect ${shown(path.resolve(options.out))} --out <sheet.png>`);
       // Generated files use compact formatting: one line per frame, operation or short grid when it fits.
-      const reads = command === 'import' ? filesRead(positional[0], options.atlas, options.cutout) : [...inputsOf(input), ...filesRead(options.changes, options.selections)];
+      const reads = command === 'import' ? filesRead(positional[0], options.atlas, options.cutout, coloursFile) : [...inputsOf(input), ...filesRead(options.changes, options.selections)];
       const resultKey = command === 'import' && options.cutout !== undefined ? 'source' : 'recipe';
       const written = await writeOutputs({ [resultKey]: [options.out, formatJSON(value), '--out'], ...(options.metadata && { metadata: [options.metadata, formatJSON(metadata), '--metadata'] }), ...(testMap && { preview: [options.preview, encodePNG(testMap.sheet.data, testMap.sheet.width, testMap.sheet.height), '--preview'] }) }, options.force, reads);
       // The metadata goes to a file or nowhere: a rig's runs to a hundred kilobytes, which no reply should carry. The

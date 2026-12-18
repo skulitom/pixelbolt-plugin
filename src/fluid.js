@@ -426,6 +426,10 @@ function simulate(effect, context, puffs, spray) {
   // A loop warms up for whole cycles under its periodic forcing, keeps the fields of the last cycle's closing frames,
   // and blends its own closing frames toward them: the last frame then flows into frame 0 as that cycle's did.
   const begin = effect.warmup * frames, total = simulatedFrames(effect), blend = effect.blend;
+  // How high the fluid's own drawing reaches (before sparks, bodies and light) on each frame of the last warm-up cycle
+  // and of the recorded one, which includes its seam blend as the recipe does: a loop warmed up too briefly still rises.
+  const reach = loop && effect.warmup ? [[], []] : null;
+  const measureReach = (grid, tops) => { let c = 0; while (c < N && !grid[c]) c++; tops.push(Math.floor(c / width)); };
   // A loop draws the bubbles born in its recorded cycle only (a boil's, and those of emitters, whitewater and air pockets
   // that push the water, see pushesWater), on every frame they live, wrapped round to frame 0 as sparks are; those born
   // in its warm-up still carry their vapour and lift the water, unseen. Once none of its own is left, and no spark's tail
@@ -468,7 +472,8 @@ function simulate(effect, context, puffs, spray) {
       // The warm-up is drawn too, unseen, so the drawing's memory of each pixel's bands (see renderFields) runs on into
       // frame 0 as it runs through the cycle; the memories of its last blend + 1 frames are kept for the seam (handBack).
       if (crowd && state.wake) run.view.wakes = { fluid: state.fluid, left: state.wake.left };
-      drawFrame(run, width, height);
+      const grid = drawFrame(run, width, height);
+      if (reach && out >= -frames) measureReach(grid, reach[0]);
       if (out >= -blend - 1) seam[out + blend + 1] = run.hold.prev;
       onward();
       continue;
@@ -514,6 +519,7 @@ function simulate(effect, context, puffs, spray) {
     }
     if (effect.electric) { const plasma = liquid ? run.vapourBase : base; for (let c = 0; c < N; c++) { if (plasma[4][c] > peak.ionization) peak.ionization = plasma[4][c]; if (plasma[5][c] > peak.current) peak.current = plasma[5][c]; } }
     chars[frame] = drawFrame(run, width, height);
+    if (reach) measureReach(chars[frame], reach[1]);
     figures[frame] = measureFrame(chars[frame], base, run.view.solid, width, height, liquid ? state.n : null);
     if (state.heat) Object.assign(figures[frame], heatAmounts(run));
     layouts[frame] = run.layout;
@@ -556,7 +562,7 @@ function simulate(effect, context, puffs, spray) {
   const { totals } = run;
   return {
     ...(crowd && bodiesFigures(crowd, hitsAt, effect, begin)),
-    output, steps: ran * effect.substeps, peak: { density: round(peak.density), ...(!liquid && { temperature: round(peak.temperature) }), speed: round(peak.speed), ...(effect.electric && { ionization: round(peak.ionization), current: round(peak.current) }) },
+    output, reach, steps: ran * effect.substeps, peak: { density: round(peak.density), ...(!liquid && { temperature: round(peak.temperature) }), speed: round(peak.speed), ...(effect.electric && { ionization: round(peak.ionization), current: round(peak.current) }) },
     ...(liquid && { particles: run.maxParticles }), sparks: { spawned: totals.spawned, maxAlive: totals.maxAlive }, figures: columns(figures)
   };
 }
@@ -649,7 +655,7 @@ export function compileFluid(source, { puffs, recordSpray = false } = {}) {
   const spray = boolean(recordSpray, 'recordSpray') ? [] : undefined;
   if ((puffs !== undefined || spray) && Object.keys(source?.effects ?? {}).length !== 1)
     fail('fluid.effects', 'choose a single field for recording or replay');
-  const metadata = { format: 'pixelforge-fluid-metadata', version: 1, effects: {} }, warnings = [];
+  const metadata = { format: 'pixelforge-fluid-metadata', version: 1, effects: {} }, warnings = [], warmups = [];
   let work = 0;
   const recipe = buildRecipe(source, (name, effect, context) => {
     // Bounded work, checked before each effect is simulated: about one update per cell per pressure sweep, per step,
@@ -659,6 +665,7 @@ export function compileFluid(source, { puffs, recordSpray = false } = {}) {
     if (spray && (effect.loop || !effect.liquid)) fail('recordSpray', 'choose one non-looping liquid');
     const run = simulate(effect, context, puffs === undefined ? undefined : readPuffs(puffs, effect, context), spray);
     const effectWarnings = [...effect.warnings, ...(run.notes ?? [])];
+    if (run.reach) warmups.push({ name, effect, context, reach: run.reach });
     if (effect.shine && run.peak[effect.shine.name] < effect.shine.from) effectWarnings.push(`${context.path}.shine.from is ${effect.shine.from}, above the most ${effect.shine.name} the gas reaches (${run.peak[effect.shine.name]}), so nothing shines: lower it`);
     // A gas one-shot whose emitters have all stopped is meant to clear: what it still draws on its last frame is cut
     // off where a game ends it, unless the source says it stays. (One still fed at the end, by an emitter, a hot
@@ -673,6 +680,20 @@ export function compileFluid(source, { puffs, recordSpray = false } = {}) {
     };
     return run.output.map(frame => frame.ops);
   });
+  // A loop still rising when its warm-up ends: most of its frames reach higher than any frame of the cycle before, its
+  // top by the larger of 2 rows and a sixteenth of the canvas, and most don't touch the top edge yet (a flame's tips or
+  // an arc's flicker don't). Each suggestion fits what the whole source's work leaves; two growing effects share that.
+  for (const { name, effect, context, reach: [before, after] } of warmups) {
+    const top = Math.min(...before), now = Math.min(...after), rise = top - now, middle = after.toSorted((a, b) => a - b)[after.length >> 1];
+    if (rise < Math.max(2, context.height / 16) || middle >= top || middle === 0) continue;
+    const cost = context.width * context.height * effect.frames * effect.substeps * stepWork(effect), limit = Math.min(8, effect.warmup + Math.floor((LIMITS.work - work) / cost));
+    const estimate = effect.warmup + Math.max(1, Math.ceil(now / rise));
+    const advice = limit <= effect.warmup ? (effect.warmup === 8 ? 'warmup is already at its maximum of 8; shorten the plume or lengthen each cycle' : 'lower frames, substeps, iterations or the canvas size to allow a longer warmup')
+      : `try warmup ${Math.min(estimate, limit)}${estimate <= limit ? ', where that rate would reach the top edge' : ` (the limit for this source; reaching the top edge at that rate would need warmup ${estimate})`}`;
+    const note = `${context.path}.warmup is ${effect.warmup}, but the plume still rises about ${rise} px a cycle (top row ${top} to ${now}), so the loop grows and snaps back where it repeats: ${advice}`;
+    warnings.push(note);
+    (metadata.effects[name].warnings ??= []).push(note);
+  }
   return JSON.parse(JSON.stringify({ recipe, metadata, ...(spray && { spray }), ...(warnings.length && { warnings }) }));
 }
 

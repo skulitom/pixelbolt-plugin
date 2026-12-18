@@ -181,7 +181,7 @@ export function finishTexture(source,finish) {
       style.light=[ax+c*(u-bx)+t*(v-by),ay-t*(u-bx)+c*(v-by)];
     }
     const bounds=[0,0,w-1,h-1];
-    shadeObject(finish.material,{...finish,style,bounds,width:w,height:h,pixels,lx:x,ly:y,
+    shadeObject(finish.material,{...finish,style,bounds,width:w,pixels,lx:x,ly:y,
       origins:{set(){}},spend(){}},finish.wet,finish.amount,finish.heat);
     style.lock?.(pixels,w,bounds);
     cached={...cel,pixels};

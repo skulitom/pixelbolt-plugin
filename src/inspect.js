@@ -4,7 +4,7 @@ import { idsOf, cleanupIds } from './craft.js';
 import { widthReview } from './ink.js';
 import { layoutText, FONT_HEIGHT, hasGlyph } from './font.js';
 import {
-  PixelError, fail, own, object, integer, boolean, list, name,
+  PixelError, fail, own, object, integer, boolean, list,
   parseColor, optionColor, fillColor, blend, BlendOrigins, frameColours, grouped, PNG_PIXELS,
   stillsHaveNoAnimation, scalePixels, displayPixels, hasDrawing, readGuides, drawGuides, toHex
 } from './recipe.js';

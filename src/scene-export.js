@@ -45,7 +45,7 @@ export function sceneGIF(scene, { fps, scale = 1, background, sheet = false } = 
   let gif;
   try { gif = framesGIF(frames(), { fps: rate, background: blend }); }
   catch (error) {
-    if (error instanceof PixelError && error.path === 'gif' && failed >= 0 && error.message.includes('a GIF frame holds 256')) throw explainSceneColors(scene, failed, failed * frameMs, blend, error.message);
+    if (error instanceof PixelError && error.path === 'gif' && failed >= 0 && error.message.includes('a GIF frame holds 256')) throw explainSceneColors(scene, failed * frameMs, blend, error.message);
     throw error;
   }
   const grid = scene.warnings.find(note => note.startsWith('mixed-size:'));
@@ -75,7 +75,7 @@ export function sceneGIF(scene, { fps, scale = 1, background, sheet = false } = 
 // Breaks down why a scene frame passed GIF's 256-colour limit, run only when framesGIF refuses a frame: compares the
 // unlit frame with the lit one, names any translucent placements that blended partial alpha on that frame, and suggests
 // concrete ways to bring the frame under 256 colours without quantizing.
-function explainSceneColors(scene, index, time, blend, original) {
+function explainSceneColors(scene, time, blend, original) {
   const unlit = renderScene(scene, { time, lit: false, draws: true }), unlitColors = sceneColors(unlit.data, blend);
   const lit = scene.lighting ? renderScene(scene, { time, lit: true }) : unlit, litColors = scene.lighting ? sceneColors(lit.data, blend) : unlitColors;
   const translucent = [];

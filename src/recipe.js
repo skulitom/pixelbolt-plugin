@@ -755,8 +755,6 @@ export function validateCompiledGrids(spec) {
   renderFrames(spec, {}, null, checkGrids);
 }
 
-export { validateCompiledGrids as validateCompiledTiles };
-
 // Keep the per-pixel loop separate from frame validation. Ordinary renders need
 // neither ownership nor cell-size tracking, even on a frame with many layers.
 function compositeLayer(data, origins, pixels, layerOrigins, bounds, width, height, lx, ly, opacity, clip, lp) {

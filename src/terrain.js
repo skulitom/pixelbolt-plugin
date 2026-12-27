@@ -410,7 +410,28 @@ export function templateSeams(templates, tile, mode = 'blob', drawn = {}) {
       seams.push({ axis: join.axis, a, b, from: [fx, fy], to: [sx, sy], pixels, masks: join.masks, ...(join.corner && { corner: true }) });
     }
   }
-  return { checked, templates: names.length, seams };
+  return { checked, templates: names.length, seams, mend: () => mendSeams(templates, tile, mode, drawn) };
+}
+
+// The fewest-first changes that leave no broken edge, as [{ name, at, to }], or undefined where 64 pixels or 24 passes do
+// not do it. A pixel after a join takes what the template has there; one that has been changed before is wanted two ways,
+// so then the template's own continuation changes to agree with it.
+function mendSeams(templates, tile, mode, drawn) {
+  const rows = Object.fromEntries(Object.entries(templates).map(([name, list]) => [name, [...list]])), changed = new Map();
+  const get = (name, [x, y]) => rows[name][y][x], id = (name, at) => `${name}\0${at}`;
+  const set = (name, at, to) => { const [x, y] = at, row = rows[name][y]; if (row[x] === to) return; rows[name][y] = row.slice(0, x) + to + row.slice(x + 1); changed.set(id(name, at), { name, at, to }); };
+  for (let pass = 0; pass < 24; pass++) {
+    const broken = templateSeams(rows, tile, mode, drawn).seams.filter(seam => !seam.corner).flatMap(seam => seam.pixels.filter(p => p.shape && !p.terrains).map(p => ({ ...p, a: seam.a, b: seam.b })));
+    if (!broken.length) return [...changed.values()].filter(({ name, at: [x, y], to }) => templates[name][y][x] !== to);
+    for (const { a, b, first, second, next, previous } of broken) {
+      if (next && !changed.has(id(b, second))) set(b, second, get(a, next));
+      else if (previous && !changed.has(id(a, first))) set(a, first, get(b, previous));
+      else if (next) set(a, next, get(b, second));
+      else set(b, previous, get(a, first));
+    }
+    if (changed.size > 64) return undefined;
+  }
+  return undefined;
 }
 
 // A seam report as warnings: each place an outline or edge breaks, then one line for texture that does not repeat.
@@ -432,12 +453,15 @@ export function seamWarnings(report, tile, label = templateLabel) {
   }
   const shape = report.seams.filter(seam => !seam.corner && seam.pixels.some(p => p.shape && !p.terrains));
   for (const seam of shape.slice(0, 6)) {
-    const broken = seam.pixels.filter(p => p.shape && !p.terrains), shown = broken.slice(0, 3), more = broken.length > 3 ? ` (and ${broken.length - 3} more along the join)` : '';
+    const broken = seam.pixels.filter(p => p.shape && !p.terrains), shown = broken.slice(0, 16), more = broken.length > 16 ? ` (and ${broken.length - 16} more along the join)` : '';
     // Each fix copies the pixel the template has on the other side of a quarter it does continue.
     const fixes = [shown.every(p => p.next) && shown.map(p => `${point(p.second)} match ${point(p.next)}`).join(' and '), shown.every(p => p.previous) && shown.map(p => `${point(p.first)} match ${point(p.previous)}`).join(' and ')].filter(Boolean);
     warnings.push(`Seam in tiles with ${masks(seam.masks)}: the ${q}×${q} quarter at ${point(seam.to)}${whose(seam.b)} is stitched ${seam.axis === 'x' ? 'right of' : 'below'} the one at ${point(seam.from)}${whose(seam.a)}, and ${pixelCount(broken.length)} break${broken.length === 1 ? 's' : ''} the edge there. Make ${fixes.join(', or ')}${more}: tiles are stitched from template quarters, so the template has to repeat every ${tile} pixels, and its inner-corner tile has to meet the island's edges.`);
   }
-  if (shape.length > 6) warnings.push(`Seam: ${shape.length - 6} more quarter joins break an edge; fix the ones above and compile again.`);
+  // One join's fix can break another (the corner pixel of the inner-corner tile lies in two), so the whole mend is given.
+  const mend = shape.length ? report.mend?.() : undefined;
+  if (mend) warnings.push(`Seam: ${shape.length === 1 && mend.length === 1 ? 'this mends it' : `these ${pixelCount(mend.length)} mend every break above${shape.length > 6 ? ` and the ${shape.length - 6} not shown` : ''}`}: set ${mend.map(({ name, at, to }) => `${point(at)}${whose(name)} to ${to === '.' || to === ' ' ? 'clear (a dot)' : `"${to}"`}`).join(', ')}.`);
+  else if (shape.length > 6) warnings.push(`Seam: ${shape.length - 6} more quarter joins break an edge; fix the ones above and compile again.`);
   const corners = report.seams.filter(seam => seam.corner), cornerPixels = corners.reduce((sum, seam) => sum + seam.pixels.length, 0);
   if (cornerPixels) warnings.push(`Inner corners: a cardinal set has no inner-corner tiles, so where a tile's two sides are terrain and the corner between them is not, the neighbours' edges stop at the tile border (${pixelCount(cornerPixels)} along ${corners.length} joins, in tiles with ${masks([...new Set(corners.flatMap(seam => seam.masks))].sort((a, b) => a - b))}). Use mode blob to turn inner corners, or edges that run to the tile border (depth 0, no bands).`);
   const texture = report.seams.filter(seam => !seam.corner && seam.a === seam.b && seam.pixels.some(p => !p.shape));

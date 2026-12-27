@@ -1,6 +1,6 @@
 // Motion templates lower to editable poses. Kept separate from rasterization and file I/O.
 import { PixelError, fail, paletteOverride, sourceVersion } from './core.js';
-import { sinDeg, cosDeg, rasterizeMass } from './craft.js';
+import { sinDeg, cosDeg, atan2Deg, rasterizeMass } from './craft.js';
 
 const id = (value, path) => { if (typeof value !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(value)) fail(path, 'expected a name of at most 64 characters'); return value; };
 const object = (value, keys, path) => {
@@ -229,6 +229,16 @@ export function expandMotions(input, compileRest, probeJoints) {
     // A fore leg's lifted foot folds back at the wrist, which comes forward; a hind leg folds at the hock, which goes back.
     return { last: last.name, point, marker, x, y, hip: restData.parts[chain[0]].joints.start, role, side, bend: role === 'hind' ? 'back' : 'forward' };
   });
+  // A two-legged figure drawn with its knees clearly bent keeps bending them that way: a bird's, a faun's or a mech's
+  // legs go back where a person's go forward. Clearly is a knee a tenth of its leg, and two pixels, off the line from
+  // hip to ankle. Legs drawn bent to both sides are a front view and say nothing.
+  const kneeSides = new Set(legChains.filter(leg => leg.role === 'leg' && leg.chain.length > 1).map(({ chain }, j) => {
+    const [hx, hy] = restData.parts[chain.at(-2)].joints.start, [kx, ky] = restData.parts[chain.at(-1)].joints.start, { x, y } = legs[j];
+    const long = Math.sqrt((x - hx) * (x - hx) + (y - hy) * (y - hy)), off = long ? ((kx - hx) * (y - hy) - (ky - hy) * (x - hx)) / long : 0;
+    return Math.abs(off) < Math.max(2, long / 10) ? 0 : Math.sign(off);
+  }));
+  kneeSides.delete(0);
+  const drawnBend = kneeSides.size === 1 ? kneeSides.has(1) ? 'forward' : 'back' : undefined;
   // A foot is a grid part on a leg's end point. One drawn with views, and holding its own angle at rest, rolls: the
   // templates turn it to the view that lifts its toe as it lands on its heel, and to the view that points its toe down
   // as it leaves the ground. A planted ankle stays on rig.ground, so a foot never rolls onto its toe while it is
@@ -258,6 +268,32 @@ export function expandMotions(input, compileRest, probeJoints) {
       deeper = Math.max(deeper, lowest(view.rows, view.anchor) - lowest(definition.rows, definition.anchor ?? [0, 0]));
     }
     return deeper;
+  };
+  // What an idle's act may do to an instance. Planted feet hold the legs and springs carry the tail, so neither is posed.
+  const readAct = (act, path, grounded) => {
+    if (!Array.isArray(act) || !act.length || act.length > 16) fail(path, 'expected 1 to 16 poses, such as [{"turn": {"arm": -60}, "duration": 90}, {"turn": {"arm": -70}, "duration": 400}]');
+    act.forEach((beat, i) => {
+      const at = `${path}[${i}]`;
+      object(beat, ['duration', 'dip', 'turn', 'move', 'swap'], at);
+      if (beat.duration !== undefined) number(beat.duration, 0, 1, 60000, `${at}.duration`, true);
+      if (beat.dip !== undefined) number(beat.dip, 0, -8, 8, `${at}.dip`, true);
+      if (grounded && beat.dip) fail(`${at}.dip`, 'squash keeps the body on rig.ground, so an act cannot raise or lower it');
+      for (const key of ['turn', 'move', 'swap']) if (beat[key] !== undefined) {
+        object(beat[key], Object.keys(beat[key] ?? {}), `${at}.${key}`);
+        for (const [name, value] of Object.entries(beat[key])) {
+          const where = `${at}.${key}.${name}`;
+          requireInstance(name, where);
+          if (key !== 'swap' && legChains.some(leg => leg.chain.includes(name))) fail(where, `${name} is a leg, held by its planted foot; dip bends the knees`);
+          if (key === 'turn' && (rig.tail ?? []).includes(name)) fail(where, `${name} is in rig.tail, whose springs turn it; take it out of rig.tail to pose it`);
+          if (key !== 'swap' && grounded && name === rig.body) fail(where, 'squash keeps the body on rig.ground, so an act cannot turn or move it');
+          if (key === 'move' && used.has(name)) fail(where, `${name} is an arm bone on the end of another part; turn it instead`);
+          if (key === 'turn') number(value, 0, -360, 360, where);
+          if (key === 'move' && (!Array.isArray(value) || value.length !== 2 || value.some(v => !Number.isInteger(v) || Math.abs(v) > 64))) fail(where, 'expected [x, y] in whole pixels from -64 to 64');
+          if (key === 'swap' && (typeof value !== 'string' || !Object.hasOwn(source.parts, value))) fail(where, `expected the part drawn instead of ${name}, one of poses.parts`);
+        }
+      }
+    });
+    return act;
   };
   // Each arm's hand: what hangs from the arm's last bone, with whatever that holds. The rest of the arm is its bones and
   // anything else on them.
@@ -302,6 +338,45 @@ export function expandMotions(input, compileRest, probeJoints) {
       [shoulder.angle, elbow.angle] = fix;
     }
   };
+  // Arms no template swings that hold something up: two bones on what the head or the other
+  // arm hangs from, ending in a hand and something else, or in one thing over twice the forearm's length (a shield). An arm that ends in a bare hand stays as posed,
+  // since what it grips may hang from the body, and the hand would slide along it.
+  const carriers = () => {
+    const bones = name => source.parts[instances.get(name)?.part]?.bone, on = name => instances.get(name)?.attach?.part, torso = new Set([rig.chest, on(rig.head), ...(rig.arms ?? []).map(chain => on(chain[0]))]);
+    const posed = new Set([...used, ...(rig.tail ?? []), ...torso, rig.neck, rig.head]);
+    const chains = quad ? [] : rest.parts.filter(p => p.attach && torso.has(p.attach.part) && bones(p.name) && !posed.has(p.name)).flatMap(p => {
+      const next = rest.parts.filter(q => q.attach?.part === p.name && bones(q.name) && !posed.has(q.name));
+      return next.length === 1 ? [[p.name, next[0].name]] : [];
+    }).map(chain => ({ chain, held: rest.parts.filter(p => p.attach?.part === chain[1]).map(p => p.name) })).filter(({ held }) => held.length);
+    if (!chains.some(({ held }) => held.length === 1)) return chains;
+    const spans = new Map();
+    drawing(rest, (at, name) => { const [x, y] = at.split(',').map(Number), b = spans.get(name) ?? [x, y, x, y]; spans.set(name, [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]); });
+    return chains.filter(({ chain, held }) => {
+      const b = spans.get(held[0]);
+      return held.length > 1 || b && Math.max(b[2] - b[0], b[3] - b[1]) + 1 > 2 * bones(chain[1]).length;
+    });
+  };
+  let carrying;
+  // A carrying arm gives a little under each step of a walk: it sinks just after the body does, the forearm a little
+  // later than the upper arm, and the wrist keeps most of the turn from what it holds, which a long rod or a halberd
+  // would magnify. Held stiff the thing looked glued to the body. Judged blind on eight figures this won 19 votes to
+  // 5; with a share of a free arm's swing on top it moved more on one step than on the other, and lost.
+  const giveArms = (poses, direction) => {
+    const height = poses.map(pose => pose.origin[1] + (pose.parts.find(p => p.name === rig.body).at?.[1] ?? 0)), beat = poses.map((_, i) => 720 * i / poses.length);
+    const c = height.reduce((sum, y, i) => sum + y * cosDeg(beat[i]), 0), s = height.reduce((sum, y, i) => sum + y * sinDeg(beat[i]), 0), size = Math.sqrt(c * c + s * s);
+    if (size < 1e-6) return;
+    const sunk = (i, late) => (c * cosDeg(beat[i] - late) + s * sinDeg(beat[i] - late)) / size, turned = v => Math.round(v) % 360;
+    poses.forEach((pose, i) => {
+      const byName = new Map(pose.parts.map(p => [p.name, p]));
+      for (const { chain, held } of carrying) {
+        const [upper, fore] = chain.map(name => byName.get(name));
+        if (upper.angle === undefined || fore.angle === undefined) continue;
+        const a = direction * GIVE.upper * sunk(i, GIVE.late[0]), b = direction * GIVE.fore * sunk(i, GIVE.late[1]);
+        upper.angle = turned(upper.angle + a); fore.angle = turned(fore.angle + b);
+        for (const name of held) { const p = byName.get(name); if (p.angle !== undefined) p.angle = turned(p.angle - GIVE.wrist * (a + b)); }
+      }
+    });
+  };
   // A probe of the named instances of a pose and every part they hang from: where each is placed and turned.
   const probeParts = (pose, wanted) => {
     const byName = new Map(pose.parts.map(p => [p.name, p])), needed = new Set();
@@ -309,6 +384,59 @@ export function expandMotions(input, compileRest, probeJoints) {
     const probe = { name: pose.name, origin: pose.origin, parts: pose.parts.filter(p => needed.has(p.name)) };
     const probeDefinitions = Object.fromEntries([...new Set(probe.parts.map(p => p.part))].map(name => [name, source.parts[name]]));
     return probeJoints({ ...checkSource, parts: probeDefinitions, poses: [probe], animations: { check: { frames: [pose.name], loop: false } } }, generatedBy.get(pose)).metadata.poses[pose.name].parts;
+  };
+  // What an arm holds that stands on the ground as the feet do: a staff, a broom, a halberd at rest. An idle leaves it
+  // standing while the hand gives along it, and an idle's act may lift it but never pushes it into the ground.
+  const plantedThings = () => {
+    const bottoms = new Map(), hung = new Set([rig.body, rig.chest, rig.neck, rig.head, ...used, ...(rig.tail ?? [])]);
+    drawing(rest, (at, name) => bottoms.set(name, Math.max(bottoms.get(name) ?? -Infinity, Number(at.split(',')[1]))));
+    const ground = Math.max(...rest.parts.filter(p => used.has(p.name) || used.has(p.attach?.part) && !rig.tail?.includes(p.name)).map(p => bottoms.get(p.name) ?? -Infinity));
+    floor = ground;
+    return rest.parts.filter(p => p.attach && !hung.has(p.name) && !hung.has(p.attach.part) && instances.get(p.attach.part)?.attach && Math.abs(bottoms.get(p.name) - ground) <= 2).map(p => p.name);
+  };
+  // floor is the lowest row of the feet at rest.
+  let standing, floor;
+  const plant = (poses, breaths) => {
+    for (const [i, pose] of poses.entries()) for (const name of standing) {
+      const now = probeParts(pose, [name])[name], was = restData.parts[name], part = pose.parts.find(p => p.name === name), at = part.at ?? [0, 0];
+      const [x, y] = now.anchor, [x0, y0] = was.anchor, turned = (was.rotate ?? 0) - (now.rotate ?? 0);
+      if (i < breaths && turned) part.angle = (part.angle ?? 0) + turned;
+      const by = i < breaths ? [x0 - x, y0 - y] : [0, Math.min(0, y0 - y)];
+      if (by[0] || by[1]) part.at = [at[0] + by[0], at[1] + by[1]];
+    }
+  };
+  // A walk plants what stands on the ground in a hand as it plants a foot: a cane or a staff lands with the foot of the
+  // other side, stays where it landed while the body passes over it, and is lifted forward for the next step. The hand
+  // goes with it, so the elbow opens and closes, and the stick leans from ahead of the hand to behind it.
+  const walkSticks = (poses, direction, foot) => {
+    const bone = name => source.parts[instances.get(name)?.part]?.bone, order = new Map(rest.parts.map((p, i) => [p.name, i]));
+    // The middle of a part's lowest row, and that row.
+    const low = (pose, name) => {
+      const xs = []; let y = -Infinity;
+      drawing(pose, (key, part) => { if (part !== name) return; const [x, row] = key.split(',').map(Number); if (row > y) { y = row; xs.length = 0; } if (row === y) xs.push(x); });
+      return [xs.reduce((sum, x) => sum + x, 0) / xs.length, y];
+    };
+    for (const name of standing) {
+      const fore = instances.get(name).attach.part, upper = instances.get(fore)?.attach?.part;
+      if (!bone(fore) || !bone(upper) || rig.arms?.some(chain => chain.includes(fore))) continue;
+      const far = order.get(upper) < order.get(rig.body) ? 1 : 0, was = restData.parts[name], grip = was.anchor, tip = low(rest, name), long = Math.sqrt((tip[0] - grip[0]) ** 2 + (tip[1] - grip[1]) ** 2);
+      if (long < 6 || tip[1] <= grip[1]) continue;
+      const lean0 = atan2Deg(tip[1] - grip[1], tip[0] - grip[0]), [s0, e0, h0] = [restData.parts[upper].joints.start ?? restData.parts[upper].anchor, restData.parts[fore].anchor, restData.parts[fore].joints.end];
+      const side = (h0[0] - s0[0]) * (e0[1] - s0[1]) - (h0[1] - s0[1]) * (e0[0] - s0[0]);
+      poses.forEach((pose, i) => {
+        const { by, up } = foot(far ^ 1, i), target = [(direction * (tip[0] - grip[0]) < 0 ? grip[0] : tip[0]) + by, floor - Math.min(up, 3)], hand = grip[0] + by * .4, across = target[0] - hand;
+        const byName = new Map(pose.parts.map(p => [p.name, p])), arm = byName.get(fore), stick = byName.get(name);
+        delete arm.angle; delete arm.rotate;
+        arm.reach = [Math.round(hand + h0[0] - grip[0]), Math.round(target[1] - Math.sqrt(Math.max(1, long * long - across * across)) + h0[1] - grip[1])]; arm.bend = side > 0 ? 'back' : 'forward';
+        const placed = probeParts(pose, [name]), now = placed[name];
+        // An arm too short for it is straight, and aims at where that brings the hand.
+        if (placed[fore].reach?.unreachable) arm.reach = [...placed[fore].joints.end];
+        const lean = atan2Deg(target[1] - now.anchor[1], target[0] - now.anchor[0]);
+        delete stick.angle; stick.rotate = ((Math.round((was.rotate ?? 0) + lean - lean0)) % 360 + 360) % 360;
+        const at = stick.at ?? [0, 0], down = target[1] - low(pose, name)[1];
+        if (down) stick.at = [at[0], at[1] + down];
+      });
+    }
   };
   // How much of the tail's drawing lies on the rest of the figure, over or under it: a share of the tail's pixels.
   const tailSet = new Set(rig.tail ?? []);
@@ -325,8 +453,8 @@ export function expandMotions(input, compileRest, probeJoints) {
     const path = `poses.motions.${name}`; id(name, path);
     const template = motion?.template;
     if (!MOTION_TEMPLATES.includes(template)) fail(`${path}.template`, `expected ${MOTION_TEMPLATES.join(', ')}`);
-    const gait = ['speed', 'stride', 'lift', 'bob', 'lean', 'swapDepth'];
-    const fields = { walk: gait, trot: gait, run: [...gait, ...(quad ? ['flex'] : [])], idle: ['breath', 'squash'], jump: ['crouch', 'stretch', 'apex'], attack: ['arm', 'windup', 'strike', 'hold'], hurt: ['recoil', 'squash'] };
+    const gait = ['speed', 'stride', 'lift', 'bob', 'lean', 'swapDepth', 'sway'];
+    const fields = { walk: gait, trot: gait, run: [...gait, ...(quad ? ['flex'] : [])], idle: ['breath', 'squash', 'dip', 'sway', 'blink', 'act'], jump: ['crouch', 'stretch', 'apex'], attack: ['arm', 'windup', 'strike', 'hold'], hurt: ['recoil', 'squash'] };
     if (template === 'run' && !quad && motion.flex !== undefined) fail(`${path}.flex`, 'flex bends a four-legged spine in its gallop; this rig has no rig.fore and rig.hind');
     object(motion, ['template', 'frames', 'duration', 'follow', 'palette', ...fields[template]], path);
     // A palette recolours every pose the motion makes (a hurt's flash); without one they keep the rest pose's, and an
@@ -344,7 +472,8 @@ export function expandMotions(input, compileRest, probeJoints) {
     if (locomotion && count % 2) fail(`${path}.frames`, `${template} needs an even frame count`);
     if (locomotion && legs.length < 2) fail('poses.rig.legs', 'walk and run need at least two leg chains');
     const speed = locomotion ? p('speed', { walk: 24, trot: 36, run: 48 }[template], -1024, 1024) : 0;
-    const stride = locomotion ? p('stride', 10, 1, 64) : 0, lift = locomotion ? p('lift', { walk: 2, trot: 3, run: 4 }[template], 0, 32) : 0;
+    const stride = locomotion ? p('stride', 10, 1, 64) : 0;
+    const lift = locomotion ? p('lift', { walk: 2, trot: 3, run: 4 }[template], 0, 32) : 0;
     // A biped leans into its run; a four-legged body stays level and bends its spine instead.
     const bob = locomotion ? p('bob', 1, 0, 8) : 0, lean = locomotion ? p('lean', template === 'run' && !quad ? 8 : 0, -45, 45, true) : 0;
     const flex = template === 'run' && quad ? p('flex', 10, 0, 30, true) : 0;
@@ -360,6 +489,21 @@ export function expandMotions(input, compileRest, probeJoints) {
     // The head bob and the tail's swing move their instances after grounding, so the body can't also play either role.
     if (grounded && rig.head === rig.body) fail('poses.rig.head', `the grounded idle "${name}" keeps the body on rig.ground, so the body can't also be the head, whose bob would lift it; name another instance or leave head out`);
     if (grounded) (rig.tail ?? []).forEach((tail, i) => { if (tail === rig.body) fail(`poses.rig.tail[${i}]`, `the grounded idle "${name}" keeps the body on rig.ground, so the body can't also be part of the tail, whose swing would turn it off the ground`); });
+    // A living idle: the body sinks onto its knees and rises, the head and arms follow late, and the eyes shut once.
+    const dip = template === 'idle' ? p('dip', 0, 0, 8, true) : 0, sway = template === 'idle' ? p('sway', 0, 0, 30) : 0;
+    // A gait's sway swings what is loose, once a step, on top of its springs, which a steady walk hardly moves.
+    const swing = fields[template].includes('speed') ? p('sway', 0, 0, 30) : 0;
+    if (swing && !tails) fail(`${path}.sway`, 'sway swings what is loose (a cape, coat tails, a scarf); name its instances in rig.tail');
+    if (grounded && motion.dip) fail(`${path}.dip`, 'choose dip or squash, not both: squash keeps the body on rig.ground, dip lowers it onto its legs');
+    if (motion.blink !== undefined) {
+      object(motion.blink, Object.keys(motion.blink ?? {}), `${path}.blink`);
+      for (const [name, part] of Object.entries(motion.blink)) {
+        requireInstance(name, `${path}.blink`);
+        if (typeof part !== 'string' || !Object.hasOwn(source.parts, part)) fail(`${path}.blink.${name}`, `expected the part drawn instead of ${name} while it is shut, one of poses.parts`);
+      }
+    }
+    // An idle's act: poses shown once after the breathing, each a change to the rest pose with a time of its own.
+    const act = motion.act === undefined ? [] : readAct(motion.act, `${path}.act`, grounded);
     const crouch = template === 'jump' ? p('crouch', .8, .5, 1) : 1, stretch = template === 'jump' ? p('stretch', 1.15, 1, 2) : 1, apex = template === 'jump' ? p('apex', 4, 1, 32, true) : 0;
     const arm = template === 'attack' ? p('arm', 0, 0, rig.arms.length - 1, true) : 0;
     const windup = template === 'attack' ? p('windup', -130, -360, 360, true) : 0, strike = template === 'attack' ? p('strike', 50, -360, 360, true) : 0;
@@ -410,9 +554,17 @@ export function expandMotions(input, compileRest, probeJoints) {
     // Past four frames there are more phases than breathing words, so idle poses are numbered from 0.
     const fixedLabels = { idle: count === 2 ? ['inhale', 'exhale'] : count === 3 ? ['rest', 'inhale', 'exhale'] : count === 4 ? ['rest', 'inhale', 'settle', 'exhale'] : Array.from({ length: count }, (_, i) => `${i}`),
       jump: ['crouch', 'take-off', 'rise', 'apex', 'fall', 'land', 'recover'], attack: ['anticipation', 'strike', 'follow-through', 'recover'], hurt: ['recoil', 'recover'] };
+    // Seen from the side, a figure's far leg is drawn a few pixels off the near one, and its rest pose may stand with the
+    // feet apart. Each foot stepping about its own rest spot would then take one long step and one short, a limp, so
+    // both step about the middle of the two. Seen from the front the legs are side by side (hips apart by more than
+    // half the stride, or `swapDepth`), and each keeps its own line, as more than two legs do.
+    const centre = legs.map((leg, j) => {
+      const other = legs[j ^ 1];
+      return !locomotion || quad || swapDepth || legs.length !== 2 || Math.abs(leg.hip[0] - other.hip[0]) * 2 > stride ? leg.x : Math.round((leg.x + other.x) / 2);
+    });
     // Where a walking or running foot is aimed in frame i: planted, travelling back under the hip, or lifted.
     const step = (leg, j, i) => {
-      const k = phase(j, i), front = leg.x + direction * travel / 2;
+      const k = phase(j, i), front = centre[j] + direction * travel / 2;
       if (k < stance) return { x: front - speed * k * duration / 1000, y: rig.ground, planted: true };
       // The lifted foot lags behind the hip, then reaches forward to land: it leaves the ground behind the body
       // (kicking further back, toward the stride's rear, when the contact covers less than the stride), passes under
@@ -420,7 +572,7 @@ export function expandMotions(input, compileRest, probeJoints) {
       // behind and the leg is long again as it reaches.
       const t = (k - stance + 1) / (count - stance + 1), share = Math.min(1, travel / stride);
       const reach = -share + 2 * share * t * t * (1.8 - .8 * t) + (1 - share) * 10 * t * (1 - t) * (2 * t - 1);
-      return { x: leg.x + direction * stride / 2 * reach, y: rig.ground - (lift === 0 ? 0 : Math.max(1, Math.round(lift * 6.75 * t * (1 - t) * (1 - t)))), planted: false };
+      return { x: centre[j] + direction * stride / 2 * reach, y: rig.ground - (lift === 0 ? 0 : Math.max(1, Math.round(lift * 6.75 * t * (1 - t) * (1 - t)))), planted: false };
     };
     // The legs' swing as one cycle: the once-a-cycle part of how far the first foot is ahead of the second, as a cosine
     // and sine weight. The arms swing opposite it, so they are furthest out when the legs are furthest apart, even
@@ -451,13 +603,13 @@ export function expandMotions(input, compileRest, probeJoints) {
       if (rig.neck !== undefined) setAngleOf(parts.get(rig.neck), restAngle(rig.neck) - direction * (pitch + (chest ? bend / 2 : 0)) / 2);
     };
     const names = [];
-    for (let i = 0; i < count; i++) {
-      const pose = structuredClone(rest), label = locomotion ? labels.get(i) ?? `between-${i}` : fixedLabels[template][i];
-      pose.name = id(`${name}-${label}`, path); pose.duration = duration;
+    for (let i = 0; i < count + act.length; i++) {
+      const beat = act[i - count], pose = structuredClone(rest), label = beat ? `act-${i - count}` : locomotion ? labels.get(i) ?? `between-${i}` : fixedLabels[template][i];
+      pose.name = id(`${name}-${label}`, path); pose.duration = beat?.duration ?? duration;
       generatedBy.set(pose, name);
       if (motion.palette !== undefined) pose.palette = structuredClone(motion.palette);
       pose.origin = [...(rest.origin ?? [0, 0])]; pose.contacts = []; pose.markers = [...(rest.markers ?? [])];
-      const parts = new Map(pose.parts.map(p => [p.name, p])), torso = parts.get(rig.body), angle = Math.round(i * 360 / count) + (template === 'idle' && count === 2 ? 90 : 0);
+      const parts = new Map(pose.parts.map(p => [p.name, p])), torso = parts.get(rig.body), angle = beat ? 0 : Math.round(i * 360 / count) + (template === 'idle' && count === 2 ? 90 : 0);
       const setAngle = setAngleOf;
       let dy = 0, bodySquash = 1;
       // A walking or running body's height comes from its legs and the bob, once every pose is made (below).
@@ -491,6 +643,22 @@ export function expandMotions(input, compileRest, probeJoints) {
       // A four-legged body flinches back with its back curled and its head pulled up, rather than tipping over.
       if (template === 'hurt' && quad) { pitchBody(parts, i ? 0 : recoil * .4, i ? 0 : -recoil * .4); bodySquash = i ? 1 : hurtSquash; }
       else if (template === 'hurt') { setAngle(torso, restAngle(rig.body) + (i ? 0 : recoil)); bodySquash = i ? 1 : hurtSquash; }
+      // One slow cycle, each thing a little behind what carries it: hips, then trunk and head, upper arms, forearms.
+      const late = (lag, by = dip) => Math.round(by * (1 - cosDeg(angle - lag)) / 2);
+      if (beat) {
+        dy = beat.dip ?? 0;
+        for (const [part, by] of Object.entries(beat.turn ?? {})) setAngle(parts.get(part), restAngle(part) + by);
+        for (const [part, [x, y]] of Object.entries(beat.move ?? {})) { const at = parts.get(part).at ?? [0, 0]; parts.get(part).at = [at[0] + x, at[1] + y]; }
+        for (const [part, drawn] of Object.entries(beat.swap ?? {})) parts.get(part).part = drawn;
+      } else if (template === 'idle' && dip) dy = late(0);
+      if (template === 'idle' && sway && !beat) {
+        if (!grounded && legs.length && !quad) setAngle(torso, restAngle(rig.body) + sway / 4 * (1 - cosDeg(angle - 30)));
+        for (const [j, chain] of (rig.arms ?? []).entries()) {
+          setAngle(parts.get(chain[0]), restAngle(chain[0]) + sway * (j % 2 ? .7 : 1) * sinDeg(angle - 60));
+          setAngle(parts.get(chain[1]), restAngle(chain[1]) + sway * sinDeg(angle - 100));
+        }
+      }
+      if (motion.blink && i === Math.round(count * .7) % count) for (const [name, part] of Object.entries(motion.blink)) parts.get(name).part = part;
       pose.origin[1] += dy; torso.squash = squash((body.squash ?? 1) * bodySquash);
       if (grounded) {
         // Move the body (and what hangs from it) so its lowest drawn pixel, outline included, sits on rig.ground. The
@@ -500,7 +668,7 @@ export function expandMotions(input, compileRest, probeJoints) {
         torso.at = [...(torso.at ?? [0, 0])];
         torso.at[1] += rig.ground - (pose.origin[1] + torso.at[1] + raster.rows.findLastIndex(row => /[^.]/.test(row)) - raster.pivot[1]);
       }
-      if (rig.head && template === 'idle') { const head = parts.get(rig.head); head.at = [...(head.at ?? [0, 0])]; head.at[1] -= Math.round(sinDeg(angle)); }
+      if (rig.head && template === 'idle' && !beat) { const head = parts.get(rig.head); head.at = [...(head.at ?? [0, 0])]; head.at[1] += dip ? late(50) - late(0) : -Math.round(sinDeg(angle)); }
       // Arms swing against the legs: the arm on the leading leg's side is furthest back when the legs are furthest
       // apart, and the arms pass the body when the legs do. An elbow bends as its arm comes forward; a runner's stays
       // bent.
@@ -531,7 +699,7 @@ export function expandMotions(input, compileRest, probeJoints) {
         // A planted fore leg gives at the elbow, which points back; a lifted one folds at the wrist, which comes forward.
         // A bend is a side of the canvas, so a figure facing left (negative speed) bends the other way.
         const bend = leg.role === 'fore' && planted ? 'back' : leg.bend;
-        last.reach = [Math.round(x), Math.round(y)]; last.bend ??= direction < 0 ? bend === 'forward' ? 'back' : 'forward' : bend;
+        last.reach = [Math.round(x), Math.round(y)]; last.bend ??= drawnBend ?? (direction < 0 ? bend === 'forward' ? 'back' : 'forward' : bend);
         if (!pose.markers.some(m => m.name === leg.marker)) pose.markers.push({ name: leg.marker, part: leg.last, point: leg.point });
         if (planted) pose.contacts.push(leg.marker);
       }
@@ -586,27 +754,44 @@ export function expandMotions(input, compileRest, probeJoints) {
       const lifted = legs.filter(leg => !pose.contacts.includes(leg.marker)), placed = lifted.length ? place(pose, lifted) : null;
       for (const leg of lifted) if (placed[leg.last].reach?.unreachable && placed[leg.last].reach.error <= 2) pose.parts.find(p => p.name === leg.last).reach = [...placed[leg.last].joints.end];
     };
-    const motionPoses = generated.slice(-count);
+    const motionPoses = generated.slice(-count - act.length);
     let lowered = 0;
     if (locomotion) {
       // A walking or running body rides its legs: each pose sinks only as far as its planted feet need, so a planted
       // leg is long under the body and at a contact both legs are nearly straight. The bob is then the dip just after
       // each contact, as the knees take the weight, and in a run the rise through flight.
+      // Where both feet step about one centre the hips still lie a few pixels apart, so one step may need a deeper sink
+      // than the other: both take the deeper one, or the body would drop on every second step only.
+      const sinks = motionPoses.map(sink), even = legs.length === 2 && centre[0] === centre[1];
+      const drops = motionPoses.map((pose, i) => (even ? Math.max(sinks[i], sinks[(i + half) % count]) : sinks[i]) + (i % half === downIndex ? bob : pose.contacts.length ? 0 : -bob));
+      // A walk's rise from its lowest pose is spread over the poses up to its highest, or the body would pop up in one.
+      if (even && template === 'walk') for (const from of [0, half]) {
+        const step = drops.slice(from, from + half), low = step.indexOf(Math.max(...step)), high = step.lastIndexOf(Math.min(...step)), most = high > low ? Math.ceil((step[low] - step[high]) / (high - low)) : 0;
+        for (let i = low + 1; i <= high; i++) drops[from + i] = Math.max(drops[from + i], drops[from + i - 1] - most);
+      }
       motionPoses.forEach((pose, i) => {
-        pose.origin[1] += sink(pose) + (i % half === downIndex ? bob : pose.contacts.length ? 0 : -bob);
+        pose.origin[1] += drops[i];
         aimLifted(pose);
       });
     } else {
       // The other templates lower every pose by the deepest sink, so the motion keeps its shape and no frame dips alone.
       // A foot in the air keeps its target, which never lies below rig.ground. A four-legged body pitches as it jumps,
       // carrying its hips and shoulders away from where its feet were aimed, so its lifted feet are aimed as in a run.
-      lowered = Math.max(...motionPoses.map(sink));
-      if (lowered) for (const pose of motionPoses) pose.origin[1] += lowered;
+      // An act's pose may sink further by itself: one that rises on its toes shouldn't make the breathing squat.
+      const sinks = motionPoses.map(sink);
+      lowered = Math.max(...sinks.slice(0, count));
+      motionPoses.forEach((pose, i) => { pose.origin[1] += i < count ? lowered : Math.max(lowered, sinks[i]); });
       if (quad && template === 'jump') motionPoses.forEach(aimLifted);
     }
     const playback = template === 'attack' ? [names[0], ...Array(hold).fill(names[1]), ...names.slice(2)] : names, loop = locomotion || template === 'idle';
-    if (tails) followTails(tails, motionPoses, { playback, loop, duration, speed, template, follow, lowered, probeParts });
+    // The springs run on one time step, so a pose an act holds longer is shown to them as many times over.
+    const timed = names.flatMap((shown, i) => Array(act.length ? Math.max(1, Math.min(64, Math.round(motionPoses[i].duration / duration))) : 1).fill(shown));
+    if (tails) followTails(tails, motionPoses, { playback: act.length ? timed : playback, loop, duration, speed, template, follow, swing: { by: swing, beats: quad && template === 'run' ? 1 : 2 }, lowered, probeParts });
     if (locomotion || template === 'jump') for (const pose of motionPoses) attachHands(pose, direction);
+    if (template === 'idle' && !quad && !grounded && (standing ??= plantedThings()).length) plant(motionPoses, count);
+    if (template === 'walk' && !quad && !swapDepth && legs.length === 2 && (standing ??= plantedThings()).length) walkSticks(motionPoses, direction, (j, i) => { const { x, y } = step(legs[j], j, i); return { by: x - centre[j], up: rig.ground - y }; });
+    // Last, since a carried shield that sinks a pixel would have attachHands bend the other arm out from behind it.
+    if (template === 'walk' && (carrying ??= carriers()).length) giveArms(motionPoses, direction);
     if (Object.hasOwn(animations, name)) fail(`${path}`, 'the generated animation name is already authored; choose another motion name');
     animations[name] = { frames: playback, loop };
     motionInfo[name] = { template, speed, keyPoses: keyIndices.map(i => names[i]) };
@@ -637,6 +822,10 @@ export function expandMotions(input, compileRest, probeJoints) {
   return source;
 }
 
+// How far a carrying arm gives in a walk: degrees at the shoulder and the elbow each way, how late each is in the step
+// (a step is 360), and the share of that turn the wrist takes back from what is held.
+const GIVE = { upper: 5, fore: 7, late: [50, 80], wrist: 0.75 };
+
 // Tails follow through. Each rig.tail instance is a rod hung from its attach point on a damped spring that holds its
 // rest angle, relative to what it hangs from, so a still figure's tail hangs exactly as drawn. The attach point's
 // motion turns it: when the body sets off, stops or falls, the rod's inertia and the air acting on it turn it about the
@@ -644,7 +833,8 @@ export function expandMotions(input, compileRest, probeJoints) {
 // link lags the one before it; its bend is stiffer and more damped than the hinge on the figure, so a tail curves as
 // one piece rather than cracking like a whip. A walk or run carries the figure through still air at its speed, so the
 // tail trails, further the faster it goes, and flutters with the bob; a body falling through the air lifts it and a
-// landing drops it; a strike flings it back and it whips through past rest; an idle sways it from the root. When the
+// landing drops it; a strike flings it back and it whips through past rest; an idle sways it from the root, and a gait
+// with `sway` once a step. When the
 // body leans or turns, gravity keeps the tail hanging a little nearer to where it hung.
 //
 // Units are the figure's own: gravity is in body sizes a second² (a size is the longer side of the rest drawing, the
@@ -736,7 +926,7 @@ function tangents(steps, loop) {
 // Turns each tail link of a motion's poses, once they have sunk onto their legs, to where its spring has carried it.
 // `playback` is the motion's displayed frames (a held strike repeats), each `duration` ms; `follow` scales every link's
 // swing from its rest angle (0 holds the tail as drawn); `lowered` is how far a one-shot's poses sank.
-function followTails({ links, gravity, cover, restCover }, poses, { playback, loop, duration, speed, template, follow, lowered, probeParts }) {
+function followTails({ links, gravity, cover, restCover }, poses, { playback, loop, duration, speed, template, follow, swing: gaitSwing, lowered, probeParts }) {
   const roots = links.filter(l => l.parent < 0), byPose = new Map(poses.map(pose => [pose.name, pose]));
   const setAngles = (pose, angles) => links.forEach((link, i) => setAngleOf(pose.parts.find(p => p.name === link.name), angles[i]));
   if (!follow) { for (const pose of poses) setAngles(pose, links.map(l => wrapDegrees(Math.round(l.rel)))); return; }
@@ -838,6 +1028,19 @@ function followTails({ links, gravity, cover, restCover }, poses, { playback, lo
       const angles = simulate(phase), score = judge(angles);
       if (best.room < 0 ? score.room > best.room : score.room >= 0 && score.stillest > best.stillest) [best, drawn] = [score, angles];
     }
+  }
+  // A gait's sway: every step throws the loose part back from the body, furthest as the foot lands, and lets it fall in,
+  // three times as far out as in. Its far end swings as far, a quarter of a step behind: the link beyond the first and
+  // all that hangs from it, so cloth of two or more links bends rather than turning like a board.
+  // At these two phases, and no others, the four frames of a step move it by even amounts, so none of them jumps.
+  if (gaitSwing.by) for (const [name, angles] of drawn) {
+    const step = 360 * gaitSwing.beats * playback.indexOf(name) / playback.length;
+    drawn.set(name, angles.map((angle, i) => {
+      let depth = 0, k = i;
+      while (links[k].parent >= 0) { k = links[k].parent; depth++; }
+      const out = -links[k].inward, by = follow * gaitSwing.by * (out || 1), late = cosDeg(step - 90) - cosDeg(step);
+      return wrapDegrees(Math.round(angle + by * (depth > 1 ? 0 : depth ? late : cosDeg(step) + (out ? .5 : 0))));
+    }));
   }
   for (const [name, angles] of drawn) setAngles(byPose.get(name), angles);
   // A tail never swings into the figure: where a link hung from the figure turns toward it and more of the tail then

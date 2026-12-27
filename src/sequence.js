@@ -7,7 +7,7 @@ import { renderScene, SCENE_SIDE, SCENE_AREA } from './scene.js';
 import { bodiesFrames } from './bodies.js';
 import { powderFrames } from './powder.js';
 import { asyncPlacedPNGEncoder, canvasPNGEncoder, enlargedRowPNGEncoder, encodePlacedPNG } from './png.js';
-import { parseFrameRate } from './frame-rate.js';
+import { parseFrameRate, frameTime, frameAt, endsOnFrame } from './frame-rate.js';
 import { attachEvents, sceneTimeline } from './bake-events.js';
 export { parseFrameRate, frameGrid } from './frame-rate.js';
 
@@ -27,8 +27,9 @@ const ALIGN = { 'top-left': [0, 0], top: [1, 0], 'top-right': [2, 0], left: [0, 
 const integerOption = (value, path, min, max) => { if (!Number.isInteger(value) || value < min || value > max) fail(path, `expected a whole number from ${min} to ${max}`); return value; };
 
 // Which pose each video frame shows. `durations` are the poses of one pass in milliseconds. A video frame shows the
-// pose that is active at the moment the frame starts; `step` holds every sampled frame for that many video frames
-// ("on twos" is step 2). Returns the pose index per frame and what the frame grid did to each pose's length.
+// pose that is active when the frame starts, to the whole millisecond (frameTime); `step` holds every sampled frame for
+// that many video frames ("on twos" is step 2). Returns the pose index per frame and what the frame grid did to each
+// pose's length.
 export function planSequence(durations, { fps, loop = true, loops = 1, seconds, step = 1 } = {}, path = 'sequence') {
   const { numerator, denominator } = fps ?? {};
   if (![numerator, denominator].every(x => Number.isInteger(x) && x >= 1 && x <= 9999999) || numerator > 240 * denominator)
@@ -38,20 +39,19 @@ export function planSequence(durations, { fps, loop = true, loops = 1, seconds, 
   const pass = durations.reduce((sum, ms) => sum + ms, 0);
   integerOption(loops, `${path}.loops`, 1, 1000); integerOption(step, `${path}.step`, 1, 60);
   if (seconds !== undefined && (typeof seconds !== 'number' || !(seconds > 0) || seconds > 3600)) fail(`${path}.seconds`, 'expected a length in seconds above 0 and up to 3600');
-  // Lengths are compared as integers scaled by the frame rate: frame k starts at k * 1000 * denominator / numerator ms.
   const unit = 1000 * denominator, passUnits = pass * numerator, wanted = loops * passUnits;
   if (!Number.isSafeInteger(wanted)) fail(path, 'timing product exceeds safe integer range');
-  const count = seconds === undefined ? Math.ceil(wanted / unit) : Math.max(1, Math.round(seconds * numerator / denominator));
+  const count = seconds === undefined ? frameAt(loops * pass, fps) : Math.max(1, Math.round(seconds * numerator / denominator));
   if (count > MAX_SEQUENCE_FRAMES) fail(path, `${count} frames exceed the limit of ${MAX_SEQUENCE_FRAMES}; lower the frame rate, the loops or the seconds`);
   const starts = []; let elapsed = 0;
-  for (const ms of durations) { starts.push(elapsed * numerator); elapsed += ms; }
+  for (const ms of durations) { starts.push(elapsed); elapsed += ms; }
   const poses = [], shown = durations.map(() => 0);
   for (let frame = 0; frame < count; frame++) {
-    const at = Math.floor(frame / step) * step * unit;
+    const at = frameTime(Math.floor(frame / step) * step, fps);
     // A looping animation keeps cycling for as long as frames are asked for; one that plays once holds its last pose.
     let pose = durations.length - 1;
-    if (loop || at < wanted) {
-      const within = at % passUnits;
+    if (loop || at < loops * pass) {
+      const within = at % pass;
       let end = starts.length;
       pose = 0;
       while (pose + 1 < end) {
@@ -61,16 +61,16 @@ export function planSequence(durations, { fps, loop = true, loops = 1, seconds, 
       }
     }
     poses.push(pose);
-    if (at < passUnits) shown[pose]++;
+    if (at < pass) shown[pose]++;
   }
-  const frameMs = unit / numerator, exact = wanted / unit;
+  const frameMs = unit / numerator, seamless = endsOnFrame(loops * pass, fps);
   let fits = null;
-  if (!Number.isInteger(exact)) for (let n = 1; n <= 240 && fits === null; n++) if (Number.isInteger(n * passUnits / unit)) fits = n;
+  if (!seamless) for (let n = 1; n <= 240 && fits === null; n++) if (Number.isInteger(n * passUnits / unit)) fits = n;
   return {
     poses, count, pass, frameMs,
     // How one pass maps onto the frame grid: frames per pose, and the time that is and was asked for.
     timing: durations.map((ms, pose) => ({ pose, frames: shown[pose], wanted: ms, got: Math.round(shown[pose] * frameMs * 1000) / 1000 })),
-    exactFrames: exact, seamless: Number.isInteger(exact), loopsThatFit: fits
+    exactFrames: wanted / unit, seamless, loopsThatFit: fits
   };
 }
 
@@ -409,7 +409,7 @@ function bodiesSequence(source, options, { budget = Infinity, stream = false, co
   // A clip that `seconds` ends before the match does (fewer video frames than the match fills) cuts the frames after
   // the last one it shows: those are not skipped, so the skipped ones are counted up to it. Any other clip, held past
   // the match's end or not, is counted over the whole match.
-  const reach = plan.count < Math.ceil(plan.exactFrames / loops) ? plan.poses[plan.poses.length - 1] + 1 : match.frames, missed = reach - different;
+  const reach = plan.count < frameAt(plan.pass, rate) ? plan.poses[plan.poses.length - 1] + 1 : match.frames, missed = reach - different;
   if (missed > 0) notes.push(`${missed} of the match's ${reach < match.frames ? `first ${reach}` : match.frames} frames (${match.duration} ms each) ${missed === 1 ? 'falls' : 'fall'} between video frames at ${rate.label} frames per second and ${missed === 1 ? 'is' : 'are'} not shown; give the effect a duration of at least one video frame (${Math.ceil(1000 * rate.denominator / rate.numerator)} ms at this rate).`);
   built.info.loop = { loops, plays: match.loop ? 'loops' : 'once', passFrames: Math.round(plan.exactFrames / loops * 1e6) / 1e6, seamless: match.loop && plan.seamless && options.seconds === undefined };
   // Which match frame (from 0) each video frame shows, so a sound or caption timed to a match frame finds its video
@@ -449,7 +449,7 @@ export function createPowderSequence(source, options = {}, { budget = Infinity, 
   if (step > 1) notes.push(`Animated on ${step}s: each sampled frame is held for ${step} video frames.`);
   if (built.place.cropped) notes.push(cropNote('grid', built.info));
   // Counted as a match's are: over the clip, or up to the last frame shown when `seconds` ends it early.
-  const reach = plan.count < Math.ceil(plan.exactFrames / loops) ? plan.poses[plan.poses.length - 1] + 1 : clip.frames, missed = reach - different;
+  const reach = plan.count < frameAt(plan.pass, rate) ? plan.poses[plan.poses.length - 1] + 1 : clip.frames, missed = reach - different;
   if (missed > 0) notes.push(`${missed} of the clip's ${reach < clip.frames ? `first ${reach}` : clip.frames} frames (${clip.duration} ms each) ${missed === 1 ? 'falls' : 'fall'} between video frames at ${rate.label} frames per second${step > 1 ? ` on ${step}s` : ''} and ${missed === 1 ? 'is' : 'are'} not shown; give the clip a duration of at least ${step > 1 ? `${step} video frames` : 'one video frame'} (${Math.ceil(step * 1000 * rate.denominator / rate.numerator)} ms at this rate).`);
   built.info.loop = { loops, plays: 'once', passFrames: Math.round(plan.exactFrames / loops * 1e6) / 1e6, seamless: false };
   // Which clip frame (from 0) each video frame shows, as a match's matchFrames.
@@ -479,20 +479,20 @@ export function createSceneSequence(scene, name, options = {}, authoring) {
   const rate = common(options, KEYS.filter(key => key !== 'animation' && key !== 'step'));
   const plan = planSequence([scene.duration], { fps: rate, loop: true, loops: options.loops ?? 1, seconds: options.seconds });
   const timeline = options.events && sceneTimeline(scene,authoring);
-  const unit = 1000 * rate.denominator, span = scene.duration * rate.numerator, warnings = new Set(), moments = new Map(), pictures = new Map();
+  const warnings = new Set(), moments = new Map(), pictures = new Map();
   const built = build(name, scene.width, scene.height, plan.count, frame => {
-    const units = frame * unit % span;
-    if (!moments.has(units)) {
-      const view = renderScene(scene, { time: units / rate.numerator });
+    const time = frameTime(frame, rate) % scene.duration;
+    if (!moments.has(time)) {
+      const view = renderScene(scene, { time });
       for (const warning of view.warnings) warnings.add(warning);
       // Moments that look the same share one PNG. A hash finds candidates; the pixels themselves decide.
       let hash = 2166136261;
       for (const byte of view.data) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
       const alike = pictures.get(hash) ?? pictures.set(hash, []).get(hash);
       const same = alike.find(known => known.data.every((byte, at) => byte === view.data[at])) ?? alike[alike.push({ data: view.data, key: `${hash}:${alike.length}` }) - 1];
-      moments.set(units, same);
+      moments.set(time, same);
     }
-    const picture = moments.get(units);
+    const picture = moments.get(time);
     return { key: picture.key, pixels: () => picture.data };
   }, { ...options, rate, ...(scene.background[3] === 255 && { matte: scene.background }) }, { source: 'scene', scene: name });
   const notes = warnings.size > 3 ? [...[...warnings].slice(0, 3), `${warnings.size - 3} more warnings of the same kind at other moments.`] : [...warnings];

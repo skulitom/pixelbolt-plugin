@@ -3,7 +3,7 @@
 // file references), comes back unchanged with the controls at rest, and still compiles at their extremes.
 export const EFFECT_PRESETS = [
   { file: 'slash-hit', title: 'Slash hit', note: 'Crescent and sparks · one-shot' },
-  { file: 'fire-explosion', title: 'Fire explosion', note: 'Fireball and smoke · one-shot' },
+  { file: 'fire-explosion', title: 'Fire explosion', note: 'Fire boiling to smoke · one-shot' },
   { file: 'fireball', title: 'Fireball', note: 'Loop · eight directions' },
   { file: 'lightning-strike', title: 'Lightning strike', note: 'Bolt and flash · one-shot' },
   { file: 'healing-circle', title: 'Healing circle', note: 'Magic circle and pillar · one-shot' },

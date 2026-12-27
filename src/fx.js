@@ -22,7 +22,7 @@ import { visitEffectFrames } from './recipe.js';
 import { fields, point, compilePoses, number, integer, range, pair, pick, pickWhole } from './authoring.js';
 import { patternProblem, ditherThreshold, traceLine, random, hash, sinDeg, cosDeg, ease, EASINGS, rotateRows, frameBody, bodyScratch, LOOSE_PIECE } from './craft.js';
 import { LAYER_DEPTHS, readShapes, renderShapes, holdBands, settleHolds, tween, sample, sequenceFrame, atan2Deg, pathWalker, paletteKey } from './shapes.js';
-import { createLight, spreadLight, readLight, meanOfFive, lightCodes, codeGrid, DRAWN, SURFACE, SHINING } from './light.js';
+import { createLight, spreadLight, floorLight, floorCodes, floorColour, readLight, meanOfFive, lightCodes, litColour, codeGrid, DRAWN, SURFACE, SHINING } from './light.js';
 import { compileFluid } from './fluid.js';
 import { compileWaves } from './wave.js';
 
@@ -496,7 +496,7 @@ function simulate(effect, context) {
   const back = { output: perFrame(), behind: perFrame() }, between = perFrame();
   // For the effect's light (see lightFrames): the grids that draw sprites, and each frame's pixels of the sprites the
   // light can't pass (`solid`, the indexes of their emitters), or null.
-  const props = new WeakSet(), solids = solid?.size ? perFrame().map(() => null) : null;
+  const props = new WeakMap(), solids = solid?.size ? perFrame().map(() => null) : null;
   const stats = emitters.map(e => ({ ...(e.name && { name: e.name }), spawned: 0, maxAlive: 0, ...(e.sprite && { pixels: e.sprite.frames[0].cells.length }) }));
   let operations = 0, culled = 0;
   // What every effect of a compile simulates holds LIMITS.simulated (context.simulated, shared), so the work is bounded
@@ -881,7 +881,7 @@ function simulate(effect, context) {
           const bare = e.pixel ? sheet(e, index, t) : s;
           if (bare.any) (finalSprites ??= new Map()).set(grid, bare === s ? grid : gridFrom(bare.chars));
         }
-        props.add(grid);
+        props.set(grid, index);
         if (e.depth === 'between') between[t - first].push(grid);
         else (e.depth === 'back' ? leadingBack : leading)[e.behind].push(grid);
         operations++;
@@ -1110,11 +1110,14 @@ function routeText(route, frames, keep, name) {
 // light reaches: then a sprite is drawn as it looks fully lit, and the light is seen by what it leaves dark), on
 // whatever else it draws that does not shine (`smoke`) and on the empty pixels (`wall`). `solid` names the sprite
 // emitters whose sprite the light can't pass: it is lit on the side the light comes from and dark further in, and
-// shadows what is behind it; any other sprite is a flat thing the light lies on by how far it is. `emitters` is the
+// shadows what is behind it; any other sprite is a flat thing the light lies on by how far it is. `light` in place of
+// `colors` lights the sprites in colours of their own (litColours), for a figure, every one of them solid if none is named.
+// `far` names sprites no light reaches (a sky), and `floor` the one that is the ground, lit by a pool under what shines
+// (floorLight in light.js) rather than as part of the one wall the picture is to the flood. `emitters` is the
 // effect's emitters as read, or null while they have errors of their own.
 function readShine(value, path, context, emitters) {
   if (!isObject(value)) fail(path, 'expected { keys, reach, thresholds } and colors, smoke or wall: the light of what the effect draws in the palette keys of keys');
-  const { palette, seed } = context, light = readLight(value, path, { palette, seed, key: paletteKey }, ['keys', 'solid'], { colors: 'the sprites the effect draws', smoke: 'what else it draws' });
+  const { palette, seed } = context, light = readLight(value, path, { palette, seed, key: paletteKey }, ['keys', 'solid', 'light', 'far', 'floor'], { light: 'light (sprites lit in their own colours by a light of this one), ', colors: 'the sprites the effect draws', smoke: 'what else it draws' });
   if (!isObject(value.keys) || !Object.keys(value.keys).length || Object.keys(value.keys).length > 16) fail(`${path}.keys`, 'expected 1–16 palette keys that shine, each with how strongly it does (1 is a full light; 0 for a colour of the fire that gives none and takes none): { "W": 1, "y": 0.6, "r": 0 }');
   // Kept by colour, so a remap or a tint to one of these colours shines as its key does.
   const levels = new Map();
@@ -1123,27 +1126,81 @@ function readShine(value, path, context, emitters) {
     levels.set(parseColor(key, palette).join(), number(power, `${path}.keys.${key}`, 0, 8));
   }
   if (![...levels.values()].some(power => power > 0)) fail(`${path}.keys`, 'every key is 0, so nothing would shine');
-  const solid = new Set();
-  if (value.solid !== undefined) {
-    if (!Array.isArray(value.solid) || !value.solid.length || value.solid.length > LIMITS.emitters) fail(`${path}.solid`, 'expected the names of the sprite emitters whose sprite the light can\'t pass');
-    value.solid.forEach((name, i) => {
-      const at = `${path}.solid[${i}]`;
-      identifier(name, at);
-      if (value.solid.indexOf(name) !== i) fail(at, 'list each emitter once');
-      if (!emitters) return;
-      const matches = emitters.flatMap((e, k) => (e.name === name ? [k] : []));
-      if (matches.length !== 1) fail(at, matches.length ? `${matches.length} emitters are named ${JSON.stringify(name)}; give the sprite's emitter a unique name` : `no emitter in this effect is named ${JSON.stringify(name)}`);
-      if (!emitters[matches[0]].sprite?.draw) fail(at, `${name} draws no sprite; solid names sprite emitters that draw theirs (sprite: { symbol, draw: true })`);
-      solid.add(matches[0]);
+  // The sprite emitter a name in `field` means, as its index, or null while the emitters have errors of their own.
+  const spriteOf = (name, at, field) => {
+    identifier(name, at);
+    if (!emitters) return null;
+    const matches = emitters.flatMap((e, k) => (e.name === name ? [k] : []));
+    if (matches.length !== 1) fail(at, matches.length ? `${matches.length} emitters are named ${JSON.stringify(name)}; give the sprite's emitter a unique name` : `no emitter in this effect is named ${JSON.stringify(name)}`);
+    if (!emitters[matches[0]].sprite?.draw) fail(at, `${name} draws no sprite; ${field} names sprite emitters that draw theirs (sprite: { symbol, draw: true })`);
+    return matches[0];
+  };
+  const spritesOf = (field, what) => {
+    const list = value[field], found = new Set();
+    if (list === undefined) return found;
+    if (!Array.isArray(list) || !list.length || list.length > LIMITS.emitters) fail(`${path}.${field}`, `expected the names of the sprite emitters ${what}`);
+    list.forEach((name, i) => {
+      const at = `${path}.${field}[${i}]`, index = spriteOf(name, at, field);
+      if (list.indexOf(name) !== i) fail(at, 'list each emitter once');
+      if (index !== null) found.add(index);
     });
+    return found;
+  };
+  const solid = spritesOf('solid', 'whose sprite the light can\'t pass'), far = spritesOf('far', 'too far away for the light to reach: a sky, a skyline');
+  // The ground: one sprite, seen going away from the viewer, and the row the figures stand on.
+  let floor = null;
+  if (value.floor !== undefined) {
+    const at = `${path}.floor`;
+    if (!isObject(value.floor)) fail(at, 'expected { sprite, row }: the sprite emitter that draws the ground, and the canvas row the figures stand on (no row for ground seen from above)');
+    fields(value.floor, ['sprite', 'row', 'reach'], at);
+    const index = spriteOf(value.floor.sprite, `${at}.sprite`, 'floor');
+    floor = { index, row: value.floor.row === undefined ? null : number(value.floor.row, `${at}.row`, 0, 1024), reach: number(value.floor.reach ?? Math.min(128, light.reach * 1.5), `${at}.reach`, 2, 256) };
   }
-  return { ...light, levels, solid };
+  for (const [name, index] of [...[...far].map(k => ['far', k]), ...(floor && floor.index !== null ? [['floor', floor.index]] : [])]) {
+    if (solid.has(index) || name === 'far' && floor?.index === index) fail(`${path}.${name}`, `${emitters[index].name} is ${solid.has(index) ? 'solid' : 'the floor'} too: a sprite is one of solid, far and floor`);
+  }
+  if (value.light === undefined) {
+    if (floor) fail(`${path}.floor`, 'the floor is lit in its own colours, so it needs light: the palette key of the light\'s colour');
+    return { ...light, levels, solid, far, floor, light: null };
+  }
+  // A figure is lit on the side the light comes from unless `solid` says which sprites are.
+  if (emitters && value.solid === undefined) emitters.forEach((e, k) => { if (e.sprite?.draw && !far.has(k) && floor?.index !== k) solid.add(k); });
+  if (emitters && !solid.size && !floor) fail(`${path}.light`, 'the light of light falls on the sprites the effect draws, and this one draws none: give a sprite emitter (sprite: { symbol, draw: true }), or smoke or wall for the light on the rest');
+  return { ...light, levels, solid, far, floor, light: parseColor(paletteKey(value.light, `${path}.light`, palette), palette) };
 }
 
 // Whether an effect draws anything behind a character, read from the depths written (its emitters' and layers'), so
 // it is known before they are read: such an effect also makes <name>-back and <name>-front.
 const drawsBehind = effect => (Array.isArray(effect.emitters) && effect.emitters.some(e => isObject(e) && e.depth !== 'front' && EMITTER_DEPTHS.includes(e.depth)))
   || (Array.isArray(effect.layers) && effect.layers.some(l => isObject(l) && l.depth !== 'front' && LAYER_DEPTHS.includes(l.depth)));
+
+// The codes of sprite colours under each band of a `shine` with `light` (litColour), added to the effect's palette as
+// they are met. Their keys are letters past the ones a source is written in, so a source's own are left free.
+const LIT_KEYS = 0x100, PALETTE = 256;
+function litColours(shine, palette, path) {
+  const keyOf = new Map(), known = new Map(), bands = shine.thresholds.length;
+  for (const key of Object.keys(palette)) if (key.length === 1) { const id = parseColor(key, palette).join(); if (!keyOf.has(id)) keyOf.set(id, key); }
+  const add = rgb => {
+    const id = [...rgb, 255].join();
+    if (!keyOf.has(id)) {
+      if (Object.keys(palette).length >= PALETTE) fail(`${path}.light`, `the lit colours take the palette past ${PALETTE}: give fewer thresholds, or sprites in fewer colours`);
+      let code = LIT_KEYS;
+      while (Object.hasOwn(palette, String.fromCharCode(code))) code++;
+      const key = String.fromCharCode(code);
+      palette[key] = hexOf([...rgb, 255]);
+      keyOf.set(id, key);
+    }
+    return keyOf.get(id).charCodeAt(0);
+  };
+  return (color, band, matte) => {
+    const at = `${color} ${band}${matte ? ' matte' : ''}`;
+    if (!known.has(at)) {
+      const rgba = parseColor(color, palette), lit = rgba[3] === 255 ? matte ? floorColour(rgba, shine.light, band) : litColour(rgba, shine.light, (band + 1) / bands) : null;
+      known.set(at, lit ? add(lit) : 0);
+    }
+    return known.get(at);
+  };
+}
 
 // The light of an effect's frames (readShine; the flood is light.js), as grid operations to draw last. Each frame is
 // taken as it is drawn: its operations are laid down in order, and the last thing on a pixel says what the pixel is to
@@ -1158,7 +1215,7 @@ const drawsBehind = effect => (Array.isArray(effect.emitters) && effect.emitters
 // light and the light on what the back draws go behind a character, the light on what the front draws before it, and
 // the light on a stand-in is in the whole effect only, since a game lights its own character.
 function lightFrames(shine, made, after, run, context) {
-  const { width, height, palette, symbols, spun, loop } = context, N = width * height, memory = createLight(width, height);
+  const { width, height, palette, symbols, spun, loop } = context, N = width * height, memory = createLight(width, height), own = shine.light && litColours(shine, palette, context.path);
   const level = new Float64Array(N), across = new Float64Array(N), power = new Float64Array(N), open = new Uint8Array(N);
   // What a colour is to the light: its key's power if it is one of those that shine, −1 if it only shows, −2 if it is
   // fully clear.
@@ -1172,33 +1229,40 @@ function lightFrames(shine, made, after, run, context) {
   // One frame as the light meets it: what each pixel is, the side that drew it (1 the back, 2 a stand-in, 3 the
   // front; 0 nothing) when the effect has parts, and the light that reaches each pixel, or null when nothing shines.
   const read = ({ ops, back, between, front }, solid) => {
-    const lists = back ? [back, between, front] : [ops], kinds = new Uint8Array(N), sides = back ? new Uint8Array(N) : null;
+    const lists = back ? [back, between, front] : [ops], kinds = new Uint8Array(N), colours = own && Array(N), sides = back ? new Uint8Array(N) : null, ground = shine.floor && new Uint8Array(N);
     level.fill(0);
     lists.forEach((list, k) => {
-      const put = (x, y, color, surface) => {
+      const put = (x, y, color, sprite) => {
         if (x < 0 || y < 0 || x >= width || y >= height) return;
         const strength = tone(color);
         if (strength === -2) return;
         const c = y * width + x;
-        level[c] = strength > 0 ? strength : 0; kinds[c] = strength >= 0 ? SHINING : surface ? SURFACE : DRAWN;
+        // What is far away neither shines nor takes light, whatever its colours.
+        const away = sprite !== undefined && shine.far.has(sprite), under = ground && sprite === shine.floor.index;
+        level[c] = strength > 0 && !away && !under ? strength : 0;
+        kinds[c] = away || under ? SHINING : strength >= 0 ? SHINING : sprite === undefined ? DRAWN : SURFACE;
+        if (ground) ground[c] = under ? 1 : 0;
+        if (own) colours[c] = color;
         if (sides) sides[c] = k + 1;
       };
       for (const op of list) {
-        if (op.op === 'pixel') put(op.x, op.y, op.color, false);
-        else if (op.op === 'line') traceLine(op.x, op.y, op.x2, op.y2, (x, y) => put(x, y, op.color, false));
+        if (op.op === 'pixel') put(op.x, op.y, op.color);
+        else if (op.op === 'line') traceLine(op.x, op.y, op.x2, op.y2, (x, y) => put(x, y, op.color));
         else {
-          const rows = op.op === 'grid' ? op.rows : symbols[op.symbol] ?? spun.get(op.symbol).rows, surface = run.props.has(op), { remap } = op;
-          rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (!clear(row[i])) put(op.x + i, op.y + j, remap && Object.hasOwn(remap, row[i]) ? remap[row[i]] : row[i], surface); });
+          const rows = op.op === 'grid' ? op.rows : symbols[op.symbol] ?? spun.get(op.symbol).rows, sprite = run.props.get(op), { remap } = op;
+          rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (!clear(row[i])) put(op.x + i, op.y + j, remap && Object.hasOwn(remap, row[i]) ? remap[row[i]] : row[i], sprite); });
         }
       }
     });
     let any = false;
     for (let c = 0; c < N && !any; c++) any = level[c] > 0;
-    if (!any) return { kinds, sides, light: null };
+    if (!any) return { kinds, sides, colours, ground, light: null };
     shining = true;
     meanOfFive(level, across, power, width, height);
     for (let c = 0; c < N; c++) if (power[c] > 1) power[c] = 1;
-    return { kinds, sides, light: Float32Array.from(spreadLight(memory, power, solid ?? open, shine.reach, shine.depth)) };
+    const light = Float32Array.from(spreadLight(memory, power, solid ?? open, shine.reach, shine.depth));
+    if (ground) floorLight(light, power, ground, width, height, shine.floor);
+    return { kinds, sides, colours, ground, light };
   };
   const reading = i => read(made[i], run.solids?.[i]), lit = new Float64Array(N), { ease: share } = shine;
   // A loop can reuse the readings from its settling pass. Cap the saved planes even when --frames thins
@@ -1211,15 +1275,15 @@ function lightFrames(shine, made, after, run, context) {
     // (1 − ease) to the power of the frame count of the light it began with.
     let left = 1;
     for (let i = 0; i < made.length; i++) {
-      const frame = reading(i), bytes = frame.kinds.byteLength + (frame.sides?.byteLength ?? 0) + (frame.light?.byteLength ?? 0);
+      const frame = reading(i), bytes = frame.kinds.byteLength + (frame.colours ? 8 * N : 0) + (frame.sides?.byteLength ?? 0) + (frame.light?.byteLength ?? 0);
       step(frame.light);
       left *= 1 - share;
       if (cacheBytes + bytes <= limit) { cached[i] = frame; cacheBytes += bytes; }
     }
     for (let c = 0; c < N; c++) lit[c] /= 1 - left;
   }
-  const grids = ({ kinds, sides }, light) => {
-    const codes = lightCodes(shine, light, kinds, width, height), whole = codeGrid(codes, width, height);
+  const grids = ({ kinds, sides, colours, ground }, light) => {
+    const codes = lightCodes(shine, light, kinds, width, height, own && ((c, band) => own(colours[c], band)), ground && floorCodes(light, ground, (c, band) => own(colours[c], band, true))), whole = codeGrid(codes, width, height);
     return whole && sides ? { whole, back: codeGrid(codes, width, height, c => sides[c] < 2), front: codeGrid(codes, width, height, c => sides[c] === 3) } : { whole };
   };
   let first = null;
@@ -1392,7 +1456,7 @@ function turnLayer(layer, view) {
   if (Array.isArray(layer.through)) out.through = layer.through.map(place);
   if (Array.isArray(layer.path)) out.path = layer.path.map(place);
   if (layer.drift !== undefined) out.drift = isPair(layer.drift) ? shift(layer.drift) : Array.isArray(layer.drift) ? layer.drift.map(key => (isPair(key) ? shift(key) : key)) : layer.drift;
-  if (['ring', 'slash', 'beam', 'glyph', 'star', 'burst', 'sector'].includes(layer.kind)) { const tilt = typeof layer.tilt === 'number' ? layer.tilt : 0; out.tilt = view.turn + (view.mirror ? -tilt : tilt); }
+  if (['ring', 'slash', 'beam', 'glyph', 'star', 'burst', 'sector', 'blast'].includes(layer.kind)) { const tilt = typeof layer.tilt === 'number' ? layer.tilt : 0; out.tilt = view.turn + (view.mirror ? -tilt : tilt); }
   if (view.mirror) {
     if (layer.kind === 'slash' && isPair(layer.arc)) out.arc = [180 - layer.arc[0], 180 - layer.arc[1]];
     // A mirrored wedge runs clockwise from the mirror of its second angle to the mirror of its first.
@@ -1834,7 +1898,7 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       }
       const empty = () => Array.from({ length: count }, () => []);
       const run = emitters.length ? simulate({ frames: count, loop, seed, emitters, view, solid: shine?.solid }, context)
-        : { output: empty(), behind: empty(), back: { output: empty(), behind: empty() }, between: empty(), blobs: empty(), operations: 0, culled: 0, stats: [], cues: Array.from({ length: count }, () => ({})), props: new WeakSet(), solids: null, finalSprites: null,
+        : { output: empty(), behind: empty(), back: { output: empty(), behind: empty() }, between: empty(), blobs: empty(), operations: 0, culled: 0, stats: [], cues: Array.from({ length: count }, () => ({})), props: new WeakMap(), solids: null, finalSprites: null,
           next: loop ? { output: [], behind: [], back: { output: [], behind: [] }, between: [], blobs: [], solid: null } : null };
       simulated.spent += run.operations;
       simulated.by.set(base, (simulated.by.get(base) ?? 0) + run.operations);
@@ -1912,7 +1976,7 @@ export function compileEffects(source, { stats = false, frames: keep, animation,
       let after = null;
       if (loop) { const own = { spent: 0 }; after = opsAt(count, run.next, own); probed.spent += own.spent; }
       // The effect's light is drawn last, over everything it falls on (lightFrames).
-      const lights = shine ? lightFrames(shine, made, after, run, { ...context, loop }) : null, lit = (ops, grid) => (grid ? [...ops, grid] : ops);
+      const lights = shine ? lightFrames(shine, made, after, run, { ...context, loop, path: `${path}.shine` }) : null, lit = (ops, grid) => (grid ? [...ops, grid] : ops);
       if (lights) lightCacheBytes = Math.max(lightCacheBytes, lights.cacheBytes);
       if (lights && !lights.shining && first) loopNotes.push(`${path}.shine.keys: nothing the effect draws is in ${Object.keys(effect.shine.keys).length === 1 ? 'this colour' : 'these colours'}, so nothing shines: name the palette keys of its brightest pixels`);
       const names = made.map(({ ops, back, front }, i) => {

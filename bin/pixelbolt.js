@@ -67,6 +67,11 @@ const HELP = `Pixelbolt — text to pixels, without dependencies
                                            and --sheet as for a recipe (a long scene's sheet is evenly sampled)
   pixelbolt gif-frames <folder> --fps 25 --out loop.gif [--loops 0] [--background color] [--prefix name_]
                                            A GIF from numbered PNG frames (name_0001.png ...); writes only --out
+  pixelbolt pack <folder> --out dir [--name hero] [--fps 12] [--timing times.json] [--gif-scale 3]
+                 [--background color] [--list-files] [--force]
+                                           PNG frames drawn by anything (walk_00.png, walk_01.png ..., jump_00.png)
+                                           as game files: sheet, atlas, single frames, Godot files and a GIF of each
+                                           animation, every pixel as it was
   pixelbolt still <recipe.json|-> --out <new.png> [--frame name] [--scale 1-16] [--force]
                                            One recipe frame as a PNG; writes only --out
   pixelbolt sequence <recipe|source|scene.json> --out folder --fps 30 [--size 1080p|WxH] [--scale n]
@@ -163,7 +168,7 @@ Inspect: --frames a,b or --animation name (one or the other) picks cells (* and 
 a number that names no frame is its position from 0, and 3-6 that run);
 --layers body,head draws only those named layers; --reference earlier.json compares with another recipe (a
 before/after image beside --out, and the pixels that changed);
---step n [--offset k] keeps every nth cell from position k (0 is the first); --region x,y,w,h crops;
+--columns n puts n cells to a row; --step n [--offset k] keeps every nth cell from position k (0 is the first); --region x,y,w,h crops;
 --animation name --every 100 draws a cell per 100 ms of playback, so holds and quick steps show as they play,
 and lists the pixels each step changes;
 --pin face,u,row,heading on a sprite stack follows that side cell across five headings one degree apart.
@@ -213,6 +218,8 @@ to blend onto a colour. The notes list what changed. Moving parts with finer pla
 or eight hex digits that are no palette name are read as the colour (--background 17191d).
 gif-frames reads the folder's numbered PNGs in number order, one GIF frame each, by the same rules; frames whose
 colours differ get colour tables of their own. --loops is the number of plays (0, the default, loops for ever).
+pack takes the frames of each animation in number order, from one folder or a folder for each, all of one size. --timing
+is a file or JSON of milliseconds: {"walk": 90, "attack": [80, 40, 120], "jump": {"ms": 80, "loop": false}}; --fps times the rest (10).
 still writes the first frame unless --frame names one exactly, with the bytes render writes to frames/<frame>.png.
 Default scale: the recipe's sheet.scale; --scale (1 to 16) sets that one frame's scale, within the 16,777,216 pixels
 one PNG holds. Without --frame the reply lists the recipe's first 12 frames and counts the rest.
@@ -261,11 +268,12 @@ const OPTIONS = {
   build: ['check', 'force', 'only', 'keep', 'init', 'adopt'],
   init: ['force'],
   validate: ['fps'],
-  inspect: ['pin', 'rotate', 'pose-sheet', 'frames', 'animation', 'region', 'grid', 'scale', 'background', 'out', 'force', 'view', 'native', 'diagnostics', 'full', 'max-cells', 'step', 'offset', 'every', 'layers', 'reference', 'beside', 'palette', 'guides', 'motion', 'speed', 'ground', 'metadata', 'track', 'stack', 'under'],
+  inspect: ['pin', 'rotate', 'pose-sheet', 'frames', 'animation', 'region', 'grid', 'scale', 'background', 'out', 'force', 'view', 'native', 'diagnostics', 'full', 'max-cells', 'columns', 'step', 'offset', 'every', 'layers', 'reference', 'beside', 'palette', 'guides', 'motion', 'speed', 'ground', 'metadata', 'track', 'stack', 'under'],
   patch: ['changes', 'out', 'image', 'force'],
   render: ['preset', 'size', 'from-png', 'changes', 'base', 'out', 'force', 'expect', 'animation', 'list-files', 'embed-recipe', 'gif', 'gif-scale', 'look', 'scale', 'columns', 'normal', 'plain', 'name', 'motion-track', 'metadata', 'paper2d', 'emissive', 'stable-rims'],
   gif: ['out', 'animation', 'scale', 'background', 'force', 'preset', 'size', 'frames', 'recolor', 'sheet', 'fps'],
   'gif-frames': ['out', 'fps', 'loops', 'background', 'prefix', 'force'],
+  pack: ['out', 'name', 'fps', 'timing', 'gif-scale', 'background', 'list-files', 'force'],
   still: ['out', 'frame', 'scale', 'force'],
   sequence: ['events', 'motion-track', 'out', 'fps', 'animation', 'size', 'scale', 'fit', 'align', 'offset', 'background', 'loops', 'seconds', 'step', 'force'],
   preview: ['port', 'open'],
@@ -303,7 +311,7 @@ function asksForHelp(args) {
 // The notes under the usage list, by the words each starts with, and the commands each is about (null: every one).
 const NOTES = [['Options:', null], ['--force allows', Object.keys(OPTIONS).filter(command => OPTIONS[command].includes('force'))],
 ['--embed-recipe on render', ['render', 'scene']], ['render and scene reply', ['render', 'scene']], ['compile, autotile and import save', ['compile', 'autotile', 'import']], ['import --pixelize takes', ['import']],
-['Palette references', null], ['Inspect:', ['inspect']], ['Patch accepts', ['patch']], ['GIF keeps', ['gif', 'render']], ['--background takes', Object.keys(OPTIONS).filter(command => OPTIONS[command].includes('background'))], ['gif-frames reads', ['gif-frames']], ['still writes', ['still']],
+['Palette references', null], ['Inspect:', ['inspect']], ['Patch accepts', ['patch']], ['GIF keeps', ['gif', 'render']], ['--background takes', Object.keys(OPTIONS).filter(command => OPTIONS[command].includes('background'))], ['gif-frames reads', ['gif-frames']], ['pack takes', ['pack']], ['still writes', ['still']],
 ['Sequence writes', ['sequence']], ['Command results', null], ['Patch: --changes', ['patch']], ['Build reads', ['build']]];
 function unknownCommand(command) {
   const guess = meant(command, Object.keys(OPTIONS));
@@ -331,7 +339,8 @@ const optionMiss = (key, command) => { const guess = meant(key, Object.hasOwn(OP
 function parseArgs(args, command) {
   const positional = [], options = {};
   for (let i = 0; i < args.length; i++) {
-    const key = args[i].startsWith('--') ? args[i].slice(2) : null;
+    // One frame is a list of one: inspect takes still's --frame for its own --frames.
+    const given = args[i].startsWith('--') ? args[i].slice(2) : null, key = given === 'frame' && command === 'inspect' ? 'frames' : given;
     if (key === null && /^-[^-]/.test(args[i])) {
       const flag = args[i] === '-f' && Object.hasOwn(OPTIONS, command) && OPTIONS[command].includes('force') ? ' Use --force to replace existing output.' : '';
       throw new Error(`Unknown option: ${args[i]}.${flag} To name a file, give its path such as ./${args[i]}. ${usageFor(command)}`);
@@ -422,12 +431,12 @@ const inputsOf = input => [...(input.file === '-' ? [] : [path.resolve(input.fil
 // 16, animations/<animation name>.png for each animation) unless --list-files: the reply counts them in frames and
 // animations.
 const bundleFiles = (directory, files, options) => { const { files: listed, removed, sheet, atlas } = outputSummary(directory, files, options['list-files'] === true); return { directory: shown(directory), ...(sheet && { sheet, atlas }), files: listed, ...(removed && { removed }) }; };
-function inspectOptions({ frames, animation, region, grid, scale, background, view, native, diagnostics, 'max-cells': maxCells, step, offset, every, stack }) {
+function inspectOptions({ frames, animation, region, grid, scale, background, view, native, diagnostics, 'max-cells': maxCells, columns, step, offset, every, stack }) {
   if (stack !== undefined && !stack.split(',').every(group => group.split('+').every(Boolean))) throw new Error('--stack expects groups of frame names: body+plate,body+fin (frames joined by +, cells by commas)');
-  for (const [key, value] of [['step', step], ['offset', offset], ['every', every]]) if (value !== undefined && !/^\d+$/.test(value)) throw new Error(`--${key} expects a whole number`);
+  for (const [key, value] of [['columns', columns], ['step', step], ['offset', offset], ['every', every]]) if (value !== undefined && !/^\d+$/.test(value)) throw new Error(`--${key} expects a whole number`);
   if (region !== undefined && !/^\d+,\d+,\d+,\d+$/.test(region)) throw new Error('--region expects four whole numbers: x,y,w,h');
   const [x, y, w, h] = region?.split(',').map(Number) ?? [];
-  return { ...(stack !== undefined && { stack: stack.split(',').map(group => group.split('+')) }), ...(frames !== undefined && { frames: frames.split(',') }), ...(animation !== undefined && { animation }), ...(region !== undefined && { region: { x, y, w, h } }), ...(grid && { grid }), ...(scale !== undefined && { scale: Number(scale) }), ...(background !== undefined && { background }), ...(view !== undefined && { view }), ...(native && { native }), ...(diagnostics && { diagnostics }), ...(maxCells !== undefined && { maxCells: Number(maxCells) }), ...(step !== undefined && { step: Number(step) }), ...(offset !== undefined && { offset: Number(offset) }), ...(every !== undefined && { every: Number(every) }) };
+  return { ...(stack !== undefined && { stack: stack.split(',').map(group => group.split('+')) }), ...(frames !== undefined && { frames: frames.split(',') }), ...(animation !== undefined && { animation }), ...(region !== undefined && { region: { x, y, w, h } }), ...(grid && { grid }), ...(scale !== undefined && { scale: Number(scale) }), ...(background !== undefined && { background }), ...(view !== undefined && { view }), ...(native && { native }), ...(diagnostics && { diagnostics }), ...(maxCells !== undefined && { maxCells: Number(maxCells) }), ...(columns !== undefined && { columns: Number(columns) }), ...(step !== undefined && { step: Number(step) }), ...(offset !== undefined && { offset: Number(offset) }), ...(every !== undefined && { every: Number(every) }) };
 }
 // --under file.json[:frame]: that frame of another recipe (its first without a name), as the picture inspect lays
 // under every cell. (A colon after a drive letter is part of the path.)
@@ -864,7 +873,7 @@ try {
       if (!options.motion && ['speed', 'ground', 'track'].some(key => options[key] !== undefined)) throw new Error('--speed, --ground and --track require --motion');
       if (options.metadata !== undefined && !options.motion && !walks) throw new Error('--metadata requires --motion or --view walks');
       if (options.full && !options.diagnostics) throw new Error('--full goes with --diagnostics: it lists the counts of every frame');
-      if (options.motion) for (const key of ['pin', 'rotate', 'frames', 'animation', 'region', 'grid', 'view', 'native', 'diagnostics', 'full', 'max-cells', 'step', 'offset', 'every', 'layers', 'beside', 'palette', 'guides', 'stack', 'under']) if (options[key] !== undefined) throw new Error(`--${key} cannot be combined with --motion`);
+      if (options.motion) for (const key of ['pin', 'rotate', 'frames', 'animation', 'region', 'grid', 'view', 'native', 'diagnostics', 'full', 'max-cells', 'columns', 'step', 'offset', 'every', 'layers', 'beside', 'palette', 'guides', 'stack', 'under']) if (options[key] !== undefined) throw new Error(`--${key} cannot be combined with --motion`);
       const input = await readResolved(positional[0]);
       const { prepareStack } = await import('../src/stack.js');
       recipeOnly('inspect', input, ['pixelforge-poses', 'pixelforge-wave', 'pixelforge-stack']);
@@ -1075,6 +1084,15 @@ try {
       const { data, ...gif } = folderGIF(positional[0], { fps: options.fps, ...(options.loops !== undefined && { loops: strictNumber(options.loops) }), ...(options.background !== undefined && { background: options.background }), ...(options.prefix !== undefined && { prefix: options.prefix }) });
       const written = await writeOutputs({ file: [options.out, data, '--out'] }, options.force);
       print({ ok: true, ...gif, bytes: data.length, ...written });
+    } else if (command === 'pack') {
+      if (!positional[0] || positional[0] === '-') throw new Error('pack requires a folder of PNG frames, named walk_00.png, walk_01.png and so on');
+      if (!options.out) throw new Error('pack requires --out <new folder>');
+      const { readFrames, timed, savePack } = await import('../src/pack.js'), { nameFromFile } = await import('../src/actions.js');
+      const { animations, files: read, notes } = readFrames(positional[0]), timing = options.timing === undefined ? undefined : await readJSONOption(options.timing, 'timing', '{"walk":90,"attack":[80,40,120]}');
+      const directory = path.resolve(options.out), { files, notes: missed = [], ...packed } = await savePack(directory, options.name ?? nameFromFile(path.resolve(positional[0])) ?? 'sprite', timed(animations, { timing, fps: options.fps }), {
+        ...(options['gif-scale'] !== undefined && { scale: strictNumber(options['gif-scale']) }), ...(options.background !== undefined && { background: options.background }), force: options.force === true, inputs: [...read, ...(options.timing && !options.timing.trimStart().startsWith('{') ? [options.timing] : [])]
+      });
+      print({ ok: true, ...packed, ...bundleFiles(directory, files, options), ...(notes.length + missed.length && { notes: [...notes, ...missed] }) });
     } else if (command === 'validate' && positional.length > 1) {
       if (positional.includes('-')) throw new Error('Stdin (-) cannot be combined with multiple files in validate');
       const results = [];

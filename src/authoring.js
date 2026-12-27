@@ -84,6 +84,9 @@ export function expandPoses(source) {
   };
   return expandMotions(source, compile(false), compile(true));
 }
+// The poses a source's motions make, as poses to edit: one put back into the source's `poses` under its name stands in
+// for the generated one, and all of them unchanged draw the same frames.
+export const motionPoses = source => { const own = new Set(source.poses.map(pose => pose.name)); return expandPoses(source).poses.filter(pose => !own.has(pose.name)); };
 // Nominal pixels visited while drawing distinct bone and mass shapes in one compile (see rasterizeMass). Real rigs use
 // a few percent of it; a source that would draw for seconds fails fast with a path instead of blocking the caller.
 export const RASTER_BUDGET = 8388608;
@@ -688,7 +691,7 @@ export function compilePoses(source, within) {
     const room = [over.top + over.bottom && `raise \`height\` by ${over.top + over.bottom}${over.top ? ` and move the rest pose's \`origin\` and \`rig.ground\` down ${over.top}` : ''}`, over.left + over.right && `raise \`width\` by ${over.left + over.right}${over.left ? ` and move the rest pose's \`origin\` right ${over.left}` : ''}`].filter(Boolean).join(', and ');
     const past = [['top', -box[1]], ['bottom', box[3] - height + 1], ['left', -box[0]], ['right', box[2] - width + 1]].filter(([, by]) => by > 0).map(([edge, by]) => `${by} px past the ${edge}`);
     const upDown = box[1] < 0 || box[3] >= height, gait = [...(upDown ? ['lift', 'bob'] : []), ...(box[0] < 0 || box[2] >= width ? ['stride', 'lean'] : [])];
-    const settings = { walk: gait, trot: gait, run: gait, jump: upDown ? ['apex (the figure rises twice that)', 'stretch'] : [], idle: ['breath', 'squash'], attack: ['arm', 'windup', 'strike'], hurt: ['recoil'] }[motions?.[motion]?.template] ?? [];
+    const settings = { walk: gait, trot: gait, run: gait, jump: upDown ? ['apex (the figure rises twice that)', 'stretch'] : [], idle: ['breath', 'squash', 'dip', 'sway'], attack: ['arm', 'windup', 'strike'], hurt: ['recoil'] }[motions?.[motion]?.template] ?? [];
     return `poses.motions.${motion}: ${poses} ${nothing ? `draw${one ? 's' : ''} nothing inside` : `reach${one ? 'es' : ''} ${nameList(past, 4)} of`} the ${canvas}${nothing ? '' : `, where up to ${Math.max(...items.map(item => item.outside))} of ${one ? 'its' : 'their'} pixels are clipped`} (${names}; ${one ? 'its' : 'their'} parts cover ${cover(box)}). Generated poses move the rest pose${rig?.rest !== undefined ? ` "${rig.rest}"` : ''}: ${nothing ? 'place it inside the canvas first' : `for room, ${room}; or lower the motion's ${settings.length ? nameList(settings.map(setting => setting.replace(/^(\w+)/, '`$1`')), 4).replace(/, ([^,]*)$/, ' or $1') : 'settings'}`}.`;
   };
   return plain({ recipe, metadata, ...(warnings.length && { warnings: text.map(item => typeof item === 'string' ? item : grouped(item)) }) });

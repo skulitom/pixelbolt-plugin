@@ -12,6 +12,7 @@
 import { fail, frameFits, frameTotalProblem, isObject, pictureSheet, parseColor, optionColor, portableName, readRows, renderProject, FRAME_AREA, sourceVersion } from './core.js';
 import { boolean, fields, integer, number, point } from './authoring.js';
 import { cosDeg, sinDeg } from './craft.js';
+import { readHeadingList, readDirections, readClip, clipVariants, facingOnScreen } from './headings.js';
 import { stackGeometry, triple, placed, spun, socketKeys, projectPoint, projectFacets, groundAxes, socketPose, includeRotationBounds, stackFragments, drawFacets } from './stack-facets.js';
 
 import { appendStackReliefs, stackPaths } from './stack-paths.js';
@@ -457,21 +458,11 @@ function prepareStackOutput(source, maxPixels, slicesOnly) {
   const pivot = source.pivot === undefined ? middle : point(source.pivot, 'stack.pivot');
   if (pivot[0] < 0 || pivot[0] >= w || pivot[1] < 0 || pivot[1] >= h) fail('stack.pivot', 'ground pivot must be inside the slice');
   const headings = source.headings ?? Array.from({ length: 16 }, (_, i) => Math.round(i * 360 / 16));
-  if (!Array.isArray(headings) || !headings.length || headings.length > 256 || new Set(headings).size !== headings.length) fail('stack.headings', 'expected 1–256 distinct angles in degrees');
+  readHeadingList(headings, 'stack.headings');
   const duration = integer(source.duration ?? 80, 'stack.duration', 1, 60000);
   const cameraAngle = heading => (heading + (projection === 'iso' ? 45 : 0)) % 360;
-  const angles = headings.map((a, i) => cameraAngle(integer(a, `stack.headings[${i}]`, 0, 359)));
-  // Names for headings, which an animation's frames and its animation at each heading take in place of the degrees.
-  const directions = new Map();
-  if (source.directions !== undefined) {
-    if (!isObject(source.directions) || Object.keys(source.directions).length > 64) fail('stack.directions', 'expected up to 64 names, each with a heading in degrees');
-    for (const [name, heading] of Object.entries(source.directions)) {
-      portableName(name, `stack.directions.${name}`);
-      integer(heading, `stack.directions.${name}`, 0, 359);
-      if (directions.has(heading)) fail(`stack.directions.${name}`, `heading ${heading} is already named ${directions.get(heading)}`);
-      directions.set(heading, name);
-    }
-  }
+  const angles = headings.map(cameraAngle);
+  const directions = readDirections(source.directions, 'stack.directions');
   const facing = heading => directions.get(heading) ?? String(heading);
   // Animations: sockets and poses keyed by frame. In a frame a keyed socket follows the animation's keys and every
   // other socket its own keys by heading; a key at the frame count is the pose a loop comes round to.
@@ -479,17 +470,7 @@ function prepareStackOutput(source, maxPixels, slicesOnly) {
   if (!isObject(clipSources) || Object.keys(clipSources).length > 32) fail('stack.animations', 'expected at most 32 named animations');
   const clips = Object.entries(clipSources).map(([name, clip]) => {
     const path = `stack.animations.${name}`;
-    portableName(name, path);
-    if (name === 'turn') fail(path, 'turn is the animation of the headings; choose another name');
-    fields(clip, ['frames', 'duration', 'durations', 'loop', 'headings', 'sockets', 'poses'], path);
-    const count = integer(clip.frames, `${path}.frames`, 1, 256);
-    if (clip.duration !== undefined && clip.durations !== undefined) fail(`${path}.durations`, 'give duration, for every frame, or durations, one for each frame; not both');
-    const durations = clip.durations ?? Array(count).fill(integer(clip.duration ?? duration, `${path}.duration`, 1, 60000));
-    if (!Array.isArray(durations) || durations.length !== count) fail(`${path}.durations`, `expected ${count} durations, one for each frame`);
-    durations.forEach((ms, i) => integer(ms, `${path}.durations[${i}]`, 1, 60000));
-    const seen = clip.headings ?? headings;
-    if (!Array.isArray(seen) || !seen.length || seen.length > 256 || new Set(seen).size !== seen.length) fail(`${path}.headings`, 'expected 1–256 distinct angles in degrees');
-    seen.forEach((heading, i) => integer(heading, `${path}.headings[${i}]`, 0, 359));
+    const timing = readClip(name, clip, path, ['sockets', 'poses'], { duration, headings }), { count } = timing;
     if (clip.sockets !== undefined && !isObject(clip.sockets)) fail(`${path}.sockets`, 'expected keys for named sockets');
     const sockets = new Map();
     for (const [socket, keys] of Object.entries(clip.sockets ?? {})) {
@@ -499,19 +480,9 @@ function prepareStackOutput(source, maxPixels, slicesOnly) {
     if (clip.poses !== undefined && !organic) fail(`${path}.poses`, 'poses bend jointed paths, and this stack has none');
     const poses = clip.poses === undefined ? [] : organic.poseKeys(clip.poses, `${path}.poses`, 'frame', count);
     if (!sockets.size && !poses.length) fail(path, 'an animation keys a socket (sockets) or a pose (poses) by frame');
-    return { name, count, durations, loop: boolean(clip.loop ?? true, `${path}.loop`), headings: seen, sockets, poses: poses.length ? poses : null };
+    return { ...timing, sockets, poses: poses.length ? poses : null };
   });
-  // Generated frame names end in a numeric index. Distinct prefixes and a valid longest name
-  // therefore cover every frame, including the baked animations a slice sheet leaves out.
-  const variants = [], names = new Set();
-  for (const clip of clips) for (const heading of clip.headings) {
-    const name = `${clip.name}-${facing(heading)}`, last = `${name}-${clip.count - 1}`;
-    if (last.length > 64) fail(`stack.animations.${clip.name}`, `its frame ${last} has a name longer than 64 characters; shorten the animation's name${directions.has(heading) ? " or the direction's" : ''}`);
-    const key = name.toLowerCase();
-    if (names.has(key)) fail('stack.animations', `two animations make the name ${name}-0 (names must be unique ignoring case); rename one of them or a direction`);
-    names.add(key);
-    variants.push({ clip, heading, name });
-  }
+  const variants = clipVariants(clips, directions, 'stack.animations');
   // A slice sheet uses the source cells and pivot. Only the baked recipe needs the projected headings.
   if (slicesOnly) return slices();
   const animated = variants.reduce((sum, { clip }) => sum + clip.count, 0), total = headings.length + animated;
@@ -561,10 +532,7 @@ function prepareStackOutput(source, maxPixels, slicesOnly) {
   // What a game looks a heading up in (the recipe's `headings`, which its atlas carries): the frame that stands at
   // each heading, the animation that plays each animation there, and the way the stack's +y, its front, points on
   // screen at that heading, so a game can pick a heading by the direction something moves.
-  const toward = heading => {
-    const [c, s] = groundAxes(view, cameraAngle(heading)), x = -s, y = c * squash, length = Math.sqrt(x * x + y * y);
-    return [Math.round(x / length * 10000) / 10000 + 0, Math.round(y / length * 10000) / 10000 + 0];
-  };
+  const toward = heading => facingOnScreen(groundAxes(view, cameraAngle(heading)), squash);
   const lookup = { frames: Object.fromEntries(headings.map(heading => [heading, `heading-${heading}`])),
     ...(clips.length && { animations: Object.fromEntries(clips.map(clip => [clip.name, Object.fromEntries(clip.headings.map(heading => [heading, `${clip.name}-${facing(heading)}`]))])) }),
     toward: Object.fromEntries([...new Set(plan.map(frame => frame.heading))].map(heading => [heading, toward(heading)])) };

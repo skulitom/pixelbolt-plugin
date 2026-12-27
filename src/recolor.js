@@ -6,6 +6,7 @@
 // Browser-compatible.
 import { fail, isObject, meant, parseColor } from './core.js';
 import { toHex } from './recipe.js';
+import { litColour } from './light.js';
 
 // The source formats whose effects a theme recolours: the ones that draw from a palette by rule.
 export const RECOLOR_FORMATS = ['pixelforge-fx', 'pixelforge-fluid', 'pixelforge-wave', 'pixelforge-crystal'];
@@ -183,6 +184,23 @@ function readDrawn(source) {
   return { named, drawn };
 }
 
+// The colours a particle effect's `shine.light` made (litColour), each with the key of the colour that is lit, the key of
+// the light and how far it is lit. They follow those two, so a lit fold of a kept cape is that cape under the new light.
+function litKeys(source, palette, own) {
+  const made = new Map(), hex = value => parseColor(value, palette);
+  if (source.format !== 'pixelforge-fx' || !isObject(source.effects)) return made;
+  const extra = new Map(Object.keys(palette).filter(key => !Object.hasOwn(own, key)).map(key => [hex(key).join(), key]));
+  for (const effect of Object.values(source.effects)) {
+    const light = effect?.shine?.light, bands = effect?.shine?.thresholds?.length ?? 2;
+    if (typeof light !== 'string' || !Object.hasOwn(palette, light)) continue;
+    for (const key of Object.keys(palette)) for (let band = 1; band <= bands; band++) {
+      const rgba = hex(key), lit = rgba[3] === 255 ? litColour(rgba, hex(light), band / bands) : null, at = lit && extra.get([...lit, 255].join());
+      if (at && at !== key && !made.has(at) && !made.has(key)) made.set(at, { key, light, share: band / bands });
+    }
+  }
+  return made;
+}
+
 // The ops of a frame and of its layers, for the colours they give by value.
 const HEX = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;
 const VALUE_FIELDS = new Set(['op', 'symbol', 'rows', 'text', 'name']);
@@ -242,15 +260,20 @@ export function recolorRecipe(recipe, source, request, path = 'recolor') {
   // that word would tint: white, black and a colour with no alpha have no cast to take, in any theme. `same` counts
   // the colours that are the theme's as they stand.
   const changed = [], grey = [], next = {};
+  const lit = litKeys(source, palette, own);
   let same = 0;
   for (const [key, value] of Object.entries(palette)) {
     next[key] = value;
-    if (kept.has(key) || typeof value !== 'string' || value === 'transparent') continue;
+    if (lit.has(key) || kept.has(key) || typeof value !== 'string' || value === 'transparent') continue;
     const from = parseColor(value, {}, `palette.${key}`), tint = plan.greys || plan.add.includes(key);
     const moved = to => to.some((channel, i) => channel !== from[i]), to = recolorColor(from, plan.stops, tint);
     if (moved(to)) { next[key] = toHex(to); changed.push(key); }
     else if (!tint && from[3] && moved(recolorColor(from, plan.stops, true))) grey.push(key);
     else if (pull(from)) same++;
+  }
+  for (const [key, { key: under, light, share }] of lit) {
+    const colour = parseColor(under, next);
+    next[key] = toHex([...(litColour(colour, parseColor(light, next), share) ?? colour.slice(0, 3)), 255]);
   }
   // A colour given by value has no key to keep it by, so it follows the theme.
   let values = 0;

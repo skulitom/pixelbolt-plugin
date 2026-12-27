@@ -1,0 +1,409 @@
+{
+  "version": 1,
+  "name": "tiny-dungeon",
+  "width": 16,
+  "height": 16,
+  "palette": {
+    "1": "#30304f",
+    "2": "#565f86",
+    "3": "#8d9bbd",
+    "4": "#c9d6e6",
+    "5": "#ffffff",
+    "k": "#17111f",
+    "p": "#43256e",
+    "P": "#7440b4",
+    "q": "#b07bea",
+    "r": "#7a1f3a",
+    "R": "#cf3a45",
+    "o": "#f0803a",
+    "O": "#b8681f",
+    "y": "#ffc23d",
+    "Y": "#fff0a8",
+    "a": "#43232b",
+    "b": "#74412f",
+    "c": "#a9683b",
+    "d": "#dc9d58",
+    "s": "#f3bd8f",
+    "S": "#bd7458",
+    "g": "#17594e",
+    "G": "#2f9d57",
+    "h": "#6fd35e",
+    "H": "#c8f58a",
+    "E": "#bba996",
+    "f": "#efe3c4",
+    "m": "#4b3a4c",
+    "n": "#7f6672",
+    "N": "#b0979a",
+    "t": "#f0919b",
+    "B": "#2c62bd",
+    "C": "#63d2f2",
+    "u": "#201d2e",
+    "j": "#312e42",
+    "v": "#3d3a50",
+    "w": "#4e4b64",
+    "W": "#565470",
+    "x": "#74718c",
+    "X": "#9a98ae"
+  },
+  "ramps": [
+    ["m", "n", "N", "E", "f"],
+    ["1", "2", "3", "4", "5"],
+    ["p", "P", "q"],
+    ["r", "R", "o"],
+    ["O", "y", "Y"],
+    ["a", "b", "c", "d"],
+    ["g", "G", "h", "H"],
+    ["B", "C"],
+    ["u", "j", "v", "w", "W", "x", "X"]
+  ],
+  "animations": {},
+  "sheet": { "columns": 5 },
+  "frames": [
+    {
+      "name": "knight",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 0,
+          "rows": [
+            "...kkkkkk.......",
+            "..kRooRRRk...k..",
+            ".kRRRkkkkkk.k5k.",
+            ".kRrk344554kk5k.",
+            ".krk33444554k4k.",
+            "..kk23kkkkkkk4k.",
+            "...k23kykkykk4k.",
+            "...k2333k443k4k.",
+            "....k233k43kk3k.",
+            ".kkkkkk2333kyyyk",
+            "kBCCBBk34432kck.",
+            "kBCyBBk2443233k.",
+            "kByyyBkccyckkck.",
+            "kBByB1k3223k.k..",
+            ".kBB1kk32k23k...",
+            "..kkk.kkk.kkk..."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mage",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 0,
+          "rows": [
+            ".....kkkkk......",
+            "....kqqPPPk.kkk.",
+            "....kqPPkkkk5CCk",
+            "...kqPPPpk.kCCBk",
+            "...kyyyOOk.kCBBk",
+            ".kkqPPPPPpkkkkk.",
+            "kqqPPPPPPPPpkdk.",
+            ".kkkSSSSSSkkkck.",
+            "...ksksskSk.kck.",
+            "...k5sSSs4k.kck.",
+            "..kk555554kkkck.",
+            ".kqPk5554kPPSck.",
+            ".kqPPk54kPPpSbk.",
+            ".kkqPPk4pPpkkbk.",
+            "..kyyOPPyyOk.kk.",
+            "..kkkkkkkkkk...."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rat",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 3,
+          "rows": [
+            ".kkk............",
+            "kttnk...kk.kk...",
+            "ktkk...kttkttk..",
+            "ktnkkkkkNttNtk..",
+            ".ktkNNNNnNNNNkk.",
+            ".ktkNNNnnNNRkNNk",
+            ".ktNNnnnnnNNNNtk",
+            "..kNnnnnnnnnk5k.",
+            "..knnnnnmnnk.k..",
+            "..kmnnnmmnnk....",
+            "..kkmmkmmkmkk...",
+            "..kttk.kttkttk..",
+            "..kkkk.kkkkkkk.."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "slime",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 5,
+          "rows": [
+            ".....kkkkkk.....",
+            "...kkHHhhhhkk...",
+            "..kH55HhhhhhGk..",
+            ".kHH5HhhhhhHhGk.",
+            ".khHhhhhhhhhhGk.",
+            "khhhk5hhhhk5hhGk",
+            "khhhkkhhhhkkhGGk",
+            "khhGkkhkkhkkhGGk",
+            "khhhhhhhhhhGGGgk",
+            "kGGGGGGGGGGGGggk",
+            ".kkkkkkkkkkkkkk."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "skeleton",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 0,
+          "rows": [
+            "....kkkkkk......",
+            "...k55fffEkk.k..",
+            "..k555ffffEkk3k.",
+            "..k5ffffffEkk3k.",
+            "..kfkkffkkEkk3k.",
+            "..kfRkffRkEkk2k.",
+            "..kEfffkffEkk3k.",
+            "...kfkffkfkkk2k.",
+            "..kkkkkEkkk.k3k.",
+            ".kfffEfffEffbbbk",
+            ".kfkkkkEkkkkffk.",
+            ".kEk.kfffEk.kbk.",
+            ".kfk.kkEkk..kbk.",
+            "..k.kfffEk...k..",
+            "....kfkkkfk.....",
+            "....kkk.kkk....."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bat",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 2,
+          "rows": [
+            "...k........k...",
+            "..kqk.k..k.kPk..",
+            ".kqPrkqkkPkrPPk.",
+            ".kPrPrqPPPrPrPk.",
+            "kqPrPqyPPyPPrPPk",
+            "kPrrPqkPPkPPrrPk",
+            "kPrkrPPPPPPrkrPk",
+            "kPk.kP5kk5Pk.kPk",
+            ".k...kPPPPk...k.",
+            "......kppk......",
+            ".......kk......."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "potion",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 1,
+          "rows": [
+            ".....kkkkkk.....",
+            ".....kdcbbk.....",
+            "....kkkkkkkk....",
+            "....k544332k....",
+            ".....kk43kk.....",
+            "....kkk43kkk....",
+            "...k45222223k...",
+            "..k4tttttttt3k..",
+            "..k5tRRRRRRR3k..",
+            "..k5RRoRRRRr2k..",
+            "..k4RRRRRoRr2k..",
+            "...k4RRRRrr2k...",
+            "....k332222k....",
+            ".....kkkkkk....."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "key",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 0,
+          "rows": [
+            ".....kkkkkk.....",
+            "....kYYyyyOk....",
+            "...kYykkkkyOk...",
+            "...kYk....kOk...",
+            "...kyk....kOk...",
+            "...kyykkkkyOk...",
+            "....kyyyyyOk....",
+            ".....kkYOkk.....",
+            "......kYOk......",
+            "......kYOkkk....",
+            "......kYyyOk....",
+            "......kYOkkkk...",
+            "......kYyyyOk...",
+            "......kyOOOOk...",
+            "......kkkkkkk..."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "chest",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 2,
+          "rows": [
+            "..kkkkkkkkkkkk..",
+            ".kYddddddddddOk.",
+            "kYyddddddddddyOk",
+            "kyyccccccccccyOk",
+            "kyycccccccccbyOk",
+            "kyObbbbbbbbbbOOk",
+            "kkkkkkYYyOkkkkkk",
+            "kYydddykkOdddyOk",
+            "kyycccykkOcccyOk",
+            "kyycccOOOOcccyOk",
+            "kyycccccccccbyOk",
+            "kyObbbbbbbbbbOOk",
+            "kyOaaaaaaaaaaOOk",
+            ".kkkkkkkkkkkkkk."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "torch",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 0,
+          "rows": [
+            "........R.......",
+            ".......RR.......",
+            "......RooR..R...",
+            ".....RoooR.R....",
+            ".....RoyooRR....",
+            "....RooyyooR....",
+            "....RoyYYyoR....",
+            "....RoyYYyoR....",
+            "....kkoYYokk....",
+            "....k433221k....",
+            ".....k3221k.....",
+            "......kcbk......",
+            "......kcbk......",
+            "......kdbk......",
+            "......kcak......",
+            ".......kk......."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "floor",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 0,
+          "rows": [
+            "uuuuuuuuuuuuuuuu",
+            "uwwwwwwwvuwwwwwv",
+            "uwvvvvvvvuwvvvvj",
+            "uwvvvvvvvuwvvvvj",
+            "uvvvvvvvjuvvvvvj",
+            "uvvvvvvvjuvvvvvj",
+            "uvvvvvvjjuvvvvjj",
+            "uvjjjjjjjuvjjjjj",
+            "uuuuuuuuuuuuuuuu",
+            "wwwwvuwwwwwwwuww",
+            "vvvvjuwvvvvvvuwv",
+            "vvvvjuwvvvvvjuwv",
+            "vvvvjuvvvvvvjuvv",
+            "vvvvjuvvvjvvjuvv",
+            "vvvjjuvvvvjjjuvv",
+            "jjjjjuvjjjjjjujj"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "wall",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 0,
+          "rows": [
+            "XXXXXXxuXXXXXXxu",
+            "XxxxxxWuXxxxxxWu",
+            "xWWWWWWuxWWWWWWu",
+            "uuuuuuuuuuuuuuuu",
+            "XXxuXXXXXXxuXXXX",
+            "xxWuXxxxxxWuXxxx",
+            "WWWuxWWWWWWuxWWW",
+            "uuuuuuuuuuuuuuuu",
+            "XXXXXXxuxxxxxxWu",
+            "XxxxxxWuxWWWWWWu",
+            "xWWWWWWuWWWWWWWu",
+            "uuuuuuuuuuuuuuuu",
+            "XXxuXXXXXXxuXXXX",
+            "xxWuXxxxxxWuXxxx",
+            "WWWuxWWWWWWuxWWW",
+            "uuuuuuuuuuuuuuuu"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "door",
+      "ops": [
+        {
+          "op": "grid",
+          "x": 0,
+          "y": 0,
+          "rows": [
+            "XXxuXXXXXXXXuXXx",
+            "XxWukkkkkkkkuXxW",
+            "xWukcadccadckuxW",
+            "uuk4333322221kuu",
+            "XxkdcadccadcbkXx",
+            "XxkdcadccadcbkXx",
+            "xWkdcadccadcbkxW",
+            "uukdcadccayybkuu",
+            "XxkdcadccayObkXx",
+            "XxkdcadccadcbkXx",
+            "xWkdcadccadcbkxW",
+            "uuk4333322221kuu",
+            "Xxk2111111111kXx",
+            "XxkdcadccadcbkXx",
+            "xWkccbccbbccbkxW",
+            "uukkkkkkkkkkkkuu"
+          ]
+        }
+      ]
+    }
+  ]
+}

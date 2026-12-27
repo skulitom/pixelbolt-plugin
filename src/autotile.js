@@ -43,17 +43,24 @@ export function neighbourMask(mode, matches) {
 // A tile's mask as drawn: blob masks reduced, cardinal and corner ones as given.
 export const drawnMask = (mode, mask) => (mode === 'blob' ? reduceBlobMask(mask) : mask);
 // The frames of a validated recipe that are tiles of an autotile set, for engine tile sets: each frame whose own
-// operations draw `autotile` at the frame's corner, all with one mask and mode, as every compiled frame does. Masks
+// operations draw `autotile` at the frame's corner, all with one mask and mode, as every compiled frame does, or whose
+// tile gives its mask, as one drawn by hand does. Masks
 // come back as drawn: blob masks reduced, cardinal ones 0–15. A frame whose tile names a terrain says which set it
 // belongs to. A tile of a layered set, whose tile names its corners' terrains, is not one: it belongs to those terrains.
 export function autotileFrames(recipe) {
   const tiles = [];
   for (const frame of recipe.frames) {
     if (frame.tile?.corners !== undefined) continue;
+    const terrain = frame.tile?.terrain !== undefined && { terrain: frame.tile.terrain };
+    if (frame.tile?.mask !== undefined) {
+      const mode = frame.tile.mode ?? 'blob';
+      tiles.push({ frame: frame.name, mask: drawnMask(mode, frame.tile.mask), mode, ...terrain });
+      continue;
+    }
     const ops = (frame.ops ?? []).filter(op => op.op === 'autotile');
     if (!ops.length || ops.some(op => (op.x ?? 0) !== 0 || (op.y ?? 0) !== 0)) continue;
     const mode = ops[0].mode ?? 'blob', mask = drawnMask(mode, ops[0].mask);
-    if (ops.every(op => (op.mode ?? 'blob') === mode && drawnMask(mode, op.mask) === mask)) tiles.push({ frame: frame.name, mask, mode, ...(frame.tile?.terrain !== undefined && { terrain: frame.tile.terrain }) });
+    if (ops.every(op => (op.mode ?? 'blob') === mode && drawnMask(mode, op.mask) === mask)) tiles.push({ frame: frame.name, mask, mode, ...terrain });
   }
   return tiles;
 }

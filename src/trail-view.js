@@ -4,7 +4,7 @@ import { fail, renderProject, optionColor, fillColor, scalePixels } from './core
 import { blend } from './recipe.js';
 import { traceLine } from './craft.js';
 import { measureTrail } from './trace.js';
-import { parseFrameRate } from './frame-rate.js';
+import { parseFrameRate, frameAt, endsOnFrame } from './frame-rate.js';
 
 function checkTrack(track, width, height) {
   for (const k of Object.keys(track))
@@ -29,8 +29,9 @@ function checkTrack(track, width, height) {
 // The first candidate sample at or after each onset. Keep cues beyond the
 // final picture separate so a short event never migrates to an earlier sample.
 export function cueGrid(samples, duration, value, cues) {
-  const { numerator: n, denominator: d, label } = parseFrameRate(value, 'track.fps');
-  const starts = (t) => Math.ceil((t * n) / (1000 * d)),
+  const rate = parseFrameRate(value, 'track.fps'),
+    { numerator: n, denominator: d, label } = rate;
+  const starts = (t) => frameAt(t, rate),
     count = starts(duration);
   const omitted = [],
     terminal = [];
@@ -44,7 +45,7 @@ export function cueGrid(samples, duration, value, cues) {
       position,
       name,
       sample: index >= count ? null : index,
-      ...(index < count && { lateMs: Math.round(((index * 1000 * d) / n - ms) * 1000) / 1000 })
+      ...(index < count && { lateMs: Math.max(0, Math.round(((index * 1000 * d) / n - ms) * 1000) / 1000) })
     };
   });
   return {
@@ -55,7 +56,7 @@ export function cueGrid(samples, duration, value, cues) {
     omittedCount: omitted.length,
     terminal: terminal.slice(0, 16),
     terminalCount: terminal.length,
-    closes: (duration * n) % (1000 * d) === 0
+    closes: endsOnFrame(duration, rate)
   };
 }
 

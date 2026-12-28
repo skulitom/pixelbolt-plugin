@@ -20,9 +20,16 @@ export const projectSummary = (project, recipe) => ({
       examples: project.visibility.slice(0, 8).map(issue =>
       issue.covered?.length > 4 ? { ...issue, covered: issue.covered.slice(0, 4), omittedBlockers: issue.covered.length - 4 } : issue) })
   } }),
-  ...(project.clipping && { clipping: project.clipping }),
-  ...(project.clippingOmitted && { clippingOmitted: project.clippingOmitted })
+  ...clippingShown(project)
 });
+
+// What a scene loses past its canvas is mostly meant (recipe.js gives no warning of it), so a long list is noise. Three
+// places and a count still show a thing drawn off the canvas by mistake.
+function clippingShown({ clipping, clippingOmitted = 0, warnings }) {
+  if (!clipping) return {};
+  const shown = warnings.some(text => text.includes('falls outside the canvas')) ? clipping : clipping.slice(0, 3), omitted = clippingOmitted + clipping.length - shown.length;
+  return { clipping: shown, ...(omitted && { clippingOmitted: omitted }) };
+}
 
 // Validates and renders a recipe, optionally checking frame durations against a video frame rate.
 export function validateAction(recipe, { fps } = {}) {

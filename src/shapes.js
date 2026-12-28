@@ -1,5 +1,5 @@
 // Stylized combat and spell shapes for pixelforge-fx effects: shockwave rings, slash crescents, beams, lightning
-// bolts, magic circles, impact stars and fire bursts. Each layer writes an intensity field over the canvas inside its
+// bolts, magic circles, impact stars, fire bursts and boiling explosions. Each layer writes an intensity field over the canvas inside its
 // own window of frames; the layers of one look combine (the larger value, or the sum) and the look cuts the result
 // into hard bands of palette colours, optionally feathered through an ordered dither. Cleanup and a one-pixel outline
 // follow, and the fx compiler bakes each frame into one grid operation under its particles, so the result stays an
@@ -11,8 +11,8 @@ import { fields, number, integer, pair } from './authoring.js';
 import { patternProblem, ditherThreshold, cleanupIdsWithScratch, traceLine, hash, random, sinDeg, cosDeg, atan2Deg, ease, EASINGS } from './craft.js';
 export { atan2Deg };
 
-export const SHAPE_KINDS = ['ring', 'slash', 'beam', 'bolt', 'glyph', 'star', 'burst', 'stream', 'aura', 'trail', 'sector'];
-const LIMITS = { layers: 16, looks: 8, colors: 8 };
+export const SHAPE_KINDS = ['ring', 'slash', 'beam', 'bolt', 'glyph', 'star', 'burst', 'stream', 'aura', 'trail', 'sector', 'blast'];
+const LIMITS = { layers: 32, looks: 8, colors: 8 };
 // A look's default hold (a share of the gap between thresholds; see readLook), and the band a pixel holds where the
 // look's field didn't reach it the frame before, so it has nothing to hold.
 export const HOLD = 0.3;
@@ -30,6 +30,7 @@ const SPECIFIC = {
   glyph: ['radius', 'inner', 'points', 'step', 'runes', 'double', 'spin', 'reveal', 'glow', 'fill', 'noise', 'flow', 'scale', 'tilt', 'squash'],
   star: ['radius', 'points', 'ratio', 'width', 'core', 'angle', 'spin', 'jitter', 'noise', 'flow', 'scale', 'tilt', 'squash'],
   burst: ['radius', 'hole', 'noise', 'scale', 'boil', 'tilt', 'squash'],
+  blast: ['radius', 'puffs', 'cool', 'noise', 'scale', 'boil', 'tilt', 'squash'],
   sector: ['radius', 'inner', 'arc', 'spin', 'repeat', 'width', 'fade', 'soft', 'tail', 'box', 'noise', 'flow', 'scale', 'tilt', 'squash'],
   stream: ['through', 'width', 'taper', 'head', 'tail', 'sway', 'wavelength', 'waves', 'fade', 'noise', 'flow', 'scale']
 };
@@ -268,6 +269,11 @@ function readLayer(layer, path, context, index) {
     const radius = t('radius', required('radius'), 0, 512);
     Object.assign(out, { radius, hole: t('hole', 0, 0, 1), ...noisy(0.4), scale: integer(layer.scale ?? 4, `${path}.scale`, 1, 64), boil: number(layer.boil ?? maxKey(radius) * 0.5, `${path}.boil`, -512, 512) });
   }
+  if (kind === 'blast') {
+    const radius = t('radius', required('radius'), 0, 512), most = maxKey(radius), puffs = integer(layer.puffs ?? 14, `${path}.puffs`, 1, 48);
+    const scale = integer(layer.scale ?? Math.max(2, Math.min(64, Math.round(most / 5))), `${path}.scale`, 1, 64);
+    Object.assign(out, { radius, ...noisy(0.5), scale, cool: number(layer.cool ?? 0.55, `${path}.cool`, 0, 1), boil: number(layer.boil ?? most * 0.25, `${path}.boil`, -512, 512), balls: blastPuffs(puffs, out.seed), detail: ditherThreshold('value', [0, 0], hash(out.seed, 3), Math.max(1, Math.round(scale / 2))) });
+  }
   if (kind === 'sector') {
     // arc: [from, to], each a number or keys, so a wedge opens, closes or sweeps; spin turns both ends together.
     const arc = required('arc'), ARC = 'expected [from, to] in degrees clockwise (0 right, 90 down), each a number or 2–8 keys spread over the layer\'s frames: the wedge is what lies clockwise from the first to the second';
@@ -331,7 +337,7 @@ function readLayer(layer, path, context, index) {
     }
     Object.assign(out, { points, pivots, length: integer(layer.length ?? 3, `${path}.length`, 1, 16), width: t('width', 4, 0, 64), taper: tween(layer.taper ?? [0, 1], `${path}.taper`, 0, 2), fade: number(layer.fade ?? 0.5, `${path}.fade`, 0, 1) });
   }
-  if (kind === 'ring' || kind === 'burst' || kind === 'aura') out.noiseAt = ditherThreshold('value', [0, 0], out.seed, out.scale);
+  if (kind === 'ring' || kind === 'burst' || kind === 'aura' || kind === 'blast') out.noiseAt = ditherThreshold('value', [0, 0], out.seed, out.scale);
   else {
     // The other kinds take noise in screen space, moving with the layer, so a falling power breaks them up. Scales are
     // whole pixels, as the dither op's are: craft keeps one noise table per scale for the life of the process.
@@ -438,6 +444,36 @@ export function readShapes(effect, path, context) {
     cleanup = { strays: effect.cleanup.strays === true, corners: effect.cleanup.corners === true };
   }
   return { looks, layers, cleanup };
+}
+
+// The puffs of a blast, in shares of its radius and of its window: a large one in the middle, a pair on it, a ring of
+// smaller ones thrown out evenly round it and, beyond those, the smallest, which start last and are gone first. `lift`
+// is how far a puff stands toward the viewer, which decides which of two that overlap is seen. Few puffs are larger, so
+// a small blast is still one mass, and many are smaller, so they are still told apart.
+function blastPuffs(count, seed) {
+  const list = [{ x: 0, y: 0, far: 0, size: 0.44, start: 0, life: 0.95, lift: 0.04, burn: 1.1 }], draw = (i, k) => random(seed, i, k), share = Math.max(0.75, Math.min(1.4, Math.sqrt(14 / count)));
+  const add = (angle, far, size, start, life, i) => list.push({ x: cosDeg(angle), y: sinDeg(angle), far: far / Math.max(1, share), size: size * share, start, life, lift: draw(i, 5) * 0.26, burn: 0.62 + draw(i, 6) * 0.68 });
+  const first = draw(0, 0) * 360, pair = Math.min(2, count - 1), rest = count - 1 - pair, inner = Math.ceil(rest * 0.6), outer = rest - inner;
+  for (let i = 0; i < pair; i++) add(first + 180 * i + draw(i + 1, 1) * 60, 0.2 + draw(i + 1, 2) * 0.08, 0.3 + draw(i + 1, 3) * 0.08, 0.05, 0.9, i + 1);
+  for (let i = 0; i < inner; i++) add(first + (i + draw(i + 9, 1) * 0.6) * 360 / inner, 0.4 + draw(i + 9, 2) * 0.17, 0.23 + draw(i + 9, 3) * 0.12, 0.06 + draw(i + 9, 4) * 0.07, 0.82, i + 9);
+  for (let i = 0; i < outer; i++) add(first + (i + 0.4 + draw(i + 99, 1) * 0.6) * 360 / outer, 0.62 + draw(i + 99, 2) * 0.12, 0.12 + draw(i + 99, 3) * 0.07, 0.18 + draw(i + 99, 4) * 0.07, 0.5 + draw(i + 99, 5) * 0.12, i + 99);
+  return list;
+}
+
+// The lobes a puff of smoke is made of: how high the one at (du, dv) stands, which bends the puff's edge, and how much of
+// its own light side is there. A smooth ball with one light and one dark side is a stone, so smoke is lit as one cloud
+// and its puffs and lobes only lean the tone a little.
+function lobe(du, dv, r, index, seed) {
+  const step = Math.max(3, r * 0.75), cu = Math.floor(du / step), cv = Math.floor(dv / step);
+  let best = -1, lit = 0;
+  for (let j = cv - 1; j <= cv + 1; j++) for (let i = cu - 1; i <= cu + 1; i++) {
+    const key = (i + 40) * 97 + j + 40, a = random(seed, 700 + index, key), b = random(seed, 900 + index, key), size = step * (0.72 + random(seed, 1100 + index, key) * 0.36);
+    const x = du - (i + 0.2 + a * 0.6) * step, y = dv - (j + 0.2 + b * 0.6) * step, d = (x * x + y * y) / (size * size);
+    if (d >= 1) continue;
+    const stands = Math.sqrt(1 - d);
+    if (stands > best) { best = stands; lit = (-x * 0.55 - y * 0.85) / size; }
+  }
+  return { high: Math.max(0, best), lit };
 }
 
 // ---- Painting ------------------------------------------------------------------------------------------------------
@@ -677,6 +713,48 @@ const PAINTERS = {
       let value = 1 - d / (R * (1 + n * noise)) + n * 0.35 * noise;
       if (hole > 0) value *= clamp01((d - hole * (1 + n * noise)) / Math.max(1, 0.35 * R));
       return value;
+    });
+  },
+  // An explosion as a boil of puffs. Each swells, is thrown outward, cools from white through its look's colours to
+  // smoke at its own rate (`burn`), so some are smoke while others still glow, unless nothing is to be smoke (cool 1).
+  // Smoke swells and rises to its end, and is lit as one cloud (lobe).
+  // One noise over the whole then eats it away with the puffs at their size, so it thins as one cloud: puffs that shrank
+  // where they were ended as separate stones, and where two overlap the nearer one is seen whole, so there are
+  // folds between them. As one disc (a burst) an explosion was a flat blob that turned grey. The field is heat: from
+  // 0.2 up the puff burns, and below that it is smoke, lighter toward the light from above and to the left.
+  blast(layer, s, put, W, H) {
+    const R = sample(layer.radius, s.q), n = s.noise, N = layer.t1 - layer.t0, now = (s.k + 0.9) / N, cooling = layer.cool ? 1.05 / layer.cool : 0, uneven = Math.min(1, (1 - layer.cool) * 2.25), live = [];
+    if (R <= 0) return;
+    for (const puff of layer.balls) {
+      const age = (now - puff.start) / puff.life;
+      if (age <= 0 || age >= 1) continue;
+      const flung = Math.min(1, age * 1.6), left = 1 - flung, grown = 1 - Math.min(1, age * 2), older = Math.max(0, age - 0.5) * 2, swell = age < 0.5 ? 1 - 0.5 * grown * grown * grown : 1 + (layer.cool < 1 && n > 0 ? 0.3 * older : 0.12 * older - 0.3 * older * older);
+      const far = (puff.far * (1 - left * left * left) + age * 0.08) * R, r = puff.size * swell * R;
+      // Smoke goes up, the more the older it is.
+      const rise = layer.cool < 1 ? Math.max(0, age - 0.45) * 0.3 : 0;
+      const chill = age * cooling / (1 + (puff.burn - 1) * uneven), smoky = layer.cool ? Math.max(0, Math.min(1, (chill - 0.55) * 3)) : 1;
+      if (r >= 0.8) live.push({ age, r, smoky, u: puff.x * far, v: puff.y * far - rise * R, lift: puff.lift * R, slip: age * layer.boil, chill });
+    }
+    // How much of it is burning yet: the middle of the whole is hottest while it is young.
+    const young = Math.max(0, 1 - now * 2);
+    paintArea(put, W, H, s.cx, s.cy, R * 1.45 * s.frame.reach + 2, s.frame, (u, v) => {
+      let high = -Infinity, heat = 0, light = 0;
+      for (let i = 0; i < live.length; i++) {
+        const { age, r, smoky, u: pu, v: pv, lift, slip, chill } = live[i], du = u - pu, dv = v - pv, d2 = du * du + dv * dv;
+        if (d2 >= r * r * 1.7) continue;
+        // Its own patch of noise, which rises through it as it burns.
+        const nu = 512 + du + i * 61, nv = 512 + dv + i * 37 + slip, grain = layer.noiseAt(nu, nv) * 0.75 + layer.detail(nu, nv) * 0.25;
+        const rough = n * Math.min(1, r / 6), lump = smoky && r > 4 ? lobe(du, dv, r, i, layer.seed) : null;
+        const reach = r * (1 + rough * (grain - 0.5) * 0.85) * (lump ? 1 + smoky * (lump.high - 0.62) * 0.5 : 1), d = d2 / (reach * reach);
+        if (d >= 1 || n > 0 && age > 0.55 && grain * 0.55 + layer.noiseAt(700 + (u * 0.8 + v * 0.6) * 0.7, 700 + (v * 0.8 - u * 0.6) * 0.7) * 0.45 < (age - 0.55) * 1.7 + (d - 0.5) * 0.3) continue;
+        const face = Math.sqrt(1 - d), top = lift + face * r;
+        if (top <= high) continue;
+        const core = Math.max(0, 1 - Math.sqrt(u * u + v * v) / (0.55 * R));
+        high = top; heat = 1.05 - chill + (face * 0.9 - 0.22) * (1 - age * 0.4) + (grain - 0.5) * n * 0.9 + core * young * 0.6;
+        light = lump ? (-u * 0.35 - v * 0.56) / R + (-du * 0.375 - dv * 0.57) / r + (face - 0.62) * 0.5 + lump.lit * 0.15 : (-du * 0.55 - dv * 0.85) / r + face * 0.9 - 0.45 + (grain - 0.5) * n * 0.8;
+      }
+      if (high === -Infinity) return 0;
+      return layer.cool && heat > 0 ? 0.2 + Math.min(1, heat / 1.6) * 0.8 : 0.11 + Math.max(-1, Math.min(1, light)) * 0.08;
     });
   },
   // A wedge of a disc, from `inner` out to `radius`, between the angles of `arc` (each may be keyed, so it opens, closes

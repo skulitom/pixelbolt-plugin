@@ -1475,6 +1475,103 @@
           "type": "object",
           "properties": {
             "op": {
+              "const": "panel"
+            },
+            "x": {
+              "type": "integer",
+              "minimum": -4096,
+              "maximum": 4096
+            },
+            "y": {
+              "type": "integer",
+              "minimum": -4096,
+              "maximum": 4096
+            },
+            "ground": {
+              "type": "integer",
+              "minimum": -4096,
+              "maximum": 4096,
+              "description": "In a layer with sort \"ground\": the row this stands on, which orders the drawing far to near. Default: the lowest row it draws (a line's lower end). Text needs it."
+            },
+            "symbol": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+              "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+            },
+            "w": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            "h": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            "slice": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 512
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 512
+                  },
+                  "minItems": 4,
+                  "maxItems": 4
+                }
+              ],
+              "description": "The margin whose corners stay as drawn, or [top, right, bottom, left]."
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "flipX": {
+              "type": "boolean"
+            },
+            "flipY": {
+              "type": "boolean"
+            },
+            "rotate": {
+              "enum": [
+                0,
+                90,
+                180,
+                270
+              ]
+            },
+            "remap": {
+              "type": "object",
+              "propertyNames": {
+                "minLength": 1,
+                "maxLength": 1
+              },
+              "additionalProperties": {
+                "type": "string",
+                "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+              },
+              "description": "Recolor grid characters for this operation only: character → palette name or colour."
+            }
+          },
+          "required": [
+            "op",
+            "symbol",
+            "slice"
+          ],
+          "additionalProperties": false,
+          "description": "Lay a symbol at any size as a 9-slice: a button, a frame, a bar. What lies between the margins repeats; w and h default to the symbol's own."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
               "const": "text"
             },
             "x": {
@@ -2033,7 +2130,7 @@
               "type": "integer",
               "minimum": -8,
               "maximum": 8,
-              "description": "Steps along each colour's ramp: negative darkens (default -1), positive lightens. Clamped at the ramp's ends; not 0."
+              "description": "Steps along each colour's ramp: negative darkens (default -1; 0 with onto), positive lightens. Clamped at the ramp's ends."
             },
             "shape": {
               "enum": [
@@ -2041,6 +2138,32 @@
                 "ellipse"
               ],
               "description": "rect (default) or the ellipse inside the region."
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -4096,
+                  "maximum": 4096
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "maxItems": 256,
+              "minItems": 3,
+              "description": "Any other region, by its corners from x/y, instead of w, h and shape: light from a window, a beam. Rounded to whole pixels."
+            },
+            "onto": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "A palette key on a ramp, the colour of a light: each pixel takes the tone of that ramp nearest its own lightness, so what is lit keeps its drawing."
+            },
+            "below": {
+              "type": "boolean",
+              "description": "In a layer, also shade what the layers under it show, so light or shadow can be a layer of its own."
             },
             "density": {
               "oneOf": [
@@ -2148,6 +2271,28 @@
             "op"
           ],
           "additionalProperties": false,
+          "not": {
+            "required": [
+              "points"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "w"
+                ]
+              },
+              {
+                "required": [
+                  "h"
+                ]
+              },
+              {
+                "required": [
+                  "shape"
+                ]
+              }
+            ]
+          },
           "description": "Move every pixel of the region along its colour's ramp (see ramps), so shadows and light keep the palette on any surface. Colours on no ramp stay. density (default 1) and pattern give a dithered edge. x/y default to 0 and w/h reach the canvas edge."
         },
         {
@@ -2420,6 +2565,170 @@
           ],
           "additionalProperties": false,
           "description": "Draw a character map from this recipe's symbols and autotile templates, with variants, weights and neighbour rules, so later operations see the composed result (dither over its floor, rewrite rules at its corners)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "reflect"
+            },
+            "w": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "Default: to the canvas edge. The region stays inside the canvas."
+            },
+            "h": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "Default: to the canvas edge. The region stays inside the canvas."
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4095,
+              "description": "The waterline: the first row of water. The row above it is mirrored first."
+            },
+            "line": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": -4096,
+                  "maximum": 4096
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "description": "[x, y] in unscaled canvas pixels; the top-left corner of that pixel."
+              },
+              "maxItems": 64,
+              "minItems": 2,
+              "description": "Instead of y, x and w, a waterline that slants or curves, such as the foot of a hull: points from left to right."
+            },
+            "own": {
+              "type": "boolean",
+              "description": "Mirror only what this layer has drawn, not the layers under it: one thing that floats."
+            },
+            "color": {
+              "type": "string",
+              "description": "The water's own colour, which the reflection leans to."
+            },
+            "reach": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4095,
+              "description": "Rows above the waterline that the water shows, fitted into h; default twice h, or as many as there are."
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How far colours lean to the water; bright ones less. Default 0.35."
+            },
+            "wave": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "Most pixels the image swings sideways, reached at the bottom; default 2, 0 for ice or a wet floor."
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much water shows between the strokes, more towards the bottom; default 0.3."
+            },
+            "streaks": {
+              "type": "boolean",
+              "description": "A wet street at night: only what shines shows, each light a stack of dashes in its own colour."
+            },
+            "smear": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32,
+              "description": "Rows a light is drawn out up and down. Default 0, open water; with streaks a sixth of reach."
+            },
+            "phase": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Moves the ripples: frame i of n takes i / n, and the loop has no seam."
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "over": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+                  },
+                  "maxItems": 64,
+                  "minItems": 1
+                }
+              ],
+              "description": "Only change pixels whose exact current color is listed (transparent included)."
+            },
+            "skip": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "Palette name, transparent, or #RGB/#RGBA/#RRGGBB/#RRGGBBAA."
+                  },
+                  "maxItems": 64,
+                  "minItems": 1
+                }
+              ],
+              "description": "Exact colours that are not mirrored, such as the sky."
+            }
+          },
+          "required": [
+            "op",
+            "color"
+          ],
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "y"
+              ]
+            },
+            {
+              "required": [
+                "line"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "x"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "w"
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "description": "Mirror what stands above row y into the water below it, as strokes on ripples, in palette colours. Reads this buffer and, in a layer, the layers under it. Draw the water and what stands by it first."
         },
         {
           "type": "object",

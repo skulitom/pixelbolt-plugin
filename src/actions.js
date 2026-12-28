@@ -135,13 +135,51 @@ export async function inspectCommand(recipe, options = {}) {
 // What a recipe drawn beside another is asked to show: the same view, and of a shipped preset (an item with an
 // `animation`: its name, or null for none named) its own frames, since the first recipe's frame and animation names
 // are not its own. Where the first shows one animation, the preset shows the one named or its only one.
-function besideInspection(item, other, inspection) {
-  if (item.animation === undefined) return inspection;
+function besideInspection(item, other, inspection, project) {
+  if (item.animation === undefined) {
+    // A frame asked for that this recipe calls something else is the one in its place, where both have as many: an
+    // artist whose new version renamed its frames could not hold them against the last one's.
+    if (!Array.isArray(inspection.frames) || other.frames.length !== project.frames.length || other.stills !== project.stills) return inspection;
+    const named = ({ frames }, ref) => frames.findIndex(frame => frame.name === ref);
+    return { ...inspection, frames: inspection.frames.map(ref => { const place = named(project, ref); return place >= 0 && named(other, ref) < 0 ? other.frames[place].name : ref; }) };
+  }
   const { animation, frames, stack, every, ...rest } = inspection, names = Object.keys(other.animations ?? {});
   const own = item.animation ?? (names.length === 1 ? names[0] : undefined);
   return animation === undefined || own === undefined ? rest : { ...rest, animation: own, ...(every !== undefined && { every }) };
 }
 
+// Whether two thirds of what an animation draws are pixels that never change, in 20 colours or more: a building whose
+// chimney smokes was held beside a fire and a torch. No shipped effect is both: what an effect stands in (an
+// aquarium, a waterfall's rocks) is as still but has 16 colours at most, and the stone portal's 31 cover less.
+const STILL_COLOURS = 20, stillDrawings = new WeakMap();
+const stillDrawing = project => {
+  if (stillDrawings.has(project)) return stillDrawings.get(project);
+  const { frames } = project, colours = new Set();
+  let still = 0, drawn = 0;
+  if (!project.stills && frames.length > 1) for (let i = 0; i < project.width * project.height * 4; i += 4) {
+    const { data } = frames[0], [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+    let same = a === 255;
+    for (const { data: other } of frames) {
+      if (other[i + 3]) drawn++;
+      same &&= other[i] === r && other[i + 1] === g && other[i + 2] === b && other[i + 3] === a;
+    }
+    if (same) { still += frames.length; colours.add(r << 16 | g << 8 | b); }
+  }
+  const is = colours.size >= STILL_COLOURS && still * 3 >= drawn * 2;
+  stillDrawings.set(project, is);
+  return is;
+};
+// A picture or a character, which is not held beside effects: a drawing with shading ramps (posed and stacked figures
+// have them and no effect does: a breathing dragon, all of whose pixels move, was sent to compare itself with a torch),
+// a figure typed in rows, by what it does
+// (FIGURE_PLAYS, words no shipped effect starts an animation's name with), a scene, whose every frame leaves less
+// than a fiftieth of its canvas empty, and a drawing that mostly keeps still (stillDrawing).
+const FIGURE_PLAYS = /^(?:idle|walk|run|jump|attack|hurt|stand|sit|sleep|fly|swim)(?![a-z])/i;
+export const pictured = project => {
+  if (project.ramps?.length || Object.keys(project.animations ?? {}).some(name => FIGURE_PLAYS.test(name)) || stillDrawing(project)) return true;
+  const area = project.width * project.height, empty = area / 50;
+  return project.frames.length > 0 && project.frames.every(({ data }) => { let clear = 0; for (let i = 3; i < data.length && clear < empty; i += 4) if (!data[i]) clear++; return clear < empty; });
+};
 // Beside other recipes an effect shows what plays: its whole animations, not the halves an effect round a character is
 // also compiled to (<name>-back and <name>-front), which would make its sheet three times as long and draw it smaller
 // than the ones it is compared with. Asking for an animation, frames or a stack still shows those.
@@ -186,7 +224,9 @@ function wholes(project, inspection) {
 const STRIP_WIDTH = 1568, STRIP_HEIGHT = 512, STRIP_PIXELS = 1400000, STRIP_BAND = 16, STRIP_VIEWS = ['color', 'silhouette', 'grayscale'], STRIP_GROUND = [35, 37, 46];
 const hex = color => `#${color.map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
 function besideStrip(projects, asked) {
-  if (asked.some(view => ['frames', 'stack', 'region', 'scale', 'maxCells', 'step', 'offset', 'every', 'under'].some(key => view[key] !== undefined) || !STRIP_VIEWS.includes(view.view ?? 'color'))) return null;
+  // A picture or a character is no effect: beside others it is drawn like any recipe, and not measured as one.
+  if (pictured(projects[0])) return null;
+  if (asked.some(view => ['frames', 'stack', 'region', 'scale', 'maxCells', 'columns', 'step', 'offset', 'every', 'under'].some(key => view[key] !== undefined) || !STRIP_VIEWS.includes(view.view ?? 'color'))) return null;
   // What each plays: the animation asked for, or the only one it has.
   const plays = projects.map((project, index) => {
     const whole = wholeAnimations(project), name = asked[index].animation ?? (whole.length === 1 ? whole[0] : undefined);
@@ -381,10 +421,12 @@ function stripWeak([first, ...others], call, { piece: [across, down], lit }) {
 }
 // What an effect lacks alone (stripWeak with nothing beside it): of a recipe that plays one animation of four frames
 // to EFFECT_FRAMES (effectPlays: that animation). Longer, it is a simulation to watch (a hoop that turns for 240
-// frames round three balls), which is not held to what an effect fills. `look` is the call that draws it beside the
+// frames round three balls), which is not held to what an effect fills, and neither is a picture or a character
+// (pictured): agents drawing a ship and a goblin were sent to compare them
+// with a fire spell and a torch, and one with a bridge at dusk to compare it with a vortex. `look` is the call that draws it beside the
 // shipped effects, which the line ends by naming.
 const effectPlays = project => {
-  const whole = project.stills ? [] : wholeAnimations(project), frames = whole.length === 1 ? project.animations[whole[0]].frames.length : 0;
+  const whole = project.stills || pictured(project) ? [] : wholeAnimations(project), frames = whole.length === 1 ? project.animations[whole[0]].frames.length : 0;
   return frames >= 4 && frames <= EFFECT_FRAMES ? whole[0] : undefined;
 };
 export function effectWeak(project, call = 'mcp', look) {
@@ -601,7 +643,7 @@ function stripNext(call, seen, closer, known, lined, apart) {
   // Where a draft's line carries the note of several small things, `next` does not say it again.
   const note = apart && !(seen && lined && seen.count < DRAFTS) ? ` ${apartNote(apart, call, seen?.earlier > 0)}` : '';
   const rows = `The rows under yours are what it is held to for size, weight and finish, whatever they show: ${call === 'cli' ? '--beside <name>,<name>:<animation> puts others of its kind there (pixelbolt presets --find <word> lists them)' : 'pixel_compile with "preset": "<name>" gives another of its kind as a revision to put in "beside" (pixel_help with topic "presets" and find lists them)'}.`;
-  if (seen && seen.count >= DRAFTS) return `Draft ${seen.count} of ${seen.name} looked at beside others. Read the image as ${reader}${closer ? `, and look at ${closer.what} enlarged (${closer.command})${closer.asks ? `: ${closer.asks}` : '.'}` : '.'} Where your row is the weakest here, or has a part that person would point at first (${points}), write that part down and fix it in the next draft, looked at this way again. Where it has none and ${words} are the request's subject, read the request once more beside the frames: ${asked}. Then this one is ready to deliver, with the sentence and the three words written of each draft.${note} ${rows}`;
+  if (seen && seen.count >= DRAFTS) return `Draft ${seen.count} of ${seen.name} looked at beside others. Read the image as ${reader}${closer ? `, and look at ${closer.what} enlarged (${closer.command})${closer.asks ? `: ${closer.asks}` : '.'}` : '.'} Where your row is the weakest here, or has a part that person would point at first (${points}), write that part down and fix it in the next draft, looked at this way again. Where it has none and ${words} are the request's subject, read the request once more beside the frames: ${asked}. Then this one is ready to deliver, with the sentence and the three words written of each draft; a spell, an attack or an explosion is also shown staged, in a second file: a caster, a target and lit ground (${call === 'cli' ? 'pixelbolt help craft Effects' : 'pixel_help with topic "craft" and name "Effects"'}).${note} ${rows}`;
   // In full at an animation's first look. After it, a sentence of what `weak` does not say: where that holds the
   // draft's line (lined), how the image is read and where the next draft goes.
   if (seen?.earlier) return lined ? `As at its first look, read the image as ${reader}; draft ${seen.count + 1} goes in files of its own.`
@@ -622,7 +664,7 @@ export function inspectAction(recipe, { layers, walks = false, poseSheet, motion
   if (beside.length && inspection.grid) {
     refuse(call, 'beside', call === 'cli' ? '--beside draws several recipes in one image, and --grid writes one recipe\'s pixels as text: run inspect --grid on that recipe without --beside' : 'beside draws several recipes in one image, and grid writes one recipe\'s pixels as text: inspect that recipe with grid and no beside');
   }
-  const peers = beside.map(item => { const other = renderProject(item.recipe, layerOptions); return { item, other, asked: besideInspection(item, other, inspection) }; });
+  const peers = beside.map(item => { const other = renderProject(item.recipe, layerOptions); return { item, other, asked: besideInspection(item, other, inspection, project) }; });
   const rows = beside.length && !walks && poseSheet === undefined && !motion ? besideStrip([project, ...peers.map(peer => peer.other)], [inspection, ...peers.map(peer => peer.asked)]) : null;
   if (rows) share = { ...share, row: rows.options.maxCells };
   // What a recipe beside others shows: its row of the comparison (the first its frames, in lines as wide as a row),
@@ -806,7 +848,10 @@ export async function renderAction(givenRecipe, { scale, columns, name, normal: 
   const measurements = reportGrid ? await import('./pixel-faults.js') : undefined;
   const bundle = await createBundle(recipe, { normal, plain, motionTrack, paper2d, emissive, origins: measurements?.cellOrigins(recipe) }).catch(error => { throw columns === undefined ? error : columnsOfCall(error, optionName(call, 'columns')); });
   if (checkStillsAnimation && animation !== undefined && bundle.still) throw new PixelError('animation', stillsHaveNoAnimation('choose', bundle.project.stillTiles));
-  const view = previewView ? inspectProject(bundle.project, { ...(animation !== undefined && { animation }), maxCells: 256 }) : null;
+  // The rows asked for show in the preview too, where they fit across it: this call's, or a set of stills' own (a crop to a row).
+  const across = columns ?? (bundle.still ? recipe.sheet?.columns : undefined);
+  const view = previewView ? inspectProject(bundle.project, { ...(animation !== undefined && { animation }), maxCells: 256,
+    ...(across !== undefined && across <= 256 && across * (bundle.project.width + 8) <= 1024 && { columns: across }) }) : null;
   if (columns !== undefined && columns > bundle.project.frames.length) {
     const count = bundle.project.frames.length;
     refuse(call, 'columns', call === 'cli'

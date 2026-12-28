@@ -27,7 +27,14 @@ export function readExpect(expect, recipe) {
   if (expect === undefined) return undefined;
   if (expect === null || typeof expect !== 'object' || Array.isArray(expect)) throw new PixelError('expect', 'expected an object such as { "width": 32, "height": 32, "frames": 8 }');
   for (const [key, value] of Object.entries(expect)) {
-    if (key === 'transparent' || key === 'loop') { if (typeof value !== 'boolean') throw new PixelError(`expect.${key}`, 'expected true or false'); continue; }
+    // loop: one answer for every animation, or an answer per animation name (an idle that loops beside a jump that ends).
+    if (key === 'loop' && isObject(value)) {
+      if (!Object.keys(value).length) throw new PixelError('expect.loop', 'expected true or false, or animation names with theirs such as { "idle": true, "jump": false }');
+      for (const [name, each] of Object.entries(value)) if (typeof each !== 'boolean') throw new PixelError(`expect.loop.${name}`, 'expected true or false');
+      continue;
+    }
+    if (key === 'loop') { if (typeof value !== 'boolean') throw new PixelError('expect.loop', 'expected true or false, or an answer per animation such as { "idle": true, "jump": false }'); continue; }
+    if (key === 'transparent') { if (typeof value !== 'boolean') throw new PixelError(`expect.${key}`, 'expected true or false'); continue; }
     if (key === 'sheet') {
       if (value === null || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length) throw new PixelError('expect.sheet', 'expected the sprite sheet the user asked for, such as { "width": 640, "height": 64 } or { "rows": 1 } for a one-row strip');
       for (const [field, count] of Object.entries(value)) {
@@ -401,7 +408,7 @@ function reviewMotion(project, names, boxes, drawn, recipe, cli) {
     const uneven = whole.uneven && body.uneven && inner.some(item => item.step === most && stands(item)), joins = whole.joins && body.joins && stands(wrap);
     if (uneven) {
       const top = once(inner.filter(item => item.step === most)).map(item => `from ${label(item.from)} to ${label(item.to)}`);
-      own.push(`"${key}" moves unevenly: ${series(top, 3)} the silhouette moves ${most} px, while the median step is ${typical} px. Space the frames so each step changes the silhouette by a similar amount, or add in-between frames.${hint}`);
+      own.push(`"${key}" moves unevenly: ${series(top, 3)} the silhouette moves ${most} px, while the median step is ${typical} px. Space the frames so each step changes the silhouette by a similar amount, or add in-between frames. Where only breath, a spark or a weapon reaches out for a moment, leave it.${hint}`);
       hint = '';
     }
     if (joins) own.push(`"${key}" jumps when it loops: from ${label(wrap.from)} back to ${label(wrap.to)} the silhouette moves ${wrap.step} px, while the median step is ${within} px. Make the last frame lead into the first.${hint}`);
@@ -610,10 +617,11 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
       notes.push(`The GIFs use ${times}× playback (${wrong[0].width}×${wrong[0].height}). Set "gifScale" to ${times} in expect to check that size. For native GIFs, ${gifFix}.`);
     else if (times > 1) notes.push(`The GIFs are ${times} times the frame size (${wrong[0].width}×${wrong[0].height}), as the scale asked for makes them. If the user asked for GIFs that size, "gifScale": ${times} in expect checks it; if they asked for GIFs at the frames' own size, ${gifFix}.`);
     else if (wrong.length) problems.push({ file: gifFiles(wrong), asked: { width: wantW, height: wantH }, got: { width: wrong[0].width, height: wrong[0].height }, fix: gifFix });
-    // A GIF background blends every pixel onto one colour, so GIFs can miss a request the frames meet. (Opaque frames
+    // A GIF background blends every pixel onto one colour, so GIFs can be opaque where the frames are not. The call
+    // chose that itself, most often to show the sprite on something, so it is a note as an enlarged GIF is. (Opaque frames
     // always make an opaque GIF, so only the transparent side needs a GIF check.)
     const opaque = expect.transparent === true && clearOpen.length === open.length ? scoped.filter(gif => !gif.transparent) : [];
-    if (opaque.length) problems.push({ file: gifFiles(opaque), asked: 'a transparent background', got: 'an opaque GIF', fix: 'render again without a "background" in "gif" (GIFs keep 1-bit transparency by default)' });
+    if (opaque.length) notes.push(`The frames are transparent, as asked; ${gifFiles(opaque)} ${opaque.length === 1 ? 'is' : 'are'} opaque, on the "background" this call gave. If the user asked for transparent GIFs, render again without it.`);
     const many = expect.colors !== undefined && colors.size <= expect.colors ? scoped.filter(gif => gif.colors > expect.colors) : [];
     if (many.length) problems.push({ file: gifFiles(many), asked: `at most ${expect.colors} colours`, got: many[0].colors, fix: 'a GIF background adds its colour and blends soft edges into new ones: render again without it, or with a background from the palette' });
   }
@@ -661,21 +669,31 @@ export function checkDelivery(project, { recipe, gifs, expect, animation, call, 
     : 'merge similar colours with pixel_patch recolor (or fewer palette entries), check with pixel_inspect diagnostics, then render again' });
   if (expect.transparent === true && clearOpen.length !== open.length) {
     const filled = open.map(frame => frame.name).filter(frameName => !clear.includes(frameName));
-    problems.push({ file: frameFiles, asked: 'a transparent background', got: `no transparent pixel in ${list(filled)}`, fix: `${patch('{ "set": "background", "value": "transparent" }')} and remove any fill that covers the whole canvas, then render again` });
+    // Sprites and tiles in one set: a wall is meant to be solid, and the sprites are what was asked about. In a set with
+    // animations (a flame beside its walls), a tile is a frame that none of them plays.
+    const played = new Set(Object.values(animations).flatMap(({ frames }) => frames).map(index => project.frames[index].name));
+    if (clearOpen.length && (stills || !filled.some(frameName => played.has(frameName)))) notes.push(`The sprites are transparent, as asked; ${list(filled)} ${filled.length === 1 ? 'has' : 'have'} no transparent pixel, as a tile has none. If one of those is a sprite, remove the fill behind it and render again.`);
+    else problems.push({ file: frameFiles, asked: 'a transparent background', got: `no transparent pixel in ${list(filled)}`, fix: `${patch('{ "set": "background", "value": "transparent" }')} and remove any fill that covers the whole canvas, then render again${clearOpen.length ? '; or, where those are meant to be solid (tiles in a set with sprites), render again without expect.transparent' : ''}` });
   }
   if (expect.transparent === false && solid.length !== frames.length) {
     const holes = frames.map(frame => frame.name).filter(frameName => !solid.includes(frameName));
     problems.push({ file: frameFiles, asked: 'an opaque background', got: `${holes.some(frameName => seeThrough.includes(frameName)) ? 'transparent or partly transparent' : 'transparent'} pixels in ${list(holes)}`, fix: opaqueFix(recipe, holes, patch, cli ? `from the export folder, ${inspectExport} --grid` : 'pixel_inspect with grid: true') });
   }
-  if (expect.loop !== undefined && still) problems.push({ file: 'animations/', asked: expect.loop ? 'a loop' : 'one play', got: stills ? 'stills' : 'tiles', fix: noAnimation(expect.loop ? 'loop' : 'play') });
-  else if (expect.loop !== undefined) for (const key of names) {
-    if (animations[key].loop === expect.loop) continue;
+  const looped = isObject(expect.loop) ? Object.entries(expect.loop).filter(([key]) => animation === undefined || key === animation) : expect.loop === undefined ? [] : names.map(key => [key, expect.loop]);
+  if (expect.loop !== undefined && still) {
+    const loops = isObject(expect.loop) ? Object.values(expect.loop).includes(true) : expect.loop;
+    problems.push({ file: 'animations/', asked: loops ? 'a loop' : 'one play', got: stills ? 'stills' : 'tiles', fix: noAnimation(loops ? 'loop' : 'play') });
+  } else for (const [key, want] of looped) {
+    // One answer for all, met by some: a set of loops and one-shots, whose own mix may be what was asked.
+    const mixed = typeof expect.loop === 'boolean' && looped.some(([other]) => animations[other].loop === want) ? `; or, where this one is meant to ${want ? 'play once' : 'loop'}, ask for each: "loop": ${looped.length <= 8 ? JSON.stringify(Object.fromEntries(looped.map(([other]) => [other, animations[other].loop]))) : `{ "${key}": ${!want}, ... }`}` : '';
+    if (!Object.hasOwn(animations, key)) { problems.push({ file: `animations/${key}.png`, asked: want ? 'a loop' : 'one play', got: 'no such animation', fix: `expect.loop names "${key}", and the recipe has ${list(Object.keys(animations))}: name one of those, or rename one` }); continue; }
+    if (animations[key].loop === want) continue;
     const fix = named
-      ? `${patch(`{ "set": "animations.${key}.loop", "value": ${expect.loop} }`)}, then render again`
+      ? `${patch(`{ "set": "animations.${key}.loop", "value": ${want} }`)}, then render again`
       : project.frames.length <= 16
-        ? `the recipe has no animations field: ${patch(`{ "set": "animations", "value": ${JSON.stringify({ [key]: { frames: project.frames.map(frame => frame.name), loop: expect.loop } })} }`)}, then render again`
-        : `the recipe has no animations field: ${edit}set "animations" to { "${key}": { "frames": [every frame's name, in order], "loop": ${expect.loop} } }, then render again`;
-    problems.push({ file: `animations/${key}.png`, asked: expect.loop ? 'a loop' : 'one play', got: animations[key].loop ? 'a loop' : 'one play', fix });
+        ? `the recipe has no animations field: ${patch(`{ "set": "animations", "value": ${JSON.stringify({ [key]: { frames: project.frames.map(frame => frame.name), loop: want } })} }`)}, then render again`
+        : `the recipe has no animations field: ${edit}set "animations" to { "${key}": { "frames": [every frame's name, in order], "loop": ${want} } }, then render again`;
+    problems.push({ file: `animations/${key}.png`, asked: want ? 'a loop' : 'one play', got: animations[key].loop ? 'a loop' : 'one play', fix: fix + mixed });
   }
   // The specific mismatches first, then nothing-visible, which the cap of 16 never cuts.
   const listed = blank ? [...problems.slice(0, 15), blank] : problems.slice(0, 16);

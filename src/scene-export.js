@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { prepareScene, renderScene, sceneImage, sceneColors, sceneHaze, scenePlanes, wholeDraws, parallaxOf, MAX_PLANE } from './scene.js';
 import { framesGIF, gifBackground, asGIFShows, MAX_FRAMES_PIXELS } from './gif.js';
-import { parseFrameRate } from './sequence.js';
+import { parseFrameRate, frameTime } from './frame-rate.js';
 import { encodePNG } from './png.js';
 import { PixelError, errorAt, buildAtlas, inspectProject, namesAnimations, largestScale, fail } from './core.js';
 import { spriteFrames, canvasTexture, normalsYUp, tileSets, parallaxScene } from './godot.js';
@@ -37,7 +37,7 @@ export function sceneGIF(scene, { fps, scale = 1, background, sheet = false } = 
     while (slower >= 1 && Math.max(1, Math.round(scene.duration * slower / 1000)) * width * height > MAX_FRAMES_PIXELS) slower--;
     fail('fps', `${head}; ${slower >= 1 ? `fps ${slower}${scale > 1 ? ' at scale 1' : ''} is the largest that fits, or shorten the scene` : 'shorten the scene'}`);
   }
-  const blend = gifBackground(background), at = (k, enlarge) => sceneImage(renderScene(scene, { time: k * frameMs }), { scale: enlarge });
+  const blend = gifBackground(background), at = (k, enlarge) => sceneImage(renderScene(scene, { time: frameTime(k, rate) }), { scale: enlarge });
   let failed = -1;
   function* frames() {
     for (let k = 0; k < count; k++) { failed = k; const image = at(k, scale); yield { data: image.data, width: image.width, height: image.height, name: `frame ${k + 1}` }; }
@@ -45,7 +45,7 @@ export function sceneGIF(scene, { fps, scale = 1, background, sheet = false } = 
   let gif;
   try { gif = framesGIF(frames(), { fps: rate, background: blend }); }
   catch (error) {
-    if (error instanceof PixelError && error.path === 'gif' && failed >= 0 && error.message.includes('a GIF frame holds 256')) throw explainSceneColors(scene, failed * frameMs, blend, error.message);
+    if (error instanceof PixelError && error.path === 'gif' && failed >= 0 && error.message.includes('a GIF frame holds 256')) throw explainSceneColors(scene, frameTime(failed, rate), blend, error.message);
     throw error;
   }
   const grid = scene.warnings.find(note => note.startsWith('mixed-size:'));
@@ -284,7 +284,7 @@ export async function createSceneBundle(source, options = {}) {
     spec?.frames?.some(f => f.ops?.[0]?.turn || f.layers?.some(l => l.ops?.[0]?.turn));
   const materials = source.lighting?.normals !== undefined || Object.values(source.assets).some(a => (a.recipe ?? a).materials !== undefined);
   if (materials || Object.values(source.assets).some(a => needsRenderer(a.recipe ?? a) || needsRenderer(a.normal) || needsRenderer(a.emissive))) {
-    for (const file of ['core.js', 'recipe.js', 'craft.js', 'ink.js', 'depth.js', 'temporal.js', 'detail.js', 'materials.js', 'finishes.js', 'material-motion.js', 'material-physics.js', 'material-support.js', 'inspect.js', 'font.js', 'autotile.js'])
+    for (const file of ['core.js', 'recipe.js', 'craft.js', 'ink.js', 'reflect.js', 'depth.js', 'temporal.js', 'detail.js', 'materials.js', 'finishes.js', 'material-motion.js', 'material-physics.js', 'material-support.js', 'inspect.js', 'font.js', 'autotile.js'])
       files.set(`player/${file}`, await readFile(new URL(file, import.meta.url)));
   }
   // The archived viewer predates phase offsets and nested attachments.

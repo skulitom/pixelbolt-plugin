@@ -67,13 +67,14 @@ export function generateCSS(project, atlas) {
 // makes one). Its sheet is written beside the colour sheet on the same grid, as authored (+Y down) and with green
 // flipped as Godot and Unity read a normal map, with a Godot CanvasTexture pairing the two that the SpriteFrames then
 // draws through, so an AnimatedSprite2D with it takes light from Light2D nodes.
-export async function createBundle(spec, { normal, plain = false, origins, motionTrack, paper2d = false, emissive } = {}) {
+export async function createBundle(spec, { normal, plain = false, origins, motionTrack, paper2d = false, emissive, rendered } = {}) {
   if (typeof plain !== 'boolean') throw new PixelError('plain','expected true or false');
   if (plain && normal !== undefined) throw new PixelError('plain','choose plain export or a normal pass');
   if (typeof paper2d !== 'boolean') throw new PixelError('paper2d','expected true or false');
   if (emissive !== undefined && (!paper2d || plain))
     throw new PixelError('emissive','supply paper2d and a normal map before emission in slot 1');
-  const project = renderProject(spec, { normals: !plain && normal === undefined }, origins);
+  // `rendered` is the project already drawn (pack's finished frames); `spec` then only names its frames and animations.
+  const project = rendered ?? renderProject(spec, { normals: !plain && normal === undefined }, origins);
   const { width, height, sheet, frames, name } = project;
   const atlas = buildAtlas(project);
   const tiles = godotTiles(spec, project, atlas);
@@ -161,7 +162,7 @@ export async function createBundle(spec, { normal, plain = false, origins, motio
   // .tres, written in README.txt and kept in `notes`, not a warning for every reply to carry.
   const notes = [];
   if (godot?.approximate.length) notes.push(`${name}.tres: the frame times of ${godot.approximate.length === 1 ? 'animation' : 'animations'} ${godot.approximate.slice(0, 8).join(', ')}${godot.approximate.length > 8 ? ', …' : ''} share no step of 9 ms or more, so Godot gets fractional frame durations, kept as 32-bit floats: each frame plays within a ten-millionth of its length. Frame times in multiples of 10 ms are exact.`);
-  files.set(`${name}.pixel.json`, Buffer.from(json(spec)));
+  if (!rendered) files.set(`${name}.pixel.json`, Buffer.from(json(spec)));
   if (!still) files.set(`${name}.css`, Buffer.from(generateCSS(project, atlas)));
   const frameWidth = width * sheet.scale, frameHeight = height * sheet.scale;
   const encodeFrame = pngFrameEncoder(frameWidth, frameHeight);
@@ -201,13 +202,15 @@ export async function createBundle(spec, { normal, plain = false, origins, motio
       views.set(key, 'data:image/png;base64,' + animationFromPNGFrames(played, width * pitch, height * pitch, anim.loop).toString('base64'));
     }
   }
-  files.set('preview.html', Buffer.from(still ? sheetHTML(project, Boolean(tiles)) : previewHTML(project, views, pitch)));
+  // Without the editable recipe, neither the page nor the README points to one.
+  const written = text => (rendered ? text.replace(` · <a href="${name}.pixel.json">Editable source</a>`, '').replace(`${name}.pixel.json: editable source\n`, '') : text);
+  files.set('preview.html', Buffer.from(written(still ? sheetHTML(project, Boolean(tiles)) : previewHTML(project, views, pitch))));
   const lit = plain ? '' : `\n${name}.normal.png: the normal pass on the same grid, +Y down as Pixelbolt draws it\n${name}.normal_y_up.png: the same with green flipped, as Godot and Unity read a normal map\n${name}.canvas.tres: a Godot 4 CanvasTexture of ${name}.png and ${name}.normal_y_up.png; ${still ? `a Sprite2D takes ${name}.canvas.tres as its texture and is shaded by PointLight2D and DirectionalLight2D nodes. Keep the three files together` : `${litName} draws through it, so an AnimatedSprite2D with ${litName} is shaded by PointLight2D and DirectionalLight2D nodes, and a Sprite2D takes ${name}.canvas.tres as its texture. Keep the four files together`}\n`;
   // The sheet is called transparent only when it holds a pixel that is not fully opaque.
   let kind = 'opaque RGBA';
   for (let i = 3; i < atlas.data.length; i += 4) if (atlas.data[i] !== 255) { kind = 'transparent RGBA'; break; }
   const phaser = `\nPhaser: in preload(), this.load.atlas('${name}', '${name}.png', '${name}.atlas.json');\nIn create(), this.add.sprite(0, 0, '${name}', '${project.frames[0].name}');\n`;
-  files.set('README.txt', Buffer.from((tiles ? tilesetReadme(project, tiles, still, kind) : still ? stillsReadme(project, kind) : spriteReadme(project, kind)) + phaser + lit + (still ? '' : timingText(project)) + notes.map(note => `\nGodot: ${note}\n`).join('')));
+  files.set('README.txt', Buffer.from(written(tiles ? tilesetReadme(project, tiles, still, kind) : still ? stillsReadme(project, kind) : spriteReadme(project, kind)) + phaser + lit + (still ? '' : timingText(project)) + notes.map(note => `\nGodot: ${note}\n`).join('')));
   // A forced export over an earlier export of this recipe removes the frame and animation PNGs that export's atlas
   // lists and this one no longer has. Another recipe's export in the same folder keeps its PNGs, and so does a PNG
   // put in frames/ by hand.

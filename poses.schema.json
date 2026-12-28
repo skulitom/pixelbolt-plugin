@@ -733,7 +733,8 @@
               "speed": {
                 "type": "number",
                 "minimum": -1024,
-                "maximum": 1024
+                "maximum": 1024,
+                "description": "Pixels a second."
               },
               "stride": {
                 "type": "number",
@@ -754,6 +755,12 @@
                 "type": "integer",
                 "minimum": -45,
                 "maximum": 45
+              },
+              "sway": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30,
+                "description": "Degrees what rig.tail names (a cape, coat tails, a scarf) swings, once a step, on top of its springs; 5 suits a cape. Default 0."
               },
               "swapDepth": {
                 "type": "boolean",
@@ -801,7 +808,8 @@
               "speed": {
                 "type": "number",
                 "minimum": -1024,
-                "maximum": 1024
+                "maximum": 1024,
+                "description": "Pixels a second."
               },
               "stride": {
                 "type": "number",
@@ -822,6 +830,12 @@
                 "type": "integer",
                 "minimum": -45,
                 "maximum": 45
+              },
+              "sway": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30,
+                "description": "Degrees what rig.tail names (a cape, coat tails, a scarf) swings, once a step, on top of its springs; 5 suits a cape. Default 0."
               },
               "swapDepth": {
                 "type": "boolean",
@@ -868,7 +882,8 @@
               "speed": {
                 "type": "number",
                 "minimum": -1024,
-                "maximum": 1024
+                "maximum": 1024,
+                "description": "Pixels a second."
               },
               "stride": {
                 "type": "number",
@@ -889,6 +904,12 @@
                 "type": "integer",
                 "minimum": -45,
                 "maximum": 45
+              },
+              "sway": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30,
+                "description": "Degrees what rig.tail names (a cape, coat tails, a scarf) swings, once a step, on top of its springs; 5 suits a cape. Default 0."
               },
               "swapDepth": {
                 "type": "boolean",
@@ -941,6 +962,104 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 0.5
+              },
+              "dip": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8,
+                "description": "Pixels the body sinks onto its bending knees and rises again, the head a beat behind; default 0. Not with squash."
+              },
+              "sway": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30,
+                "description": "Degrees the arms swing as the body breathes, the forearms later than the upper arms, the trunk leaning a little; default 0."
+              },
+              "blink": {
+                "type": "object",
+                "maxProperties": 8,
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "description": "Instance names to the parts drawn instead of them for one frame, about seven tenths through: {\"eye\": \"eyeShut\"}."
+              },
+              "act": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "duration": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 60000
+                    },
+                    "dip": {
+                      "type": "integer",
+                      "minimum": -8,
+                      "maximum": 8,
+                      "description": "Pixels the body sinks onto its knees; negative rises."
+                    },
+                    "turn": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                      },
+                      "additionalProperties": {
+                        "type": "number",
+                        "minimum": -360,
+                        "maximum": 360
+                      },
+                      "description": "Degrees each instance turns from its rest angle, clockwise."
+                    },
+                    "move": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                      },
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -64,
+                          "maximum": 64
+                        },
+                        "maxItems": 2,
+                        "minItems": 2
+                      },
+                      "description": "Pixels each instance moves from its rest place."
+                    },
+                    "swap": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                        "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                      },
+                      "description": "Parts drawn instead."
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                },
+                "maxItems": 16,
+                "minItems": 1,
+                "description": "Poses shown once after the breathing, before it starts again, such as a glance ahead or a weight shifted. Each is the rest pose with these changes; hold the main one 300 to 600 ms."
               },
               "squash": {
                 "type": "number",

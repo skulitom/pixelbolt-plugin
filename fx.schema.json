@@ -3218,12 +3218,154 @@
                     }
                   ],
                   "description": "A wedge of a disc between two angles, flat with crisp sides and rim, so a look's outline, lit and shade bands shape it: a pie or a cooldown wipe (arc keyed, box for a square slot), a gauge or a spinner (inner), a cone of light (fade and soft), fan blades or rays (repeat, spin), a radar sweep (spin and tail), a hand, a needle or spokes (width)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "blast"
+                    },
+                    "look": {
+                      "$ref": "#/$defs/layer-look"
+                    },
+                    "at": {
+                      "$ref": "#/$defs/layer-at"
+                    },
+                    "frames": {
+                      "$ref": "#/$defs/layer-frames"
+                    },
+                    "ease": {
+                      "$ref": "#/$defs/layer-ease"
+                    },
+                    "power": {
+                      "$ref": "#/$defs/layer-power"
+                    },
+                    "flicker": {
+                      "$ref": "#/$defs/layer-flicker"
+                    },
+                    "blend": {
+                      "$ref": "#/$defs/layer-blend"
+                    },
+                    "curve": {
+                      "$ref": "#/$defs/layer-curve"
+                    },
+                    "path": {
+                      "$ref": "#/$defs/layer-path"
+                    },
+                    "drift": {
+                      "$ref": "#/$defs/layer-drift"
+                    },
+                    "floor": {
+                      "$ref": "#/$defs/layer-floor"
+                    },
+                    "seed": {
+                      "$ref": "#/$defs/layer-seed"
+                    },
+                    "cue": {
+                      "$ref": "#/$defs/layer-cue"
+                    },
+                    "depth": {
+                      "$ref": "#/$defs/layer-depth"
+                    },
+                    "tilt": {
+                      "$ref": "#/$defs/layer-tilt"
+                    },
+                    "squash": {
+                      "$ref": "#/$defs/layer-squash"
+                    },
+                    "radius": {
+                      "oneOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 512
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 512
+                          },
+                          "maxItems": 8,
+                          "minItems": 2
+                        }
+                      ],
+                      "description": "Pixels it reaches at its widest. A number, or 2–8 keys spread evenly over the layer's frames through its ease."
+                    },
+                    "puffs": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 48,
+                      "description": "Default 14; fewer for a small one (6 for a radius of 12)."
+                    },
+                    "cool": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "Share of a puff's life in which it burns; the rest is smoke. Default 0.55; 1 burns out without smoke, 0 is a cloud of smoke or dust from the start."
+                    },
+                    "noise": {
+                      "oneOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "maxItems": 8,
+                          "minItems": 2
+                        }
+                      ],
+                      "description": "How ragged its puffs are; default 0.5. A number, or 2–8 keys spread evenly over the layer's frames through its ease."
+                    },
+                    "scale": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 64,
+                      "description": "Noise feature size in pixels; default a fifth of the radius."
+                    },
+                    "boil": {
+                      "type": "number",
+                      "minimum": -512,
+                      "maximum": 512,
+                      "description": "Pixels the noise rises through each puff in its life; default a quarter of the radius."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "radius"
+                  ],
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "at"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "path"
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "description": "An explosion: puffs that swell, are thrown outward, cool through the look's colours to smoke each at its own time and are eaten away. The field is heat: 0.2 and up burns, 0.03 to 0.19 is smoke, lighter toward the upper left."
                 }
               ]
             },
-            "maxItems": 16,
+            "maxItems": 32,
             "minItems": 1,
-            "description": "Shape layers: ring, slash, beam, bolt, glyph, star, burst, stream, aura, trail, sector. Needs looks."
+            "description": "Shape layers: ring, slash, beam, bolt, glyph, star, burst, stream, aura, trail, sector, blast. Needs looks."
           },
           "cleanup": {
             "type": "object",
@@ -3294,7 +3436,46 @@
                 "maxItems": 16,
                 "minItems": 1,
                 "uniqueItems": true,
-                "description": "Names of sprite emitters whose drawn sprite the light can't pass: lit on the side the light comes from, dark further in, and shadowing what is behind. Any other sprite is a flat thing the light lies on by how far it is."
+                "description": "Names of sprite emitters whose drawn sprite the light can't pass: lit on the side the light comes from, dark further in, and shadowing what is behind. With light, every drawn sprite unless named here. Any other sprite is a flat thing the light lies on by how far it is."
+              },
+              "far": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                  "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                },
+                "maxItems": 16,
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Names of sprite emitters too far away for the light to reach: a sky, a skyline."
+              },
+              "floor": {
+                "type": "object",
+                "properties": {
+                  "sprite": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+                    "description": "Identifier of 1–64 letters, digits, underscores or hyphens, starting with a letter."
+                  },
+                  "row": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1024,
+                    "description": "Seen from the side: the canvas row the figures' feet stand on. Leave it out for ground seen from above."
+                  },
+                  "reach": {
+                    "type": "number",
+                    "minimum": 2,
+                    "maximum": 256,
+                    "description": "Pixels a full light carries along the ground. Default 1.5 times the reach of the shine, at most 128."
+                  }
+                },
+                "required": [
+                  "sprite"
+                ],
+                "additionalProperties": false,
+                "description": "With light: the sprite emitter that draws the ground. A pool of light lies on it under what shines, in the ground's own colours leant toward the light; the higher the light, the fainter its pool."
               },
               "reach": {
                 "type": "number",
@@ -3323,7 +3504,13 @@
                 },
                 "maxItems": 16,
                 "minItems": 1,
-                "description": "Rising shares of full light (1 beside what shines, 0 at reach), one for each colour of colors, smoke and wall."
+                "description": "Rising shares of full light (1 beside what shines, 0 at reach), one for each colour of colors, smoke and wall. Needed unless light is given, which has [0.3, 0.62]."
+              },
+              "light": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1,
+                "description": "The palette key of the light's colour, for a figure or a prop: each colour of the drawn sprites brightens and leans toward this one on the side the light comes from, outlines stay dark and pale skin is not bleached. The lit colours are added to the palette. In place of colors."
               },
               "colors": {
                 "type": "array",
@@ -3334,7 +3521,7 @@
                 },
                 "maxItems": 16,
                 "minItems": 1,
-                "description": "The light on the sprites the effect draws, from the least to the most. A fully clear colour draws nothing at its level."
+                "description": "The light on the sprites the effect draws, from the least to the most, these colours laid over them: for a prop drawn in few colours. A fully clear colour draws nothing at its level."
               },
               "smoke": {
                 "type": "array",
@@ -3402,11 +3589,22 @@
             },
             "required": [
               "keys",
-              "reach",
-              "thresholds"
+              "reach"
             ],
             "additionalProperties": false,
-            "description": "The light of what the effect draws in its brightest colours. It spreads from those pixels through the picture, losing 1 / reach a pixel, on every frame, so it moves with them and has no shape of its own; a loop's light runs through its seam. Drawn last, over everything. With a back and a front, the wall's light and the light on what the back draws go to the back part, the light on what the front draws to the front, and a stand-in's is in the whole effect only. Give at least one of colors, smoke and wall."
+            "anyOf": [
+              {
+                "required": [
+                  "light"
+                ]
+              },
+              {
+                "required": [
+                  "thresholds"
+                ]
+              }
+            ],
+            "description": "The light of what the effect draws in its brightest colours. It spreads from those pixels through the picture, losing 1 / reach a pixel, on every frame, so it moves with them and has no shape of its own; a loop's light runs through its seam. Drawn last, over everything. With a back and a front, the wall's light and the light on what the back draws go to the back part, the light on what the front draws to the front, and a stand-in's is in the whole effect only. Give at least one of light, colors, smoke and wall."
           },
           "turn": {
             "type": "object",

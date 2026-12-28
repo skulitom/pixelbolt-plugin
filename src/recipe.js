@@ -1,5 +1,6 @@
 // Browser-compatible, deterministic recipe validation, rasterization, guide overlays and atlas packing.
 // No I/O and no dependencies. Shared primitives here are imported by src/inspect.js and re-exported by src/core.js.
+import { reflection, streaks } from './reflect.js';
 import { patternProblem, ditherThreshold, traceLine, paintLine, pixelId, colorOf, idsOf, ruleVariants, rewriteIds, ease } from './craft.js';
 import { AUTOTILE_MODES, tilePieces, templatePiece, expandTilemap, isoLayout, autotileFrames } from './autotile.js';
 import { layoutText } from './font.js';
@@ -52,7 +53,7 @@ const OP_ALIASES = { circle: 'ellipse', oval: 'ellipse', rectangle: 'rect', squa
 // an ellipse with its box, and the name alone left an agent to look the fields up.
 const OP_FIELDS = {
   ellipse: 'x, y, w, h (the box it fills: a circle of radius r about cx, cy is x cx - r, y cy - r, w and h 2r + 1), color and optionally filled', rect: 'x, y, w, h, color and optionally filled', pixel: 'x, y, color',
-  fill: 'x, y, color (a flood fill from that pixel)', clear: 'x, y, w, h', text: 'x, y, text, color and optionally align', stamp: 'symbol, x, y', grid: 'x, y, rows',
+  fill: 'x, y, color (a flood fill from that pixel)', clear: 'x, y, w, h', text: 'x, y, text, color and optionally align', stamp: 'symbol, x, y', panel: 'symbol, x, y, w, h, slice', grid: 'x, y, rows',
   replace: 'from, to (two colours)', outline: 'color and optionally position, width'
 };
 // One letter changed, added or removed: a typo of the other name.
@@ -126,13 +127,21 @@ export function layerOffset(layer, groups, path = 'layer', fractional = false) {
 // them and land on top. Exports turn the polygons into the engine's own; the renderer draws nothing from them. One
 // polygon, or a list of up to 8 for a tile with separate solid parts, is kept as a list.
 function tileFacts(value, path, width, height) {
-  object(value, path, ['terrain', 'corners', 'weight', 'collision', 'oneWay']);
+  object(value, path, ['terrain', 'mask', 'mode', 'corners', 'weight', 'collision', 'oneWay']);
   const tile = {};
   if (value.terrain !== undefined) tile.terrain = name(value.terrain, `${path}.terrain`);
+  // A tile drawn by hand says which neighbours it is for, which one drawn with `autotile` has from that operation.
+  if (value.mode !== undefined) {
+    if (!AUTOTILE_MODES.includes(value.mode)) fail(`${path}.mode`, `expected ${AUTOTILE_MODES.join(', ')}`);
+    if (value.mask === undefined) fail(`${path}.mode`, 'mode says how to read mask; give the tile its mask');
+    tile.mode = value.mode;
+  }
+  if (value.mask !== undefined) tile.mask = integer(value.mask, `${path}.mask`, 0, (value.mode ?? 'blob') === 'blob' ? 255 : 15);
   // A tile of a layered set names the terrains at its four corners (NW, NE, SW, SE) instead of one terrain.
   if (value.corners !== undefined) {
     if (!Array.isArray(value.corners) || value.corners.length !== 4) fail(`${path}.corners`, 'expected the terrains at the tile\'s four corners, [NW, NE, SW, SE], each a terrain name');
     if (value.terrain !== undefined) fail(`${path}.terrain`, 'a tile with corners belongs to the terrains they name; leave terrain out');
+    if (value.mask !== undefined) fail(`${path}.mask`, 'a tile with corners is matched by them; leave mask out');
     tile.corners = value.corners.map((corner, i) => name(corner, `${path}.corners[${i}]`));
   }
   if (value.weight !== undefined) tile.weight = integer(value.weight, `${path}.weight`, 1, 1000);
@@ -208,6 +217,24 @@ export function rampShifter(palette, ramps) {
     if (!at) return null;
     const ramp = colours[at[0]];
     return ramp[Math.max(0, Math.min(ramp.length - 1, at[1] + steps))];
+  };
+}
+
+// Coloured light: each colour goes to the tone of one ramp nearest its own lightness, then `steps` along it, so what the
+// light falls on keeps its drawing and takes the light's hue. Blended, warm light on blue snow is grey. What is much
+// darker than the ramp's darkest stays: light does not fill a black line. Answers as rampShifter does.
+const LEFT_DARK = 48;
+export function rampOnto(palette, keys) {
+  const light = c => (c[0] * 3 + c[1] * 6 + c[2]) / 10, ramp = keys.map(key => parseColor(key, palette)), tones = ramp.map(light), known = new Map();
+  return (id, steps) => {
+    if (!known.has(id)) {
+      const own = [id >>> 24 & 255, id >>> 16 & 255, id >>> 8 & 255, id & 255], tone = light(own);
+      let best = 0;
+      tones.forEach((each, i) => { if (Math.abs(each - tone) < Math.abs(tones[best] - tone)) best = i; });
+      const next = ramp[Math.max(0, Math.min(ramp.length - 1, best + steps))];
+      known.set(id, Math.min(...tones) - tone > LEFT_DARK ? null : [next[0], next[1], next[2], own[3]]);
+    }
+    return known.get(id);
   };
 }
 
@@ -319,8 +346,8 @@ export function largestScale(pixels, limit, scale) {
   return k;
 }
 // What may stand in a layer with sort "ground", and what works on an area instead.
-const STANDING = new Set(['pixel', 'rect', 'ellipse', 'line', 'polygon', 'grid', 'stamp', 'text', 'copy', 'autotile', 'box']);
-const AREA = new Set(['clear', 'fill', 'replace', 'tilemap', 'outline', 'dither', 'shade', 'rewrite']);
+const STANDING = new Set(['pixel', 'rect', 'ellipse', 'line', 'polygon', 'grid', 'stamp', 'panel', 'text', 'copy', 'autotile', 'box']);
+const AREA = new Set(['clear', 'fill', 'replace', 'tilemap', 'outline', 'dither', 'shade', 'reflect', 'rewrite']);
 
 // `stills: false` keeps a document to the animation limit even with one frame, and `side` gives a source that keeps a
 // smaller canvas its own (pose sources compile to animations at most POSE_SIDE a side).
@@ -905,7 +932,17 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
   // layers[i] for an unnamed one, background, frame.ops or frame.pixels), 0 for nothing. Only the parts view asks.
   const ownerNames = options.owners ? [] : null, ownerIds = new Map();
   const ownerId = label => { if (!ownerIds.has(label)) { ownerNames.push(label); ownerIds.set(label, ownerNames.length); } return ownerIds.get(label); };
-  const spend = amount => { work += amount; if (work > 67108864) fail('project', 'drawing work exceeds the 67-million-pixel budget; simplify repeated operations'); };
+  // What each kind of operation has cost, so the error that stops the drawing says where the work went.
+  const costs = new Map();
+  let drawing = null;
+  const spend = amount => { work += amount; if (work > 67108864) fail('project', `drawing work exceeds the 67-million-pixel budget${spentOn()}`); };
+  const spentOn = () => {
+    if (!drawing) return '; simplify repeated operations';
+    const { kind, path, before } = drawing, had = costs.get(kind) ?? { pixels: 0, count: 0 };
+    costs.set(kind, { pixels: had.pixels + work - before, count: had.count + 1 });
+    const [most, { pixels, count }] = [...costs].reduce((a, b) => b[1].pixels > a[1].pixels ? b : a), whole = Math.round(pixels / 1e6);
+    return ` at ${path}; ${count} ${most} operation${count === 1 ? '' : 's'} took about ${whole} million. Simplify repeated operations${most === 'reflect' ? ' (a smaller smear, h or w costs less)' : ''}; what stands still can be drawn in one frame and taken into the others with copy`;
+  };
   // An invalid drawing operation is noted and skipped while the rest are checked, so one reply names every broken
   // operation (up to ten) instead of one per run. Operations don't depend on each other being valid, and a render that
   // noted one returns no pixels. Anything else (a frame field, animations, the sheet, a budget) still stops at once.
@@ -928,6 +965,8 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
   };
   // Outlines that found nothing in their buffer to surround, by the operation's path.
   const hollow = [];
+  // Whether the frames are an animation's; frames that never play are pictures of their own.
+  const plays = Array.isArray(spec.frames) && spec.frames.length > 1 && !(isObject(spec.animations) && !Object.keys(spec.animations).length);
   // Frames that set a palette and draw nothing of their own, as [name, the frame continued or undefined]: a frame
   // palette recolours the frame's own drawing, so there it changes nothing.
   const idlePalettes = [];
@@ -961,6 +1000,7 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
     if (op.op === 'grid') return Array.isArray(op.rows) && typeof op.rows[0] === 'string' ? box(op.rows[0].length, op.rows.length) : y;
     const grid = typeof op.symbol === 'string' && own(symbols, op.symbol) ? symbols[op.symbol] : null;
     if (op.op === 'stamp') return grid ? box(grid.width, grid.height) : y;
+    if (op.op === 'panel') return box(whole(op.w, 1), whole(op.h, 1));
     if (op.op === 'autotile') return grid ? y + grid.width / 2 - 1 : y;
     if (op.op === 'box') return y + Math.floor((whole(op.w, 2) + whole(op.d, 2)) / 2) + whole(op.h, 0) - 1;
     // copy: the copied rectangle, from a symbol or from an earlier frame (the canvas).
@@ -980,7 +1020,7 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
   const bandScratch = {};
   // Operations draw in list order; ground-sorted layers draw far to near and ties keep list order.
   // A part layer paints its transformed geometry first, then any canvas-space operations.
-  function drawOps(data, ops, path, origins, bounds = null, sorted = false, instance = null) {
+  function drawOps(data, ops, path, origins, bounds = null, sorted = false, instance = null, beneath = null) {
     // All operations in this list draw with the same frame or layer palette.
     let colours;
     // Conservative dirty bounds, including writes later erased. Global operations still see the complete buffer.
@@ -1036,7 +1076,12 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
       if (++operationCount > 20000) fail(path, 'project exceeds 20,000 drawing operations');
       if (refused.has(index)) continue;
       const p = `${path}[${index}]`;
+      const outer = drawing, kind = ops[index]?.op, before = work;
+      drawing = { kind, path: p, before };
       try { drawOp(ops[index], p, index+1); } catch (error) { note(error, p); }
+      drawing = outer;
+      const cost = costs.get(kind);
+      if (cost) { cost.pixels += work - before; cost.count++; } else costs.set(kind, { pixels: work - before, count: 1 });
     }
     bands?.finish();
     function drawOp(op, p, id) {
@@ -1049,13 +1094,15 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
         grid: ['x', 'y', 'rows', ...transform, 'remap', 'ground'],
         stamp: ['x', 'y', 'symbol', ...transform, 'remap', 'ground', 'turn'], replace: ['from', 'to'],
         text: ['x', 'y', 'text', 'color', 'align', 'spacing', 'lineHeight', ...transform, 'ground'],
+        panel: ['x', 'y', 'symbol', 'w', 'h', 'slice', ...transform, 'remap', 'ground'],
         copy: ['x', 'y', 'from', 'symbol', 'sx', 'sy', 'w', 'h', ...transform, 'remap', 'ground'],
         autotile: ['x', 'y', 'symbol', 'mask', 'mode', 'remap', 'ground'],
         box: ['x', 'y', 'w', 'd', 'h', 'top', 'left', 'right', 'edge', 'ground'],
         tilemap: ['x', 'y', 'tile', 'rows', 'legend', 'outside', 'empty', 'classes', 'seed', 'layout'],
         outline: ['color', 'diagonal', 'position', 'width', 'directions'],
         dither: ['x', 'y', 'w', 'h', 'color', 'erase', 'density', 'direction', 'pattern', 'offset', 'seed', 'scale', 'over'],
-        shade: ['x', 'y', 'w', 'h', 'steps', 'shape', 'density', 'direction', 'pattern', 'offset', 'seed', 'scale', 'over'],
+        shade: ['x', 'y', 'w', 'h', 'points', 'steps', 'onto', 'below', 'shape', 'density', 'direction', 'pattern', 'offset', 'seed', 'scale', 'over'],
+        reflect: ['x', 'y', 'w', 'h', 'line', 'own', 'color', 'reach', 'strength', 'wave', 'gap', 'smear', 'streaks', 'phase', 'seed', 'over', 'skip'],
         rewrite: ['x', 'y', 'w', 'h', 'rules', 'empty', 'steps', 'chance', 'limit', 'seed', 'rotate', 'mirror']
       };
       if (typeof op.op !== 'string' || !own(fields, op.op)) fail(`${p}.op`, typeof op.op === 'string' ? unknownName('operation', op.op, Object.keys(fields), OP_ALIASES) : `unknown operation ${JSON.stringify(op.op)}; operations: ${Object.keys(fields).join(', ')}`);
@@ -1120,8 +1167,8 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
       // The canvas-anchored threshold field shared by dither and shade: a region from x/y (to the canvas edge unless w/h
       // say otherwise), a density or [from, to] ramp along a direction, and a pattern. The returned function visits
       // every pixel of the region, optionally limited by `inside(i, j, w, h)`, whose threshold is below the density.
-      const densityField = (fallback, inside = null) => {
-        const w = integer(op.w ?? Math.max(1, width - x), `${p}.w`, 1, boxWidth), h = integer(op.h ?? Math.max(1, height - y), `${p}.h`, 1, boxHeight);
+      const densityField = (fallback, inside = null, region = null) => {
+        const [left, top, w, h] = region ?? [x, y, integer(op.w ?? Math.max(1, width - x), `${p}.w`, 1, boxWidth), integer(op.h ?? Math.max(1, height - y), `${p}.h`, 1, boxHeight)];
         const ramp = Array.isArray(op.density);
         if (ramp && op.density.length !== 2) fail(`${p}.density`, 'expected a number from 0 to 1, or [from, to]');
         const [from, to] = ramp ? op.density : [op.density ?? fallback, op.density ?? fallback];
@@ -1142,7 +1189,7 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
             let s = 0;
             if (direction === 'radial') { const u = (i + 0.5) / w * 2 - 1, v = (j + 0.5) / h * 2 - 1; s = Math.min(1, Math.sqrt(u * u + v * v)); }
             else s = direction === 'down' ? (j + 0.5) / h : direction === 'up' ? 1 - (j + 0.5) / h : direction === 'right' ? (i + 0.5) / w : 1 - (i + 0.5) / w;
-            const px = x + i, py = y + j;
+            const px = left + i, py = top + j;
             if (!(threshold(px, py) < from + (to - from) * s)) continue;
             if (px < 0 || py < 0 || px >= width || py >= height) { clip(p); continue; }
             visit(px, py);
@@ -1150,7 +1197,7 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
         };
       };
       // `over`: only pixels whose exact current colour is listed.
-      const overSet = () => op.over === undefined ? null : new Set((typeof op.over === 'string' ? [op.over] : list(op.over, `${p}.over`, 64)).map((value, i) => pixelId(color(value, typeof op.over === 'string' ? `${p}.over` : `${p}.over[${i}]`), 0)));
+      const overSet = (key = 'over') => op[key] === undefined ? null : new Set((typeof op[key] === 'string' ? [op[key]] : list(op[key], `${p}.${key}`, 64)).map((value, i) => pixelId(color(value, typeof op[key] === 'string' ? `${p}.${key}` : `${p}.${key}[${i}]`), 0)));
       // One autotile tile at left/top: the four quarters that a neighbour mask selects from a template symbol two tiles
       // wide and three tall (see autotile.js). Blob masks are reduced (a diagonal counts only with both of its sides); a
       // corner tile's quarters are the inner quarters of the four cells it sits between.
@@ -1268,6 +1315,23 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
           }
         }
         drawCells(grid.width, grid.height, (gx, gy) => sample(grid.rows[gy][gx]));
+      } else if (op.op === 'panel') {
+        // A symbol laid at any size, as a 9-slice: its corners stay as they are drawn, and what lies between the margins
+        // repeats from the left and from the top, so a pattern in the middle keeps its pixels and is never stretched.
+        const grid = symbols[name(op.symbol, `${p}.symbol`)];
+        if (!grid) fail(`${p}.symbol`, `unknown symbol ${JSON.stringify(op.symbol)}`);
+        const slice = op.slice;
+        if (!Number.isInteger(slice) && !(Array.isArray(slice) && slice.length === 4)) fail(`${p}.slice`, 'expected the margin that keeps its corners, or [top, right, bottom, left]');
+        const [top, right, bottom, left] = Array.isArray(slice) ? slice.map((side, i) => integer(side, `${p}.slice[${i}]`, 0, 512)) : Array(4).fill(integer(slice, `${p}.slice`, 0, 512));
+        const along = (side, whole, before, after) => {
+          const middle = whole - before - after, across = side === 'w';
+          if (middle < 1) fail(`${p}.slice`, `the margins take ${before + after} ${across ? 'columns' : 'rows'} of a symbol ${whole} ${across ? 'wide' : 'tall'}; leave at least one between them to repeat`);
+          const size = integer(op[side] ?? whole, `${p}.${side}`, 1, 4096);
+          if (size < before + after) fail(`${p}.${side}`, `the corners alone are ${before + after} ${across ? 'wide' : 'tall'}; make it at least that`);
+          return [size, i => i < before ? i : i >= size - after ? i - size + whole : before + (i - before) % middle];
+        };
+        const [w, column] = along('w', grid.width, left, right), [h, row] = along('h', grid.height, top, bottom), sample = paletteSampler();
+        drawCells(w, h, (gx, gy) => sample(grid.rows[row(gy)][column(gx)]));
       } else if (op.op === 'text') {
         // Text in the built-in font. x is the block's left edge, its centre or its right edge, by `align`; y is the
         // top of the first line's capitals, and the accents of capitals in that line reach two rows above it.
@@ -1446,18 +1510,88 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
         // so a shadow or a pool of light keeps the palette whatever it falls on. Colours on no ramp stay as they are. The
         // density field gives a dithered edge; shape "ellipse" keeps to the ellipse inside the region.
         if (!ramps.length) fail(p, 'shade moves colours along the recipe\'s ramps; declare ramps, lists of palette keys from dark to light');
-        const steps = integer(op.steps ?? -1, `${p}.steps`, -8, 8);
-        if (!steps) fail(`${p}.steps`, 'expected a nonzero number of steps: negative darkens, positive lightens');
+        const lit = op.onto === undefined ? undefined : ramps.find(keys => keys.includes(op.onto));
+        if (op.onto !== undefined && !lit) fail(`${p}.onto`, 'expected a palette key on one of the ramps: the colour of the light, with darker and lighter tones of it beside it');
+        const steps = integer(op.steps ?? (lit ? 0 : -1), `${p}.steps`, -8, 8);
+        if (!steps && !lit) fail(`${p}.steps`, 'expected a nonzero number of steps: negative darkens, positive lightens');
+        const below = boolean(op.below ?? false, `${p}.below`);
+        if (below && !beneath) fail(`${p}.below`, 'below reads the layers under this one, so it goes in a layer\'s ops; frame ops see their own drawing without it');
         const shape = op.shape ?? 'rect';
-        if (!['rect', 'ellipse'].includes(shape)) fail(`${p}.shape`, 'expected rect or ellipse');
-        const ellipse = (i, j, w, h) => ((i + .5 - w / 2) / (w / 2)) ** 2 + ((j + .5 - h / 2) / (h / 2)) ** 2 <= 1;
-        const shift = rampShifter(activePalette, ramps), field = densityField(1, shape === 'ellipse' ? ellipse : null), over = overSet();
+        if (!['rect', 'ellipse'].includes(shape)) fail(`${p}.shape`, 'expected rect or ellipse, or points for any other outline');
+        let inside = shape === 'ellipse' ? (i, j, w, h) => ((i + .5 - w / 2) / (w / 2)) ** 2 + ((j + .5 - h / 2) / (h / 2)) ** 2 <= 1 : null, region = null;
+        if (op.points !== undefined) {
+          for (const key of ['w', 'h', 'shape']) if (op[key] !== undefined) fail(`${p}.${key}`, 'points give the region itself');
+          // Corners need not be whole numbers.
+          const whole = at => Array.isArray(at) ? at.map(n => Number.isFinite(n) ? Math.round(n) : n) : at;
+          const corners = polygonPoints({ ...op, points: Array.isArray(op.points) ? op.points.map(whole) : op.points }, p), xs = corners.map(at => at[0]), ys = corners.map(at => at[1]);
+          const left = Math.min(...xs), top = Math.min(...ys), w = Math.max(...xs) - left + 1, h = Math.max(...ys) - top + 1;
+          if (w > boxWidth || h > boxHeight) fail(`${p}.points`, `expected a region of at most ${boxWidth} by ${boxHeight} pixels`);
+          const cells = new Uint8Array(w * h);
+          polygonSpans(corners, true, spend, (row, first, last) => { for (let px = Math.max(first, left); px <= Math.min(last, left + w - 1); px++) cells[(row - top) * w + px - left] = 1; });
+          inside = (i, j) => cells[j * w + i];
+          region = [x + left, y + top, w, h];
+        }
+        const shift = lit ? rampOnto(activePalette, lit) : rampShifter(activePalette, ramps), field = densityField(1, inside, region), over = overSet();
         field((px, py) => {
-          const at = (py * width + px) * 4, id = pixelId(data, at);
+          const at = (py * width + px) * 4;
+          let from = data, i = at;
+          if (below && !data[at + 3]) {
+            const bx = px + beneath.lx, by = py + beneath.ly;
+            if (bx < 0 || by < 0 || bx >= width || by >= height) return;
+            from = beneath.data; i = (by * width + bx) * 4;
+          }
+          const id = pixelId(from, i);
           if (!id || (over && !over.has(id))) return;
           const next = shift(id, steps);
-          if (next) { data.set(next, at); origins.set(at / 4, false); }
+          if (next) { if (from !== data) touch(px, py); data.set(next, at); origins.set(at / 4, false); }
         });
+      } else if (op.op === 'reflect') {
+        // Mirrors what stands above the waterline into the water below it (see reflect.js). In a layer it also sees the
+        // layers under this one, so the water, what stands by it and its reflection can be three layers; `own` keeps to
+        // this layer's drawing, for one thing that floats.
+        const slanted = op.line !== undefined;
+        if (slanted === (op.y !== undefined)) fail(p, 'reflect needs its waterline: y, or line for one that slants');
+        const line = slanted ? list(op.line, `${p}.line`, 64).map((value, i) => point(value, `${p}.line[${i}]`)) : [[0, integer(op.y, `${p}.y`, 1, height - 1)]];
+        if (slanted) {
+          if (line.length < 2) fail(`${p}.line`, 'expected 2 to 64 points from left to right');
+          line.forEach(([lx, ly], i) => {
+            if (ly < 1 || ly > height - 1 || lx < 0 || lx > width - 1) fail(`${p}.line[${i}]`, `expected a point on the canvas, its y from 1 to ${height - 1}`);
+            if (i && lx <= line[i - 1][0]) fail(`${p}.line[${i}]`, 'the points run from left to right, each x greater than the last');
+          });
+          for (const key of ['x', 'w']) if (op[key] !== undefined) fail(`${p}.${key}`, 'line gives the columns itself, from its first point to its last');
+        }
+        const rx = slanted ? line[0][0] : integer(op.x ?? 0, `${p}.x`, 0, width - 1), rw = slanted ? line.at(-1)[0] - rx + 1 : integer(op.w ?? width - rx, `${p}.w`, 1, width - rx);
+        // The waterline's row at each column, and the highest and lowest of them.
+        const shore = Int32Array.from({ length: rw }, (_, i) => {
+          const k = line.findIndex(each => each[0] >= rx + i);
+          if (!slanted || k < 1) return line[0][1];
+          const [ax, ay] = line[k - 1], [bx, by] = line[k];
+          return Math.round(ay + (by - ay) * (rx + i - ax) / (bx - ax));
+        });
+        const high = shore.reduce((a, b) => Math.min(a, b)), low = shore.reduce((a, b) => Math.max(a, b));
+        const rh = integer(op.h ?? height - high, `${p}.h`, 1, height - high), own = boolean(op.own ?? false, `${p}.own`);
+        const water = color(op.color, `${p}.color`), over = overSet(), skip = overSet('skip');
+        const reach = integer(op.reach ?? Math.min(low, rh * 2), `${p}.reach`, 1, low), candidates = Object.keys(activePalette).map(key => color(key, p)).filter(c => c[3] === 255);
+        const seen = (px, py, through = true) => {
+          const at = (py * width + px) * 4;
+          if (data[at + 3] || !beneath || !through) return [data, at];
+          const bx = px + beneath.lx, by = py + beneath.ly;
+          return bx < 0 || by < 0 || bx >= width || by >= height ? [data, at] : [beneath.data, (by * width + bx) * 4];
+        };
+        const wet = boolean(op.streaks ?? false, `${p}.streaks`), smear = integer(op.smear ?? (wet ? Math.min(32, Math.round(reach / 6)) : 0), `${p}.smear`, 0, 32);
+        spend(rw * rh * (smear ? 6 * smear + 5 : 2));
+        // On a slant a column may be read after the one beside it was painted, so what is painted waits for the end.
+        const strokes = [];
+        (wet ? streaks : reflection)({ w: rw, h: rh, reach, smear, water, candidates: candidates.length ? candidates : [water], spend, seed: integer(op.seed ?? 0, `${p}.seed`, 0, 2147483647), phase: number(op.phase ?? 0, `${p}.phase`, 0, 1),
+          strength: number(op.strength ?? 0.35, `${p}.strength`, 0, 1), wave: number(op.wave ?? 2, `${p}.wave`, 0, 16), gap: number(op.gap ?? 0.3, `${p}.gap`, 0, 1),
+          read: (i, up) => {
+            const px = Math.max(0, Math.min(width - 1, rx + i)), py = shore[Math.max(0, Math.min(rw - 1, i))] - 1 - up;
+            if (py < 0) return null;
+            const [from, at] = seen(px, py, !own);
+            return from[at + 3] < 128 || skip?.has(pixelId(from, at)) ? null : from.subarray(at, at + 4);
+          }
+        }, (i, j, c, from = i) => { const py = shore[Math.max(0, Math.min(rw - 1, from))] + j; if (py >= shore[i] && py < height && (!over || over.has(pixelId(...seen(rx + i, py))))) strokes.push(rx + i, py, c); });
+        for (let k = 0; k < strokes.length; k += 3) put(strokes[k], strokes[k + 1], strokes[k + 2]);
       } else if (op.op === 'rewrite') {
         // Markov-style rules: small palette grids matched against exact RGBA and replaced in place (see craft.js).
         const rx = integer(op.x ?? 0, `${p}.x`, 0, width - 1), ry = integer(op.y ?? 0, `${p}.y`, 0, height - 1);
@@ -1673,7 +1807,7 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
       const cel = texture(image, width, bounds, tx, ty, opacity);
       let placed;
       if (!filtered && spec.stableMotion && !noted.length && !layer.palette && !frame.palette && !layer.sort &&
-          !instance && !clipped && !dx && !dy && first && ['polygon','line'].includes(first.op)) {
+          !instance && !clipped && !dx && !dy && first && ['polygon','line'].includes(first.op) && !raw.ops.some(o => o?.op === 'reflect' || o?.below === true)) {
         if (key) {
           const ref = references.get(key);
           if (!ref) references.set(key, {ops: raw.ops, cel:finish?.original ?? cel});
@@ -1752,7 +1886,7 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
       }
       let filtered = false, finishDisplay, shifted;
       const bounds = [width, height, -1, -1], beforeClip = clippedSamples;
-      drawOps(pixels, layer.ops ?? [], `${lp}.ops`, layerOrigins, bounds, layer.sort === 'ground', instance);
+      drawOps(pixels, layer.ops ?? [], `${lp}.ops`, layerOrigins, bounds, layer.sort === 'ground', instance, { data, lx: Math.round(lx), ly: Math.round(ly) });
       activePalette = framePalette;
       if (visible && opacity > 0 && bounds[2] >= 0) {
         const area = (bounds[2] - bounds[0] + 1) * (bounds[3] - bounds[1] + 1);
@@ -1927,7 +2061,16 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
   const sheet = checked(() => readSheet(spec, frames, width, height));
   if (noted.length) throw together();
   if (checkGrids) return;
-  const warnings = [], clipping = [...clipped].map(([path, pixels]) => ({ path, pixels }));
+  // What a whole picture (every pixel of it opaque: a scene, a backdrop) or a frame that no animation plays (a layer kept
+  // to copy from) loses past its canvas was cut on purpose; what a sprite loses in a frame that plays was not.
+  const played = new Set(plays ? Object.values(animations).flatMap(item => item.frames) : []), pictures = new Map();
+  const picture = path => {
+    const n = /^project\.frames\[(\d+)\]/.exec(path)?.[1];
+    if (n === undefined || !frames[n]) return false;
+    if (!pictures.has(n)) pictures.set(n, played.size > 0 && !played.has(Number(n)) || frames[n].data.every((value, i) => i % 4 !== 3 || value === 255));
+    return pictures.get(n);
+  };
+  const warnings = [], clipping = [...clipped].map(([path, pixels]) => ({ path, pixels })), slips = clipping.filter(({ path }) => !picture(path));
   if (visibility.length) warnings.push(visibilityWarning(visibility));
   if (physics) warnings.push(...physics.warnings);
   // An outline surrounds what its own buffer holds: a frame's ops and each of its layers are buffers apart, so an
@@ -1942,7 +2085,7 @@ function renderFrames(spec, options, visit, checkGrids = false, Origins = BlendO
     const [frameName, from] = idlePalettes[0], more = idlePalettes.length > 1 ? ` (and ${idlePalettes.length - 1} more frame${idlePalettes.length > 2 ? 's' : ''})` : '';
     warnings.push(`Frame "${frameName}"${more} sets a palette but draws nothing of its own, so the palette changes nothing${from ? `: it continues "${from}" in that frame's exact colours` : ''}. A frame palette recolours the frame's own drawing: stamp the symbol again in this frame${from ? `, or copy from "${from}" with remap` : ''}.`);
   }
-  if (clipping.length) warnings.push(`Some drawing falls outside the canvas and is clipped: ${clipping[0].path} (${clipping[0].pixels} px)${clipping.length > 1 ? ` and ${clipping.length - 1} more location${clipping.length > 2 ? 's' : ''}` : ''}.`);
+  if (slips.length) warnings.push(`Some drawing falls outside the canvas and is clipped: ${slips[0].path} (${slips[0].pixels} px)${slips.length > 1 ? ` and ${slips.length - 1} more location${slips.length > 2 ? 's' : ''}` : ''}.`);
   return {
     name: projectName, width, height, frames, animations, palette, ramps,
     ...(headings && { headings }),

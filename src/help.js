@@ -13,7 +13,7 @@ export const HELP_TOPICS = {
 export const TOPICS = [...Object.keys(HELP_TOPICS), 'presets', 'preset'];
 // A topic that is none, with the topics. A shell's command name (`help inspect`) also says where the command's options
 // are, which a cold run looked for in the topics and found only a call later in `inspect --help`.
-export const unknownTopic = (topic, commands = []) => `Unknown help topic "${topic}"; topics: quickstart, ${TOPICS.join(', ')}${commands.includes(topic) ? `; for a command's options run pixelbolt ${topic} --help` : ''}`;
+export const unknownTopic = (topic, commands = []) => `Unknown help topic "${topic}"; topics: quickstart, ${TOPICS.join(', ')}${commands.includes(topic) ? `; for a command's options run pixelbolt ${topic} --help` : `; to look for a word in the craft notes run pixelbolt help craft "${topic}"`}`;
 // Words an agent reaches for that are a topic under another name, or one part of a topic: [topic, its part]. They
 // are taken wherever a topic is and are not listed among the topics, so the listing stays short. (Agents drawing
 // ground tiles from another project read terrain.js for the fills, where `help terrain` answered "unknown topic".)
@@ -50,25 +50,60 @@ const ASK = {
   mcp: topic => `call pixel_help with topic "${topic}" and name set to its heading`,
   cli: topic => `run pixelbolt help ${topic} "<heading>" (the start of a heading is enough)`
 };
+// What people ask to have drawn, by the words they ask with: the part of the craft notes that says how, the presets to
+// start from and, where a shipped still is the nearest finished picture, that still (presets.js names it in a search).
+// A search of the guides opens with it. Agents searched the guide for "icon", "portrait", "bird" and "boss" and got an
+// error or a paragraph on something else, where the advice was in the craft notes under a name they did not know.
+export const SUBJECTS = [
+  { words: 'portrait, face, bust, expression, emotion, mood, visual novel, dialogue portrait', section: 'Drawing by hand' },
+  { words: 'isometric building, isometric house, isometric, city builder', section: 'Isometric', presets: ['iso-cottage', 'iso-tower'] },
+  { words: 'building, house, shop, cottage, hut, tower, workshop, castle', section: 'Drawing by hand', presets: ['iso-cottage', 'iso-tower'] },
+  { words: 'icon, item, inventory, food, ingredient, weapon, prop, tool, spell icon, skill icon, ability icon', section: 'Drawing by hand', still: 'tiny-dungeon' },
+  { words: 'logo, title, title screen, lettering', section: 'Drawing by hand' },
+  { words: 'sea, ocean, wave, sky, cloud, landscape, backdrop, background, scenery, skyline, city, sunset, lake, water reflection', section: 'Drawing by hand' },
+  { words: 'overworld, village, town, cliff, top-down map, top-down house, top-down building, interior, room, furniture, kitchen, bedroom, shop interior', section: 'Tiles and scenes', still: 'tiny-dungeon' },
+  { words: 'effect on a character, blow up, blows up, blowing up, cast a spell, spell in a scene, staged, crumble, crumbling, disintegrate, turn to dust, vanish', section: 'Effects' },
+  { words: 'crop, crops, farm, growth, sprout', section: 'Drawing by hand' },
+  { words: 'tree, plant, bush, foliage', section: 'Drawing by hand', presets: ['iso-pine'] },
+  { words: 'vehicle, car, truck, ship, boat, train, racing car, race car, spaceship', section: 'Drawing by hand', presets: ['copper-rally'] },
+  { words: 'character, person, people, villager, enemy, enemies, npc, walk cycle', section: 'Characters', presets: ['hero', 'knight'] },
+  { words: 'boss, bosses, monster, creature, dragon, serpent, dinosaur, golem, spider, crab, beetle, scorpion, ant', section: 'Characters' },
+  { words: 'rider, riding, mounted, horseback, cavalry, mount, archer, bow, bowman, crossbow, aiming', section: 'Characters', presets: ['hero'] },
+  { words: 'animal, quadruped, horse, dog, cat, wolf, bear', section: 'Characters', presets: ['fox'] },
+  { words: 'bird, bat, insect, butterfly, butterflies, wing, wings, feather, feathers', section: 'Characters' },
+  { words: 'cutscene, close-up, turning head, fish, shark, eel, whale, dolphin, swim, swimming, sea creature', section: 'Organic motion' },
+  { words: 'top-down, four-way, four direction, four-direction', section: 'Drawing by hand', presets: ['four-way-knight', 'iso-villager'] },
+  { words: 'ui, interface, button, menu, hud, panel, health bar, dialogue box, inventory panel', section: 'Drawing by hand', still: 'rpg-interface' },
+  { words: 'four-colour, four-color, 4-colour, 4-color, four colours, four colors, limited palette, handheld, game boy, gameboy, monster battle, battle, battle scene', section: 'Drawing by hand', still: 'rpg-interface' },
+  { words: '1-bit, one-bit, 1bit, monochrome, black and white, two colours, two colors, 16x16, 16×16, 8x8, small sprite, tiny, chibi, roguelike, dungeon, dungeon crawler', section: 'Drawing by hand', still: 'tiny-dungeon' }
+].map(({ words, section, still, presets = [] }) => ({ words: words.split(', '), section, still, presets: still ? [still, ...presets] : presets }));
+// Whether a word is one of a subject's, in either number.
+export const isSubject = (subject, word) => subject.words.some(each => word === each || word === `${each}s`);
+const subjectOf = name => SUBJECTS.find(subject => isSubject(subject, name.trim().toLowerCase()));
+const subjectLine = ({ section, presets }, name, via) => {
+  const list = presets.map(preset => `"${preset}"`).join(', ').replace(/, ([^,]*)$/, ' or $1');
+  // Drawings made in an agent's own code were preferred in blind comparisons to ones drawn as recipes, so that comes first.
+  return `> To draw this (${name.trim()}) where you can run a script, draw it in your own code and pack the frames: ${via === 'mcp' ? 'call pixel_help with topic "craft" and name "Drawing freely"' : 'run pixelbolt help craft "Drawing freely"'}. As a recipe, ${via === 'mcp' ? `call pixel_help with topic "craft" and name "${section}"` : `run pixelbolt help craft "${section}"`}${list ? `, and start from the preset ${list} where one is near` : ''}.`;
+};
 // The size past which a section with parts lists them, what a search returns at most, and the length past which a
 // line gives only its sentences that mention the word.
 const PART_BYTES = 12288, FOUND_BYTES = 6144, LONG_LINE = 900;
 const kilobytes = lines => `${Math.ceil(Buffer.byteLength(lines.join('\n')) / 1024)} KB`;
 
 // The paragraphs of a document that mention a word, each cut to what mentions it: a table to its matching rows, a
-// list to its matching items, a long line to its matching sentences. Those with the word as a name (`text`, "text")
-// come first, then the rest, as far as FOUND_BYTES go; `more` counts what was left out, by section.
+// list to its matching items, a long line to its matching sentences (an item headed by the word stays whole). The one that explains it (a line, item or row that
+// opens with it) comes first; then those with the word as a name (`text`, "text"), then the rest, as far as FOUND_BYTES go; `more` counts what was left out, by section.
 function mentions(lines, sections, word) {
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), has = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i'), named = new RegExp(`[\`"]${escaped}(?![A-Za-z0-9])|(?<![A-Za-z0-9])${escaped}[\`"]`, 'i');
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), has = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i'), named = new RegExp(`[\`"]${escaped}(?![A-Za-z0-9])|(?<![A-Za-z0-9])${escaped}[\`"]`, 'i'), opens = new RegExp(`^(?:- |\\| )?(?:\`${escaped}\`|\\*\\*${escaped}\\b)`, 'im');
   const cut = block => {
     if (block[0].startsWith('```')) return block.join('\n').length <= LONG_LINE * 2 ? block : block.filter((line, index) => index === 0 || index === block.length - 1 || has.test(line));
     const table = block.length > 2 && block.every(line => line.startsWith('|'));
-    return block.filter((line, index) => (table && index < 2) || has.test(line)).map(line => (line.length <= LONG_LINE ? line : line.split(/(?<=[.)]) (?=[A-Z`])/).filter(sentence => has.test(sentence)).join(' … ')));
+    return block.filter((line, index) => (table && index < 2) || has.test(line)).map(line => (line.length <= LONG_LINE || has.test(/^- \*\*(.*?)\*\*/.exec(line)?.[1] ?? '') ? line : line.split(/(?<=[.)]) (?=[A-Z`])/).filter(sentence => has.test(sentence)).join(' … ')));
   };
   const found = [];
   [{ heading: '', index: 0, end: sections[0]?.index ?? lines.length }, ...sections].forEach(section => {
     let block = [], fenced = false;
-    const flush = () => { if (block.length && has.test(block.join('\n'))) found.push({ heading: section.heading, text: cut(block).join('\n'), named: named.test(block.join('\n')) }); block = []; };
+    const flush = () => { if (block.length && has.test(block.join('\n'))) found.push({ heading: section.heading, text: cut(block).join('\n'), named: named.test(block.join('\n')), opens: opens.test(block.join('\n')) }); block = []; };
     for (const line of lines.slice(section.index + 1, section.end)) {
       if (line.startsWith('```')) { if (!fenced) flush(); fenced = !fenced; block.push(line); if (!fenced) flush(); }
       else if (!fenced && (line.trim() === '' || line.startsWith('#'))) flush();
@@ -76,12 +111,13 @@ function mentions(lines, sections, word) {
     }
     flush();
   });
-  const order = [...found.filter(item => item.named), ...found.filter(item => !item.named)], kept = new Set();
+  const order = [...found.filter(item => item.opens), ...found.filter(item => !item.opens && item.named), ...found.filter(item => !item.opens && !item.named)], kept = new Set();
   let bytes = 0;
   for (const item of order) { bytes += Buffer.byteLength(item.text); if (kept.size && bytes > FOUND_BYTES) break; kept.add(item); }
   const more = new Map();
   for (const item of found) if (!kept.has(item)) more.set(item.heading || 'the opening', (more.get(item.heading || 'the opening') ?? 0) + 1);
-  return { found: found.filter(item => kept.has(item)), more };
+  const shown = found.filter(item => kept.has(item));
+  return { found: [...shown.filter(item => item.opens), ...shown.filter(item => !item.opens)], more };
 }
 
 export function helpDocument(topic, text, name, via = 'mcp') {
@@ -104,7 +140,12 @@ export function helpDocument(topic, text, name, via = 'mcp') {
   if (whole && !wanted) return text;
   // The heading that is the name, else the first that starts with it: a section's before a part's.
   const pick = items => items.find(item => item.heading.toLowerCase() === wanted) ?? items.find(item => item.heading.toLowerCase().startsWith(wanted));
-  const section = wanted ? pick(sections) : undefined;
+  // A word that starts no heading and stands in just one is that section: "layers" is "Frames and layers".
+  const inside = () => {
+    const word = new RegExp(`(?<![a-z0-9])${wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`), holds = item => word.test(item.heading.toLowerCase());
+    return sections.some(item => pick(item.parts)) || sections.filter(holds).length !== 1 ? undefined : sections.find(holds);
+  };
+  const section = wanted ? pick(sections) ?? inside() : undefined;
   if (section) {
     const first = section.parts[0]?.index;
     if (whole || first === undefined || Buffer.byteLength(lines.slice(section.index, section.end).join('\n')) <= PART_BYTES) return page(lines.slice(section.index, section.end));
@@ -217,7 +258,13 @@ export async function helpText(topic, name, via = 'mcp') {
   const file = topic === undefined ? QUICK_START : HELP_TOPICS[topic], text = await readFile(new URL(file, import.meta.url), 'utf8');
   if (topic === undefined) return quickStart(text, via);
   if (SECTIONED.has(topic)) {
-    try { return helpDocument(topic, text.replace(/\r\n/g, '\n'), name, via); } catch (error) {
+    const subject = typeof name === 'string' ? subjectOf(name) : undefined;
+    try {
+      const reply = helpDocument(topic, text.replace(/\r\n/g, '\n'), name, via);
+      // A heading of that name is what was asked for; a search is opened by where the subject is.
+      return subject && reply.includes(`\n> No section of ${topic} starts with `) ? reply.replace('\n> No section', () => `\n${subjectLine(subject, name, via)}\n>\n> No section`) : reply;
+    } catch (error) {
+      if (subject && error instanceof PixelError && error.message.includes('no paragraph that mentions it')) return `${text.split(/\r?\n/)[0]}\n\n${subjectLine(subject, name, via)}\n`;
       // A word one document never uses may be in another (the guide is about recipes, the workflow about sources and
       // their fields): the reply names the documents that have it, with the call that reads the first.
       if (!(error instanceof PixelError) || !error.message.includes('no paragraph that mentions it')) throw error;

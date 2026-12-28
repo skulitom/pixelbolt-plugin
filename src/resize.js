@@ -39,7 +39,7 @@ function start(drawn, size) {
 
 // Operations that only place something: they move with the canvas. The rest read the whole canvas (an outline, a
 // flood fill, a dither's pattern), so the same operation on another canvas would draw something else.
-const PLACED = new Set(['pixel', 'rect', 'ellipse', 'line', 'polygon', 'clear', 'grid', 'stamp', 'text', 'copy', 'autotile', 'box', 'tilemap', 'replace']);
+const PLACED = new Set(['pixel', 'rect', 'ellipse', 'line', 'polygon', 'clear', 'grid', 'stamp', 'panel', 'text', 'copy', 'autotile', 'box', 'tilemap', 'replace']);
 
 // What a move puts partly off the canvas keeps only its part on it, and what it puts wholly off is left out: a
 // plain grid keeps those rows and columns, a plain stamp becomes a copy of that rectangle of its symbol, a pixel

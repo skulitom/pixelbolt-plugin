@@ -1,7 +1,11 @@
 // Optional event ledger for numbered frames. The held image and the
 // advancing event clock have independent cursors. All ticks are integers.
+// A frame reads the clip at frameTime, as the plan does, so a cue goes out
+// on the frame that first shows its pose. One due a fraction of a millisecond
+// after its frame starts is on time: its lateness is zero, never negative.
 import { createHash } from 'node:crypto';
 import { fail } from './core.js';
+import { frameTime, frameAt, endsOnFrame } from './frame-rate.js';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const gcd = (a,b) => { while (b) [a,b] = [b,a%b]; return a; };
@@ -22,8 +26,8 @@ export function bakeEvents(plan, durations, { fps, loop = true, loops = 1, secon
     fail(path,'inconsistent plan or unsafe integer clock');
   const reached = (laps-1)*durations.length + starts.filter(t => t < end - (laps-1)*pass).length;
   const selected = poses.map((position,k) => {
-    const at = Math.floor(k/step)*step*unit;
-    return Math.min(laps-1, Math.floor(at/span))*durations.length + position;
+    const at = frameTime(Math.floor(k/step)*step, fps);
+    return Math.min(laps-1, Math.floor(at/pass))*durations.length + position;
   });
   const shown = new Set(selected), omitted = [];
   for (let i=0;i<reached;i++) if (!shown.has(i)) omitted.push(i);
@@ -36,20 +40,20 @@ export function bakeEvents(plan, durations, { fps, loop = true, loops = 1, secon
   for (let lap=0;lap<laps;lap++) for (const { ms, index, ...cue } of ordered) {
     const at = lap*pass + ms;
     if (at >= end) continue;
-    const sample = Math.ceil(at*n/unit), visual = Math.ceil(sample/step)*step;
+    const sample = frameAt(at, fps), visual = Math.ceil(sample/step)*step;
     const occurrence = lap*durations.length + (cue.position ?? findStart(starts, ms));
     const pulse = { ...cue, id: lap + '/' + index, at, occurrence };
     if (sample >= count) terminal.push(pulse);
     else {
-      const next = visual < count ? visual : null;
-      events.push({ ...pulse, sample, late: sample*unit-at*n, lateMs: (sample*unit-at*n)/n,
-        visual: next, visible: next !== null && (cue.end === undefined ? selected[next] === occurrence : visual*unit < (lap*pass+cue.end)*n) });
+      const next = visual < count ? visual : null, late = Math.max(0, sample*unit-at*n);
+      events.push({ ...pulse, sample, late, lateMs: late/n,
+        visual: next, visible: next !== null && (cue.end === undefined ? selected[next] === occurrence : frameTime(visual, fps) < lap*pass+cue.end) });
     }
   }
-  const fit = unit*step/gcd(span,unit*step);
+  const fit = endsOnFrame(pass, fps) && frameAt(pass, fps)%step === 0 ? 1 : unit*step/gcd(span,unit*step);
   return { version:1, rate:[n,d], step, count, passMs:pass, spanMs:end,
-    exact: target%unit === 0, closes: output%span === 0 && count%step === 0,
-    requestedCycles: output === target, loopsThatFit: fit <= 1000 && fit*span/unit <= 18000 ? fit : null,
+    exact: target%unit === 0, closes: frameTime(count, fps)%pass === 0 && count%step === 0,
+    requestedCycles: frameTime(count, fps) === pass*loops, loopsThatFit: fit <= 1000 && fit*span/unit <= 18000 ? fit : null,
     ...(names && { names }), durations, occurrences:selected, omitted, events, terminal };
 }
 

@@ -1,11 +1,29 @@
 // Browser-compatible GIF89a export for sharing an animation where APNG or CSS scaling is not an option. Colours are
 // exact: nothing is quantized or dithered, so a frame that needs more than 256 colours is refused rather than
 // approximated. GIF has no partial transparency and times frames in 10 ms steps; both conversions are reported.
-import { PixelError, optionColor, stillsHaveNoAnimation, largestScale, displayPixels, hasDrawing, displayScale } from './core.js';
+import { PixelError, optionColor, stillsHaveNoAnimation, largestScale, displayPixels, displayScale } from './raster.js';
+import { hasDrawing } from './detail.js';
 
 const MAX_PIXELS = 67108864;
 // Integer arithmetic only, so table sizes never depend on an engine's logarithm.
 const bitsFor = count => { let bits = 1; while (1 << bits < count) bits++; return bits; };
+
+// One little-endian bit writer for every code width. Keep the partial byte local
+// to this compressed stream, including across a dictionary clear.
+function emit(target, code, size) {
+  target.buffer |= code << target.bits;
+  target.bits += size;
+  while (target.bits >= 8) {
+    if (target.length === target.bytes.length) {
+      const grown = new Uint8Array(target.bytes.length * 2);
+      grown.set(target.bytes);
+      target.bytes = grown;
+    }
+    target.bytes[target.length++] = target.buffer & 255;
+    target.buffer >>>= 8;
+    target.bits -= 8;
+  }
+}
 
 // Variable-width LZW as GIF defines it. `slots` maps (prefix code, next index) to a code; entries carry a generation
 // so that a dictionary reset costs nothing.
@@ -16,31 +34,25 @@ function compress(indices, minimum, state) {
   const capacity = Math.min(4096, end + 1 + indices.length) * clear;
   if (state.slots.length < capacity) state.slots = new Uint32Array(capacity);
   const slots = state.slots;
-  let bytes = new Uint8Array(Math.max(256, indices.length >> 1)), length = 0, size = minimum + 1, next = end + 1, buffer = 0, bits = 0;
-  const emit = code => {
-    buffer |= code << bits; bits += size;
-    while (bits >= 8) {
-      if (length === bytes.length) { const grown = new Uint8Array(bytes.length * 2); grown.set(bytes); bytes = grown; }
-      bytes[length++] = buffer & 255; buffer >>>= 8; bits -= 8;
-    }
-  };
-  state.generation++; emit(clear);
+  const target = { bytes: new Uint8Array(Math.max(256, indices.length >> 1)), length: 0, buffer: 0, bits: 0 };
+  let size = minimum + 1, next = end + 1;
+  state.generation++; emit(target, clear, size);
   let prefix = indices[0];
   for (let i = 1; i < indices.length; i++) {
     const index = indices[i], key = prefix << minimum | index, slot = slots[key];
     if (slot >>> 12 === state.generation) { prefix = slot & 4095; continue; }
-    emit(prefix);
-    if (next === 4096) { emit(clear); state.generation++; size = minimum + 1; next = end + 1; }
+    emit(target, prefix, size);
+    if (next === 4096) { emit(target, clear, size); state.generation++; size = minimum + 1; next = end + 1; }
     else { if (next >= 1 << size) size++; slots[key] = state.generation << 12 | next++; }
     prefix = index;
   }
-  emit(prefix);
+  emit(target, prefix, size);
   // A decoder adds one more entry on reading that last code, and widens its codes if the table just filled, before it
   // reads the end code. A decoder that doesn't widen still reads the same value from the wider code.
   if (next === 1 << size && size < 12) size++;
-  emit(end);
-  if (bits) { size = 8 - bits; emit(0); }
-  return bytes.subarray(0, length);
+  emit(target, end, size);
+  if (target.bits) emit(target, 0, 8 - target.bits);
+  return target.bytes.subarray(0, target.length);
 }
 
 // A GIF's `background` option read as [r, g, b, 255], or null for none (omitted or "transparent"): a hex colour, or a
@@ -183,10 +195,10 @@ function writeFrames(indexed, width, height, { loops, scale = 1 }, all, shared, 
       if (!wholeRows) {
         for (let y = top; y <= bottom; y++) {
           const row = (y - top) * scale * w;
-          for (let x = left, i = y * width + left, at = row; x <= right; x++, i++, at += scale) {
+          for (let x = left, i = y * width + left, at = row; x <= right; x++, i++) {
             const value = keeping && !changed[i] ? keep : lookup[indices[i]];
-            if (scale === 1) out[at] = value;
-            else out.fill(value, at, at + scale);
+            // Write a short run directly, then duplicate the finished row below.
+            for (let dx = 0; dx < scale; dx++) out[at++] = value;
           }
           for (let copy = 1; copy < scale; copy++) out.copyWithin(row + copy * w, row, row + w);
         }

@@ -284,7 +284,7 @@ export async function createSceneBundle(source, options = {}) {
     spec?.frames?.some(f => f.ops?.[0]?.turn || f.layers?.some(l => l.ops?.[0]?.turn));
   const materials = source.lighting?.normals !== undefined || Object.values(source.assets).some(a => (a.recipe ?? a).materials !== undefined);
   if (materials || Object.values(source.assets).some(a => needsRenderer(a.recipe ?? a) || needsRenderer(a.normal) || needsRenderer(a.emissive))) {
-    for (const file of ['core.js', 'recipe.js', 'craft.js', 'ink.js', 'reflect.js', 'depth.js', 'temporal.js', 'detail.js', 'materials.js', 'finishes.js', 'material-motion.js', 'material-physics.js', 'material-support.js', 'inspect.js', 'font.js', 'autotile.js'])
+    for (const file of ['core.js', 'recipe.js', 'raster.js', 'atlas.js', 'craft.js', 'ink.js', 'reflect.js', 'depth.js', 'temporal.js', 'detail.js', 'materials.js', 'finishes.js', 'material-motion.js', 'material-physics.js', 'material-support.js', 'inspect.js', 'font.js', 'autotile.js'])
       files.set(`player/${file}`, await readFile(new URL(file, import.meta.url)));
   }
   // The archived viewer predates phase offsets and nested attachments.

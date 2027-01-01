@@ -58,9 +58,9 @@ function squashOf(value, path) {
 }
 // drift: [x, y] moved over the window, or 2–8 offsets as keys spread over it, so a layer can travel a curve (an orb
 // that arcs, a flame that wanders) instead of a straight line.
-function driftOf(value, path, most = 8) {
+function driftOf(value, path) {
   if (!Array.isArray(value) || !Array.isArray(value[0])) return { drift: pair(value ?? [0, 0], path, -4096, 4096), driftKeys: null };
-  if (value.length < 2 || value.length > most) fail(path, `expected [x, y], or 2–${most} offsets [x, y] as keys spread over the layer's frames`);
+  if (value.length < 2 || value.length > 8) fail(path, `expected [x, y], or 2–8 offsets [x, y] as keys spread over the layer's frames`);
   const keys = value.map((key, i) => pair(key, `${path}[${i}]`, -4096, 4096));
   return { driftKeys: [keys.map(key => key[0]), keys.map(key => key[1])] };
 }

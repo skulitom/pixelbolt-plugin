@@ -94,25 +94,27 @@ function blendPixel(target, to, source, from, color) {
 // `layoutOnly`: the layout with no pixels (data null), for stackEvery's search. `run`: how many cells one animation
 // takes, which a row then holds whole, or an even part of (eight steps of a walk in rows of 8 or 4, never 3), where
 // that costs no more than two fifths of the scale: with a walk broken across rows, movement can't be read down a column.
-function drawSheet(sources, width, region, { scale, background = null, columns, run = 0, where = 'inspect', room = NO_ROOM, layoutOnly = false }) {
+function drawSheet(sources, width, region, { scale, background = null, columns, run = 0, where = 'inspect', room = NO_ROOM, layoutOnly = false, compact = false }) {
+  // A brief inline preview budgets less enlargement. Keep the same native minimum and the same cells.
+  const target = compact ? 512 : 1024;
   const measure = (c, s) => {
     const rows = Math.ceil(sources.length / c), gap = Math.max(2, s);
     return { columns: c, rows, scale: s, gap, width: c * region.w * s + (c + 1) * gap, height: rows * region.h * s + (rows + 1) * gap };
   };
   const choices = columns ? [columns] : Array.from(sources, (_, i) => i + 1);
   let layout = null;
-  for (let s = scale ?? Math.min(16, Math.max(1, Math.floor(256 / Math.max(region.w, region.h)))); s >= (scale ?? 1) && !layout; s--) {
+  for (let s = scale ?? Math.min(16, Math.max(1, Math.floor(target / 4 / Math.max(region.w, region.h)))); s >= (scale ?? 1) && !layout; s--) {
     for (const c of choices) {
       const m = measure(c, s);
-      if (m.width <= 1024 && m.height <= 1024 && withinSheet(m, room) && (!layout || m.rows < layout.rows || (m.rows === layout.rows && m.width * m.height < layout.width * layout.height))) layout = m;
+      if (m.width <= target && m.height <= target && withinSheet(m, room) && (!layout || m.rows < layout.rows || (m.rows === layout.rows && m.width * m.height < layout.width * layout.height))) layout = m;
     }
   }
   if (run > 1 && !columns && layout && layout.rows > 1 && layout.columns % run && run % layout.columns) {
     let even = null;
     for (let s = layout.scale; s >= Math.max(scale ?? 1, layout.scale * .6) && !even; s--) for (const c of choices) if (c > 1 && (c % run === 0 || run % c === 0)) {
       const m = measure(c, s);
-      // Its gutters may stand past the limit: four cells of 256 make a row.
-      if (m.width - (c + 1) * m.gap <= 1024 && m.height - (m.rows + 1) * m.gap <= 1024 && withinSheet(m, room) && (!even || m.rows < even.rows)) even = m;
+      // The target counts cells alone here. Four 256px cells make a row, or four at 128px on a brief preview.
+      if (m.width - (c + 1) * m.gap <= target && m.height - (m.rows + 1) * m.gap <= target && withinSheet(m, room) && (!even || m.rows < even.rows)) even = m;
     }
     layout = even ?? layout;
   }
@@ -640,7 +642,7 @@ function compositeSelection(frames, indices, stacks, under, width, height, diagn
 // is stackViews' own: the room a sheet stacked beside others is refitted to ({ maxHeight, maxWidth, stack, why }, and
 // `others`, the least each other sheet takes). `measure` is stackEvery's: the sheet laid out with no pixels drawn.
 // `row` is inspectAction's: the cells in a line of a comparison of different animations, each a row at one scale.
-export function inspectProject(project, options = {}, { sheets = 1, share, measure = false, pixelFaults, row = false } = {}) {
+export function inspectProject(project, options = {}, { sheets = 1, share, measure = false, pixelFaults, row = false, compact = false } = {}) {
   object(options, 'inspect', ['frames', 'animation', 'region', 'grid', 'scale', 'background', 'view', 'native', 'diagnostics', 'maxCells', 'columns', 'step', 'offset', 'every', 'guides', 'stack', 'under']);
   // The project as given: stack and under replace `project` with their composites, and a refit starts again from this.
   const source = project, { width, height } = project;
@@ -827,7 +829,7 @@ export function inspectProject(project, options = {}, { sheets = 1, share, measu
   } else {
     const parts = mode === 'parts' ? partColors(project, unique, region) : null;
     const sources = cells.map((i, n) => measure ? null : mode === 'onion' ? onionPixels(project, project.animations[options.animation], positions[n]) : parts ? parts.pixels.get(i) : reviewPixels(frames[i].data, mode));
-    view = { cells: cells.map(i => ({ frame: frames[i].name, duration: frames[i].duration })), region, sheet: drawSheet(sources, width, region, { scale, background, room, run, layoutOnly: measure, ...(row && scale !== undefined && { columns: Math.min(sources.length, row) }), ...inColumns }) };
+    view = { cells: cells.map(i => ({ frame: frames[i].name, duration: frames[i].duration })), region, sheet: drawSheet(sources, width, region, { scale, background, room, run, compact, layoutOnly: measure, ...(row && scale !== undefined && { columns: Math.min(sources.length, row) }), ...inColumns }) };
     if (guides && !measure) {
       // Over every cell of the enlarged sheet; the native sheet keeps its exact pixels.
       const { sheet } = view, w = region.w * sheet.scale, h = region.h * sheet.scale;

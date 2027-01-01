@@ -1,7 +1,7 @@
 // Exact video frame rates and recipe timing on a video grid. Keep numerator and denominator as
 // integers until a value is rounded for display. Validation, sequence export, event files, cue grids and scenes all
 // read a clip at frameTime, so they give one account of which pose a video frame shows.
-import { fail } from './core.js';
+import { fail } from './raster.js';
 
 const NTSC = { '23.976': [24000, 1001], '23.98': [24000, 1001], '29.97': [30000, 1001], '59.94': [60000, 1001], '119.88': [120000, 1001] };
 const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };

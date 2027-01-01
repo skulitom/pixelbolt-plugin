@@ -563,7 +563,7 @@ export function expandMotions(input, compileRest, probeJoints) {
       return !locomotion || quad || swapDepth || legs.length !== 2 || Math.abs(leg.hip[0] - other.hip[0]) * 2 > stride ? leg.x : Math.round((leg.x + other.x) / 2);
     });
     // Where a walking or running foot is aimed in frame i: planted, travelling back under the hip, or lifted.
-    const step = (leg, j, i) => {
+    const step = (j, i) => {
       const k = phase(j, i), front = centre[j] + direction * travel / 2;
       if (k < stance) return { x: front - speed * k * duration / 1000, y: rig.ground, planted: true };
       // The lifted foot lags behind the hip, then reaches forward to land: it leaves the ground behind the body
@@ -582,7 +582,7 @@ export function expandMotions(input, compileRest, probeJoints) {
     const [first, second] = quad ? [2, 3] : [0, 1];
     if (locomotion) {
       const turns = Array.from({ length: count }, (_, i) => Math.round(i * 360 / count));
-      const ahead = turns.map((_, i) => direction * (step(legs[first], first, i).x - step(legs[second], second, i).x));
+      const ahead = turns.map((_, i) => direction * (step(first, i).x - step(second, i).x));
       const c = ahead.reduce((sum, v, i) => sum + v * cosDeg(turns[i]), 0), s = ahead.reduce((sum, v, i) => sum + v * sinDeg(turns[i]), 0), size = Math.sqrt(c * c + s * s);
       if (size > 1e-9) legCycle = [c / size, s / size];
     }
@@ -644,7 +644,7 @@ export function expandMotions(input, compileRest, probeJoints) {
       if (template === 'hurt' && quad) { pitchBody(parts, i ? 0 : recoil * .4, i ? 0 : -recoil * .4); bodySquash = i ? 1 : hurtSquash; }
       else if (template === 'hurt') { setAngle(torso, restAngle(rig.body) + (i ? 0 : recoil)); bodySquash = i ? 1 : hurtSquash; }
       // One slow cycle, each thing a little behind what carries it: hips, then trunk and head, upper arms, forearms.
-      const late = (lag, by = dip) => Math.round(by * (1 - cosDeg(angle - lag)) / 2);
+      const late = lag => Math.round(dip * (1 - cosDeg(angle - lag)) / 2);
       if (beat) {
         dy = beat.dip ?? 0;
         for (const [part, by] of Object.entries(beat.turn ?? {})) setAngle(parts.get(part), restAngle(part) + by);
@@ -682,7 +682,7 @@ export function expandMotions(input, compileRest, probeJoints) {
         delete last.angle; delete last.rotate;
         let x = leg.x, y = rig.ground, planted = true;
         if (locomotion) {
-          ({ x, y, planted } = step(leg, j, i));
+          ({ x, y, planted } = step(j, i));
           // The heel strikes with the toe up, and the toe trails down as the foot leaves the ground.
           const k = phase(j, i), deeper = roll(parts, j, direction, k === 0 ? 'toe' : k === stance ? 'heel' : null);
           if (!planted) y = Math.min(y, rig.ground - deeper);
@@ -789,7 +789,7 @@ export function expandMotions(input, compileRest, probeJoints) {
     if (tails) followTails(tails, motionPoses, { playback: act.length ? timed : playback, loop, duration, speed, template, follow, swing: { by: swing, beats: quad && template === 'run' ? 1 : 2 }, lowered, probeParts });
     if (locomotion || template === 'jump') for (const pose of motionPoses) attachHands(pose, direction);
     if (template === 'idle' && !quad && !grounded && (standing ??= plantedThings()).length) plant(motionPoses, count);
-    if (template === 'walk' && !quad && !swapDepth && legs.length === 2 && (standing ??= plantedThings()).length) walkSticks(motionPoses, direction, (j, i) => { const { x, y } = step(legs[j], j, i); return { by: x - centre[j], up: rig.ground - y }; });
+    if (template === 'walk' && !quad && !swapDepth && legs.length === 2 && (standing ??= plantedThings()).length) walkSticks(motionPoses, direction, (j, i) => { const { x, y } = step(j, i); return { by: x - centre[j], up: rig.ground - y }; });
     // Last, since a carried shield that sinks a pixel would have attachHands bend the other arm out from behind it.
     if (template === 'walk' && (carrying ??= carriers()).length) giveArms(motionPoses, direction);
     if (Object.hasOwn(animations, name)) fail(`${path}`, 'the generated animation name is already authored; choose another motion name');

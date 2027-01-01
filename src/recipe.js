@@ -1,11 +1,26 @@
 // Browser-compatible, deterministic recipe validation, rasterization, guide overlays and atlas packing.
 // No I/O and no dependencies. Shared primitives here are imported by src/inspect.js and re-exported by src/core.js.
+// Drawing scripts can use the shared raster and atlas primitives without loading the recipe or its material simulation.
+import {
+  PixelError, fail, own, isObject, integer, name, parseColor, optionColor, blend, polygonSpans, sampledLine,
+  CANVAS_SIDE, FRAME_PIXELS, STILL_SIDE, FRAME_AREA, POSE_SIDE, grouped, frameFits, FRAME_LIMIT,
+  frameAreaProblem, frameTotalProblem, sheetColumns, PNG_PIXELS, largestScale,
+  stillsHaveNoAnimation, displayScale, displayPixels, scalePixels
+} from './raster.js';
+export {
+  PixelError, fail, own, isObject, integer, name as portableName, parseColor, optionColor, blend,
+  CANVAS_SIDE, FRAME_PIXELS, STILL_SIDE, FRAME_AREA, POSE_SIDE, grouped, frameFits, FRAME_LIMIT,
+  frameAreaProblem, frameTotalProblem, sheetColumns, PNG_PIXELS, largestScale,
+  stillsHaveNoAnimation, displayScale, displayPixels, scalePixels
+};
+import { atlasForExport, sheetFits } from './atlas.js';
+export { buildAtlas, frameTag } from './atlas.js';
 import { reflection, streaks } from './reflect.js';
 import { patternProblem, ditherThreshold, traceLine, paintLine, pixelId, colorOf, idsOf, ruleVariants, rewriteIds, ease } from './craft.js';
 import { AUTOTILE_MODES, tilePieces, templatePiece, expandTilemap, isoLayout, autotileFrames } from './autotile.js';
 import { layoutText } from './font.js';
 import { motionPlan, paintBands, sampleMotion, settlePaint } from './temporal.js';
-import { DISPLAY_SCALE, drawDetail, hasDrawing, rememberDrawing, localGrid, rigidMotion, texture, turnTexture } from './detail.js';
+import { DISPLAY_SCALE, hasDrawing, rememberDrawing, localGrid, rigidMotion, texture, turnTexture } from './detail.js';
 export { DISPLAY_SCALE, hasDrawing };
 import { FINISHES, STATES, shadeObject, finishTexture, paletteLock, stateAmount, erode, fracture, crackPaint } from './finishes.js';
 import { physicsProbe } from './material-physics.js';
@@ -14,13 +29,9 @@ import { materialClocks, contactProbe, makeRoom, respond } from './material-moti
 import { retainedMaterials, surfaceSettings, surfacePatch, throughSurface, paintNormals } from './materials.js';
 import { sampleInk, rimGroups, rimRules } from './ink.js';
 import { layerOrder, depthFrame, captureLayer, measureDepth, visibilityWarning, showDepth } from './depth.js';
-export class PixelError extends Error {
-  constructor(path, message) { super(`${path}: ${message}`); this.name = 'PixelError'; this.path = path; }
-}
 // Largest JSON request accepted by the MCP server and the studio export endpoint. It exceeds the largest single
 // animation frame the format allows (a 512x512 frame of explicit pixel corrections serializes to about 10 MB).
 export const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
-export const fail = (path, message) => { throw new PixelError(path, message); };
 // Several errors as one: the first, naming the others in its message and listing every one in `errors`. `stopped`
 // says checking stopped at the cap of ten. Recipes and compiled sources report broken parts this way.
 export function joinErrors(all, stopped = false) {
@@ -44,8 +55,6 @@ export const errorReply = error => error.errors
   ? { error: `${error.errors.length} errors${error.stopped ? ' (checking stopped at 10, so there may be more)' : ''}: fix every one in errors, then try again`, errors: error.errors.map(each => each.error) }
   : { error: error.message, ...(error.path && { path: error.path }) };
 
-export const own = (obj, key) => Object.hasOwn(obj, key);
-export const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 // Names agents often write for a field or operation the format names differently, offered as "did you mean".
 const FIELD_ALIASES = { width: 'w', height: 'h', x1: 'x', y1: 'y', x0: 'x', y0: 'y', colour: 'color', fill: 'filled', frame: 'from', name: 'symbol', hold: 'duration', delay: 'duration', time: 'duration', ms: 'duration', length: 'duration' };
 const OP_ALIASES = { circle: 'ellipse', oval: 'ellipse', rectangle: 'rect', square: 'rect', point: 'pixel', dot: 'pixel', flood: 'fill', floodfill: 'fill', erase: 'clear', label: 'text', print: 'text', sprite: 'stamp', image: 'grid', recolor: 'replace', recolour: 'replace', border: 'outline' };
@@ -86,11 +95,6 @@ export function object(value, path, keys) {
   if (keys) for (const key of Object.keys(value)) if (!keys.includes(key)) fail(`${path}.${key}`, unknownName('field', key, keys));
   return value;
 }
-export function integer(value, path, min = -4096, max = 4096) {
-  if (value === undefined) fail(path, `missing; expected an integer from ${min} to ${max}`);
-  if (!Number.isInteger(value) || value < min || value > max) fail(path, `expected an integer from ${min} to ${max}`);
-  return value;
-}
 export function boolean(value, path) { if (typeof value !== 'boolean') fail(path, 'expected a boolean'); return value; }
 function number(value, path, min, max) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) fail(path, `expected a number from ${min} to ${max}`);
@@ -100,12 +104,6 @@ export function list(value, path, max = 2048) {
   if (!Array.isArray(value) || value.length > max) fail(path, `expected an array with at most ${max} items`);
   return value;
 }
-export function name(value, path) {
-  if (typeof value !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(value)) fail(path, 'use 1–64 letters, digits, underscores or hyphens, starting with a letter');
-  if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(value)) fail(path, 'reserved filename; choose a portable name');
-  return value;
-}
-export { name as portableName };
 export function point(value, path) {
   if (!Array.isArray(value) || value.length !== 2) fail(path, 'expected [x, y]');
   return [integer(value[0], `${path}[0]`), integer(value[1], `${path}[1]`)];
@@ -187,25 +185,6 @@ export function paletteOverride(value, palette, path, rule) {
   }
   return overrides;
 }
-export function parseColor(value, palette = {}, path = 'color') {
-  if (typeof value !== 'string') fail(path, 'expected a palette name or hex color');
-  if (own(palette, value)) value = palette[value];
-  if (value === 'transparent') return [0, 0, 0, 0];
-  if (typeof value !== 'string' || !/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) fail(path, `unknown color ${JSON.stringify(value)}; use a palette name or #RGB, #RGBA, #RRGGBB, #RRGGBBAA`);
-  const hex = parseInt(value.slice(1), 16);
-  // A short channel repeats its nibble. Both forms return fresh straight RGBA bytes.
-  if (value.length === 4) return [(hex >>> 8) * 17, (hex >>> 4 & 15) * 17, (hex & 15) * 17, 255];
-  if (value.length === 5) return [(hex >>> 12) * 17, (hex >>> 8 & 15) * 17, (hex >>> 4 & 15) * 17, (hex & 15) * 17];
-  if (value.length === 7) return [hex >>> 16, hex >>> 8 & 255, hex & 255, 255];
-  return [hex >>> 24, hex >>> 16 & 255, hex >>> 8 & 255, hex & 255];
-}
-
-// A colour given as an option, not written in a document. A shell reads # as a comment, so the six or eight hex digits
-// of a colour may come without it, where they are no palette name.
-export function optionColor(value, palette = {}, path = 'color') {
-  return parseColor(typeof value === 'string' && /^(?:[\da-f]{6}|[\da-f]{8})$/i.test(value) && !own(palette, value) ? `#${value}` : value, palette, path);
-}
-
 // Moves an exact colour (a pixel id) along the ramp that lists it, clamped at the ramp's ends: shift(id, -1) is one
 // step darker. Ramps are lists of palette keys; a colour shared by keys in two ramps follows the first. Returns null
 // for colours on no ramp.
@@ -243,14 +222,6 @@ export function fillColor(data, color) {
   data.set(color, 0);
   for (let filled = 4; filled < data.length; filled *= 2) data.copyWithin(filled, 0, Math.min(filled, data.length - filled));
   return data;
-}
-export function blend(data, i, color, opacity = 1) {
-  const a = color[3] / 255 * opacity;
-  if (a === 0) return;
-  if (a === 1) { data.set(color, i); return; }
-  const old = data[i + 3] / 255, out = a + old * (1 - a);
-  for (let c = 0; c < 3; c++) data[i + c] = Math.round((color[c] * a + data[i + c] * old * (1 - a)) / out);
-  data[i + 3] = Math.round(out * 255);
 }
 // Final-pixel provenance for palette inspection. Allocate a byte per pixel only after the
 // first mix. Exact writes clear it, even when they write the very same RGBA as a previous mix.
@@ -299,52 +270,9 @@ export function readRows(rows, path, palette, side = CANVAS_SIDE) {
   }
   return { rows, width, height: rows.length };
 }
-const round6 = value => Math.round(value * 1e6) / 1e6;
 
-// Canvas sizes. A recipe with several frames (an animation) is at most CANVAS_SIDE pixels a side and FRAME_PIXELS a
-// frame (320×180, 480×270, 640×360, 512×512 and 1024×256 fit), the same as a scene's view. A recipe with a single
-// frame (a still: a backdrop, mural or wallpaper drawn at one pixel per screen pixel) may be up to 4096 a side. Every
-// recipe's frames share FRAME_AREA pixels in all, which keeps a still and the studio, the playground, the MCP server
-// and the atlas within bounds: 16 frames of 512×512, 72 of 320×180.
-export const CANVAS_SIDE = 1024, FRAME_PIXELS = 262144, STILL_SIDE = 4096, FRAME_AREA = 4194304;
-// Pose sources (describeStampRecipe, authoring.js) keep 256 a side: a rig's per-frame cost is not budgeted.
-export const POSE_SIDE = 256;
 // The most cells one grid or symbol holds: a whole animation frame.
 const ROW_CELLS = FRAME_PIXELS;
-export const grouped = value => String(value).replace(/\B(?=(\d{3})+$)/g, ',');
-// Whether width × height is an animation frame: at most CANVAS_SIDE a side and FRAME_PIXELS in all. A compiled effect,
-// an imported frame, a resized canvas and a scene asset are held to it too, and say so with frameAreaProblem.
-export const frameFits = (width, height) => width <= CANVAS_SIDE && height <= CANVAS_SIDE && width * height <= FRAME_PIXELS;
-// The per-frame limit in words, without examples (check.js leads its size fixes with it).
-export const FRAME_LIMIT = `an animation frame is at most ${CANVAS_SIDE} pixels a side and ${grouped(FRAME_PIXELS)} in all`;
-// Screen sizes named as examples, those the limit holds.
-const FRAME_EXAMPLES = [[320, 180], [480, 270], [640, 360], [512, 512]].filter(([w, h]) => frameFits(w, h)).map(([w, h]) => `${w}×${h}`);
-// What the per-frame limit says of a width × height frame past it (its area, or else a side), with sizes that fit; null
-// when it fits. One wording for every recipe, source and asset held to an animation frame.
-export function frameAreaProblem(width, height) {
-  if (frameFits(width, height)) return null;
-  const past = width * height > FRAME_PIXELS ? `is ${grouped(width * height)} pixels` : `is past ${CANVAS_SIDE} pixels a side`;
-  return `a ${width}×${height} frame ${past}; ${FRAME_LIMIT} (${FRAME_EXAMPLES.slice(0, -1).join(', ')} and ${FRAME_EXAMPLES.at(-1)} fit)`;
-}
-// What the total says when `count` frames of width × height pass FRAME_AREA, with how many of that size fit; null
-// when they fit. One wording for every recipe and source that makes frames.
-export function frameTotalProblem(count, width, height) {
-  if (width * height * count <= FRAME_AREA) return null;
-  const fit = Math.floor(FRAME_AREA / (width * height));
-  return `${count} frames of ${width}×${height} are ${grouped(width * height * count)} pixels; a recipe's frames hold at most ${grouped(FRAME_AREA)} in all, so ${fit ? `${fit} frame${fit === 1 ? '' : 's'} of ${width}×${height} fit` : `not one frame of ${width}×${height} fits`}: use fewer frames or a smaller canvas`;
-}
-// The sheet's columns when the recipe gives none: up to 8, and as many frames as keep the sheet within 4096 pixels
-// wide at scale 1 (one column at least).
-export const sheetColumns = (frames, width) => Math.min(frames, 8, Math.max(1, Math.floor(4096 / width)));
-// The largest image one PNG holds (png.js), so each scaled frame of an export fits it.
-export const PNG_PIXELS = 16777216;
-// The largest whole scale below `scale` at which `pixels` (their count at scale 1) stay within `limit`, or 0 when not
-// even scale 1 does: what a budget refusal names.
-export function largestScale(pixels, limit, scale) {
-  let k = scale - 1;
-  while (k >= 1 && pixels * k * k > limit) k--;
-  return k;
-}
 // What may stand in a layer with sort "ground", and what works on an area instead.
 const STANDING = new Set(['pixel', 'rect', 'ellipse', 'line', 'polygon', 'grid', 'stamp', 'panel', 'text', 'copy', 'autotile', 'box']);
 const AREA = new Set(['clear', 'fill', 'replace', 'tilemap', 'outline', 'dither', 'shade', 'reflect', 'rewrite']);
@@ -418,103 +346,6 @@ export function inlineSharedPalette(document, { palette, ramps = null }) {
   const { $ref, ...local } = document.palette;
   const inherit = ramps && (document.format === undefined || document.format === 'pixelforge-poses') && document.ramps === undefined;
   return { ...document, palette: { ...palette, ...local }, ...(inherit && { ramps }) };
-}
-
-// Trace a continuous segment through pixel centres. Only the endpoints must land
-// on their snapped positions. Between them sample the original slope, constrained
-// to a connected one-pixel staircase. Consume rows once, from the top down.
-function sampledEdge(x, y, endX, endY) {
-  if (y > endY) { [x,endX] = [endX,x]; [y,endY] = [endY,y]; }
-  const top = Math.round(y), bottom = Math.round(endY);
-  const first = Math.round(x), last = Math.round(endX), step = Math.sign(last - first);
-  const dx = Math.abs(last - first), dy = bottom - top;
-  if (!dy) return { top, bottom, span: () => [Math.min(first,last),Math.max(first,last)] };
-  if (dy > dx) return { top, bottom, span(row) {
-    const at = Math.round(x + (row-y) * (endX-x) / (endY-y));
-    const col = Math.max(first-(row-top), last-(bottom-row), Math.min(at, first+(row-top), last+(bottom-row)));
-    return [col,col];
-  }};
-  let k = 0;
-  return { top, bottom, span(row) {
-    const start = first + step*k;
-    while (k < dx) {
-      const at = Math.round(y + (first+step*(k+1)-x) * (endY-y) / (endX-x));
-      if (Math.max(bottom-(dx-k-1), Math.min(at,top+k+1,bottom)) > row) break;
-      k++;
-    }
-    const end = first + step*k;
-    k++;
-    return [Math.min(start,end),Math.max(start,end)];
-  }};
-}
-
-function sampledLine([start,end], visit) {
-  const trace = sampledEdge(...start,...end);
-  for (let row = trace.top; row <= trace.bottom; row++) {
-    const [left,right] = trace.span(row);
-    for (let col = left; col <= right; col++) visit(col,row);
-  }
-}
-
-// Emit disjoint inclusive spans, so translucent edges and shared vertices paint each pixel once.
-// Vertices and the traced boundary sit on pixel centres, so the interior must be sampled on the
-// same grid: crossings are taken on the row itself (each side counts from its upper end up to,
-// not including, its lower end) and pair up even-odd, and an interior span holds the centres
-// strictly between a pair. Sampled anywhere else, the fill shifts against the outline: half a row
-// lower left a pinhole inside every right edge sloping down-left and a stray pixel outside every
-// left edge sloping that way. Every boundary pixel lies within half a pixel of its crossing, so
-// the boundary and interior meet with no gap. Trace each boundary from its upper endpoint so a
-// Bresenham tie selects the same pixel when the vertex order is reversed.
-export function polygonSpans(points, filled, spend, visit, prepareRow) {
-  const ys = points.map(([, y]) => Math.round(y)), top = Math.min(...ys), bottom = Math.max(...ys);
-  const sides = points.map(([x, y], i) => {
-    let [endX, endY] = points[(i + 1) % points.length];
-    if (y > endY || (y === endY && x > endX)) { [x, endX] = [endX, x]; [y, endY] = [endY, y]; }
-    if (![x,y,endX,endY].every(Number.isInteger)) {
-      spend(Math.abs(Math.round(endX)-Math.round(x)) + 1);
-      return { x, y, endX, endY, trace: sampledEdge(x,y,endX,endY) };
-    }
-    return { x, y, endX, endY, dx: Math.abs(endX - x), dy: endY - y, step: Math.sign(endX - x) };
-  });
-  spend((bottom - top + 1) * sides.length);
-  for (let row = top; row <= bottom; row++) {
-    const edges = [], crossings = [];
-    for (const { x, y, endX, endY, dx, dy, step, trace } of sides) {
-      if (trace) {
-        if (row >= trace.top && row <= trace.bottom) edges.push(trace.span(row));
-        if (filled && row >= y && row < endY) crossings.push(x + (row-y) * (endX-x) / (endY-y));
-        continue;
-      }
-      if (row < y || row > endY) continue;
-      if (!dy) { edges.push([x, endX]); continue; }
-      const k = row - y;
-      if (filled && row < endY) crossings.push(x + step * dx * k / dy);
-      // A steep line visits one column on this row. For a shallow line, collect all
-      // major-axis steps whose rounded minor-axis coordinate is k (the line op's ties).
-      if (dy >= dx) {
-        const px = x + step * Math.round(k * dx / dy);
-        edges.push([px, px]);
-      } else {
-        const a = x + step * Math.max(0, Math.ceil((k - .5) * dx / dy));
-        const b = x + step * Math.min(dx, Math.ceil((k + .5) * dx / dy) - 1);
-        edges.push([Math.min(a, b), Math.max(a, b)]);
-      }
-    }
-    crossings.sort((a, b) => a - b);
-    prepareRow?.(row, sides, crossings);
-    for (let i = 0; i < crossings.length; i += 2) {
-      const left = Math.floor(crossings[i]) + 1, right = Math.ceil(crossings[i + 1]) - 1;
-      if (left <= right) edges.push([left, right]);
-    }
-    edges.sort((a, b) => a[0] - b[0]);
-    let [left, right] = edges[0];
-    for (let i = 1; i < edges.length; i++) {
-      const [lo, hi] = edges[i];
-      if (lo > right + 1) { visit(row, left, right); left = lo; }
-      right = Math.max(right, hi);
-    }
-    visit(row, left, right);
-  }
 }
 
 // Probe a small square around the pixel centre. Use half-open crossings as
@@ -2221,12 +2052,6 @@ export function describeStampRecipe(spec) {
 // (neither stills nor the field left out, which plays every frame in order).
 export const isStills = spec => isObject(spec?.animations) && !Object.keys(spec.animations).length;
 export const namesAnimations = spec => isObject(spec?.animations) && Object.keys(spec.animations).length > 0;
-// What a GIF, video frames or a check say of stills: there is no animation to play, and how to make one.
-export const stillsHaveNoAnimation = (what, tiles = false) => {
-  const kind = tiles ? 'tiles (a tile set whose recipe names no animations)' : 'stills ("animations": {} in the recipe)';
-  const hint = 'list the frames to play under "animations", such as { "loop": { "frames": ["a", "b"] } }';
-  return `the frames are ${kind}, so there is no animation to ${what}: ${hint}${tiles ? '' : ', or remove the field to play every frame in order'}`;
-};
 // The implicit flipbook of the tiles in a terrain set has no playback. Trimming removes the grid needed to export
 // a Godot or Tiled resource, but the tiles are still individual frames unless the recipe names an animation.
 export function stillTileSet(spec, project) {
@@ -2243,13 +2068,9 @@ export function stillTileSet(spec, project) {
 // Whether an export of the recipe plays nothing: stills, or a still tile set. Either has only the flipbook of every
 // frame, which no export animates.
 export const exportsStill = (spec, project) => project.stills === true || stillTileSet(spec, project);
-// The atlas metadata an export writes: for one that plays nothing (exportsStill), the frames alone, with no
-// `animations` or `meta.frameTags`. Every exported atlas goes through here (createBundle's, the playground's), so a
-// still atlas is the same wherever it is downloaded.
+// Stills and static tiles omit the implicit flipbook, as do direct sheets of stills.
 export function exportAtlas(spec, project, metadata) {
-  if (!exportsStill(spec, project)) return metadata;
-  const { animations, meta: { frameTags, ...meta }, ...rest } = metadata;
-  return { ...rest, meta };
+  return atlasForExport(metadata, exportsStill(spec, project));
 }
 
 function readAnimations(spec, frames) {
@@ -2328,33 +2149,6 @@ export function readSheet(spec, frames, width, height, boxes = null) {
   return { columns, padding, scale, width: sheetWidth, height: sheetHeight, ...(layout && { trim: true, layout: layout.cells }) };
 }
 
-// The atlas and each frame (every frame is also exported on its own) must each fit one PNG at the sheet's scale. When
-// they do not, the refusal is at project.sheet.scale and names the largest scale at which both fit; fewer columns only
-// where the last row leaves empty cells and a narrower grid fits, and what to change when even scale 1 does not fit.
-// `size` is the atlas at the sheet's scale; `trimmedAt(k)` packs a trimmed atlas at scale k (a grid needs no packing).
-function sheetFits({ count, width, height, columns, padding, scale, trim }, size, trimmedAt = null) {
-  const frameFits = k => width * height * k * k <= PNG_PIXELS;
-  const cells = c => c * Math.ceil(count / c) * (width + padding * 2) * (height + padding * 2);
-  const atlasFits = (k, c = columns) => { const packed = trimmedAt?.(k); return (packed ? packed.width * packed.height : cells(c) * k * k) <= PNG_PIXELS; };
-  const frameFirst = !frameFits(scale);
-  if (!frameFirst && size[0] * size[1] <= PNG_PIXELS) return;
-  let fits = scale - 1;
-  while (fits >= 1 && !(frameFits(fits) && atlasFits(fits))) fits--;
-  // The widest grid with fewer cells (and no more columns than frames) that fits at scale k, named at the largest scale
-  // where one fits when that is above `fits`.
-  const narrower = k => { if (trimmedAt || !frameFits(k)) return 0; for (let c = Math.min(columns - 1, count); c >= 1; c--) if (cells(c) < cells(columns) && atlasFits(k, c)) return c; return 0; };
-  let at = scale, columnsFit = 0;
-  while (at > fits && !(columnsFit = narrower(at))) at--;
-  const what = frameFirst
-    ? `a ${width}×${height} frame at scale ${scale} is ${width * scale}×${height * scale}`
-    : `at scale ${scale} ${count === 1 ? 'one' : `the ${count}`}${trim ? ' trimmed' : ''} frame${count === 1 ? '' : 's'} of ${width}×${height} make${count === 1 ? 's' : ''} an atlas of ${size[0]}×${size[1]}`;
-  const columnsAdvice = columnsFit ? `sheet.columns ${columnsFit} at scale ${at}` : '';
-  const advice = fits
-    ? `scale ${fits} is the largest that fits${columnsAdvice ? `, or ${columnsAdvice}` : ''}`
-    : columnsAdvice ? `${columnsAdvice} fits`
-      : `it does not fit even at scale 1: use fewer frames${padding ? ', less padding' : ''} or a smaller size`;
-  fail('project.sheet.scale', `${what}, past the 16,777,216 pixels one PNG holds; ${advice}`);
-}
 // sheetFits' refusal for a render whose call set the columns (CLI --columns, MCP columns), which take the place of the
 // recipe's sheet.columns: its columns advice names that option, since a patch of sheet.columns would change nothing.
 export function columnsOfCall(error, option) {
@@ -2407,35 +2201,6 @@ function packBoxes(boxes, padding, scale, same = () => true) {
   }
   for (const [box, twin] of twins) cells[box.index] = { ...cells[twin.index], sx: box.sx, sy: box.sy };
   return { width: used, height: cursorY + shelf, cells };
-}
-
-// Bound automatic review renders by both the per-image and full playback limits.
-export function displayScale({frames,width,height}, played = frames.length) {
-  if (!frames.some(frame => hasDrawing(frame.data))) return 1;
-  const area = width * height;
-  return Math.max(1, largestScale(area * Math.max(4, frames.length, played), 67108864, DISPLAY_SCALE + 1));
-}
-
-export function displayPixels(data, width, height, scale = DISPLAY_SCALE) {
-  integer(scale,'scale',1,16);
-  if (scale>1 && hasDrawing(data)) return drawDetail(data,width,height,scale,blend) ?? scalePixels(data,width,height,scale);
-  return scalePixels(data,width,height,scale);
-}
-
-export function scalePixels(data, width, height, scale = 1) {
-  integer(scale, 'scale', 1, 16);
-  const result = new Uint8ClampedArray(width * height * scale * scale * 4);
-  if (scale === 1) { result.set(data.length > result.length ? data.subarray(0, result.length) : data); return result; }
-  // Each source row is widened once, byte by byte, and that row copied into the rest of its `scale` rows.
-  const rowBytes = width * scale * 4;
-  for (let y = 0; y < height; y++) {
-    const top = y * scale * rowBytes;
-    for (let x = 0, from = y * width * 4, to = top; x < width; x++, from += 4) for (let r = 0; r < scale; r++, to += 4) {
-      result[to] = data[from]; result[to + 1] = data[from + 1]; result[to + 2] = data[from + 2]; result[to + 3] = data[from + 3];
-    }
-    for (let r = 1; r < scale; r++) result.copyWithin(top + r * rowBytes, top, top + rowBytes);
-  }
-  return result;
 }
 
 // Perspective guides drawn over an enlarged review image, never into art: a horizon row, rays from up to three
@@ -2512,65 +2277,4 @@ export function drawGuides(target, targetWidth, box, scale, region, guides) {
   if (guides.horizon !== undefined) segment(toX(cx0), toY(guides.horizon), toX(cx1), toY(guides.horizon), GUIDE_COLORS.horizon);
 }
 
-// Packs frames into one RGBA sheet. `trim: false` forces the uniform grid even for a trimmed recipe (aligned
-// material passes need identical rectangles). Points and `anchorPx` are exported pixels; `pivot` and `anchor` are
-// both the anchor as a share of the source size (0-1), TexturePacker's convention, which Phaser and PixiJS read as
-// a sprite's origin.
-export function buildAtlas(project, { trim } = {}) {
-  const { width, height, frames, sheet } = project, s = sheet.scale;
-  const trimmed = Boolean(sheet.trim) && trim !== false;
-  const gridWidth = sheet.columns * (width + sheet.padding * 2) * s, gridHeight = Math.ceil(frames.length / sheet.columns) * (height + sheet.padding * 2) * s;
-  const atlasWidth = trimmed ? sheet.width : gridWidth, atlasHeight = trimmed ? sheet.height : gridHeight;
-  // Only a grid asked of a trimmed recipe (trim: false) can pass what readSheet allowed.
-  if (atlasWidth * atlasHeight > PNG_PIXELS) sheetFits({ count: frames.length, width, height, columns: sheet.columns, padding: sheet.padding, scale: s, trim: false }, [atlasWidth, atlasHeight]);
-  const data = new Uint8ClampedArray(atlasWidth * atlasHeight * 4);
-  const entries = Object.create(null);
-  const extras = frame => ({
-    ...(frame.anchor && { pivot: { x: round6(frame.anchor[0] / width), y: round6(frame.anchor[1] / height) }, anchor: { x: round6(frame.anchor[0] / width), y: round6(frame.anchor[1] / height) }, anchorPx: { x: frame.anchor[0] * s, y: frame.anchor[1] * s } }),
-    ...(frame.points && { points: Object.fromEntries(Object.entries(frame.points).map(([key, [x, y]]) => [key, { x: x * s, y: y * s }])) }),
-    ...(frame.tile && { tile: { ...frame.tile, ...(frame.tile.collision && { collision: frame.tile.collision.map(polygon => polygon.map(([x, y]) => ({ x: x * s, y: y * s }))) }) } })
-  });
-  frames.forEach((frame, i) => {
-    // The atlas owns its destination. An already-sized RGBA frame can be read directly.
-    const exact = s === 1 && frame.data instanceof Uint8ClampedArray && frame.data.length === width * height * 4;
-    const pixels = exact ? frame.data : scalePixels(frame.data, width, height, s), rowBytes = width * s * 4;
-    if (trimmed) {
-      const cell = sheet.layout[i], w = cell.w * s, h = cell.h * s;
-      if (!cell.empty) for (let row = 0; row < h; row++) {
-        const from = ((cell.sy * s + row) * width * s + cell.sx * s) * 4;
-        data.set(pixels.subarray(from, from + w * 4), ((cell.y + row) * atlasWidth + cell.x) * 4);
-      }
-      entries[frame.name] = { frame: { x: cell.x, y: cell.y, w, h }, rotated: false, trimmed: true, spriteSourceSize: { x: cell.sx * s, y: cell.sy * s, w, h }, sourceSize: { w: width * s, h: height * s }, duration: frame.duration, ...extras(frame) };
-      return;
-    }
-    const x = ((i % sheet.columns) * (width + sheet.padding * 2) + sheet.padding) * s;
-    const y = (Math.floor(i / sheet.columns) * (height + sheet.padding * 2) + sheet.padding) * s;
-    const w = width * s, h = height * s;
-    for (let row = 0; row < h; row++) data.set(pixels.subarray(row * rowBytes, (row + 1) * rowBytes), ((y + row) * atlasWidth + x) * 4);
-    entries[frame.name] = { frame: { x, y, w, h }, rotated: false, trimmed: false, spriteSourceSize: { x: 0, y: 0, w, h }, sourceSize: { w, h }, duration: frame.duration, ...extras(frame) };
-  });
-  const animations = Object.fromEntries(Object.entries(project.animations).map(([key, a]) => [key, { ...a, frames: a.frames.map(i => frames[i].name) }]));
-  const frameTags = [];
-  for (const [key, a] of Object.entries(project.animations)) {
-    const tag = frameTag(key, a.frames);
-    if (tag) frameTags.push({ ...tag, loop: a.loop });
-  }
-  const meta = { app: 'Pixelbolt', version: '1', image: `${project.name}.png`, format: 'RGBA8888', size: { w: atlasWidth, h: atlasHeight }, scale: String(s), frameTags, ...(project.headings && { headings: project.headings }) };
-  return { data, width: atlasWidth, height: atlasHeight, metadata: { frames: entries, animations, meta } };
-}
-
-// An Aseprite-style tag for an animation that plays one run of frames in recipe order: forward, backward, or forward
-// and back without repeating either end (a ping-pong of a, b, c plays a, b, c, b). `from` and `to` are indices into
-// the atlas's frames, lowest first. Any other sequence (holds, skips, frames from all over) has no from/to range, so
-// it gets no tag: the atlas's `animations` lists every animation in full.
-export function frameTag(name, sequence) {
-  const first = sequence[0], last = sequence.at(-1), runs = (list, step) => list.every((index, i) => i === 0 || index - list[i - 1] === step);
-  if (runs(sequence, 1)) return { name, from: first, to: last, direction: 'forward' };
-  if (runs(sequence, -1)) return { name, from: last, to: first, direction: 'reverse' };
-  if (sequence.length % 2 === 0) {
-    const peak = sequence.length / 2, up = sequence.slice(0, peak + 1), down = sequence.slice(peak + 1);
-    if (runs(up, 1) && down.every((index, i) => index === up[peak - 1 - i])) return { name, from: first, to: up[peak], direction: 'pingpong' };
-  }
-  return null;
-}
 export const toHex = color => '#' + [...color].slice(0, color[3] === 255 ? 3 : 4).map(v => v.toString(16).padStart(2, '0')).join('');

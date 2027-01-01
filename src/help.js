@@ -1,13 +1,18 @@
 // Node-side help topics, shared by MCP pixel_help and `pixelbolt help <topic> [section]`: the quick start, the three
 // guides, the recipe schema, a complete example, then the schema of each source format. The presets topics are built
 // from examples/ when asked (presets.js), so they are listed here but served by the caller.
+// The draw topic and local launchers use the same runnable examples from the craft notes.
+// The launcher has short examples for individual icons and for drawing over an existing clip.
+// Suggest rotation of existing canvas points on the short animation cards.
+// Copy the complete stamp array and its playback hint from the guide.
+// Keep clean runs silent. A shifted crop or a rounded delay must still reach the caller.
 import { readFile } from 'node:fs/promises';
-import { PixelError } from './core.js';
-import { formatJSON } from './export.js';
+import { PixelError } from './raster.js';
+import { formatJSON } from './format-json.js';
 
 export const QUICK_START = '../docs/agent-quick-start.md';
 export const HELP_TOPICS = {
-  guide: '../docs/agent-guide.md', workflow: '../docs/art-workflow.md', craft: '../docs/agent-craft.md', schema: '../schema.json', example: '../examples/forest-spirit.json',
+  guide: '../docs/agent-guide.md', workflow: '../docs/art-workflow.md', craft: '../docs/agent-craft.md', draw: '../docs/agent-craft.md', schema: '../schema.json', example: '../examples/forest-spirit.json',
   stack: '../stack.schema.json', poses: '../poses.schema.json', scenes: '../scene.schema.json', autotile: '../autotile.schema.json', fx: '../fx.schema.json', fluid: '../fluid.schema.json', wave: '../wave.schema.json', crystal: '../crystal.schema.json', powder: '../powder.schema.json', bodies: '../bodies.schema.json', normals: '../normals.schema.json'
 };
 export const TOPICS = [...Object.keys(HELP_TOPICS), 'presets', 'preset'];
@@ -252,11 +257,79 @@ export function quickStart(text, via = 'mcp') {
   return lines.join('\n');
 }
 
+// Save the entire reply as draw.mjs. Source and selectors come from the guide
+// and the fixed menu. Never interpolate a caller's words into executable text.
+function drawingExample(text, name, asArray = false) {
+  const key = name === undefined ? 'sheet' : name.trim().toLowerCase();
+  const examples = {
+    png: '.png', still: '.png', icon: '.png', gif: '.gif', apng: '.apng', walk: 'Footsteps', game: 'Drawing in Node',
+    sheet: '.atlas.json', sprite: '.atlas.json', 'sprite sheet': '.atlas.json', spritesheet: '.atlas.json'
+  };
+  if (!Object.hasOwn(examples, key)) throw new PixelError('name', 'choose png, gif, apng, sheet, walk or game for a Node drawing example');
+  const icon = asArray && key === 'icon';
+  const item = examples[key], file = item.startsWith('.');
+  const match = icon ? 'gem.png' : item;
+  const selected = helpDocument('craft', text, file ? 'Drawing by filename' : item);
+  const ramps = /^Ramps `([^`]+)`/m.exec(helpDocument('craft', text, 'Brushes'))?.[1];
+  const script = [...selected.matchAll(/^```js\n([\s\S]+?)\n```$/gm)].find(([, code]) => !file || code.includes(match + "'"))?.[1];
+  if (!script || !ramps) throw new Error(`Missing drawing example or ramps in the craft notes for ${item}`);
+  if (asArray) {
+    const call = /^import draw from 'pixelbolt\/draw'\nawait draw\(([\s\S]+)\)$/.exec(script);
+    if (!call) throw new Error(`Expected a draw call in the craft notes for ${item}`);
+    const array = 'export default [' + call[1] + ']';
+    if (icon) return [
+      array,
+      '// dot box oval poly eye star line/curve(c,w,...xy)',
+      '// seal(c,fn) fills holes. cut(fn) last. rim(c,fn) mirror(x,fn)',
+      `// ${ramps} +0–6`
+    ].join('\n');
+    return [
+      array,
+      ...(item === '.png'
+        ? ['// dot poly eye orb box(c,x,y,w,h,r=0) rim(c,fn) 2px line/curve(c,w,...xy)']
+        : ['// dot box poly eye orb line/curve(c,w,...xy)',
+          '// once {ms,loop:false} star(c,x,y,r,tips) tween(a,b) rotate(cx,cy,deg)(...xy)']),
+      `// ${ramps} +0–6. Tiles {fit:0}`
+    ].join('\n');
+  }
+  const lines = ['// node draw.mjs'];
+  if (file) {
+    lines.push(script,
+      '// dot box poly line/curve(c,w,...xy) eye/orb(c,x,y,rx,ry)',
+      `// Ramps ${ramps} +0–6. Auto inset. {fit:0} off.`);
+    if (item !== '.png') lines.push('// {ms,loop:false} once. star(c,x,y,r,tips) tween(from,to). Vary poses.');
+  } else {
+    // The longer walk and game examples use the named writers. Their results
+    // need an explicit printNotes in a standalone script.
+    const body = script.replace(/\nconsole\.log\(r\.notes\)$/, '');
+    const call = /^import \{([^}]+)\} from 'pixelbolt\/draw'\n(?:const r=)?(await [\s\S]+)$/.exec(body);
+    if (!call) throw new Error(`Missing drawing call in the craft notes for ${item}`);
+    lines.push(`import {${call[1].trim()},printNotes} from 'pixelbolt/draw'`, `printNotes(${call[2]})`,
+      '// dot(c,x,y) box(c,x,y,w,h) poly(c,...xy) line/curve(c,w,...xy) eye/orb(c,x,y,rx,ry) star(c,x,y,r,tips)',
+      `// Ramps ${ramps}. Add 0–6.`,
+      item === 'Footsteps' ? '// step(x,y,distance,lift,offset,stance) uses turns for offset and stance. Sample each lift.'
+        : '// oval(c,x,y,rx,ry) mirror(x,leftFn) clip(fn) cut(fn)');
+  }
+  return lines.join('\n') + '\n';
+}
+
+// Bake the examples during installation so the offline launcher never has to look
+// for a checkout or resolve the package name. The checkout reads the same source on demand.
+export async function drawingScripts() {
+  const text = (await readFile(new URL(HELP_TOPICS.draw, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+  const examples = Object.fromEntries(['png', 'icon', 'gif', 'apng', 'sheet'].map(key => [key, drawingExample(text, key, true)]));
+  const section = helpDocument('craft', text, 'Drawing over a clip');
+  const stamp = /^```js\n(export default \[[\s\S]+?)\n```$/m.exec(section)?.[1];
+  if (!stamp) throw new Error('Missing stamp example in the craft notes');
+  return { ...examples, stamp };
+}
+
 // A document topic as text: the quick start without a topic, a guide (its opening and sections, one section, or what
 // mentions a word), a schema (its outline, or one part by its path) or the example as written.
 export async function helpText(topic, name, via = 'mcp') {
   const file = topic === undefined ? QUICK_START : HELP_TOPICS[topic], text = await readFile(new URL(file, import.meta.url), 'utf8');
   if (topic === undefined) return quickStart(text, via);
+  if (topic === 'draw') return drawingExample(text.replace(/\r\n/g, '\n'), name);
   if (SECTIONED.has(topic)) {
     const subject = typeof name === 'string' ? subjectOf(name) : undefined;
     try {

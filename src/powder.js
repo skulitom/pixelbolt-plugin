@@ -1856,10 +1856,10 @@ export function createLivePowder(source, options = {}) {
       touch(to);
     }
   };
-  const paintInput = (m, at, fill, replace, temperature) => () => capsule(at.x, at.y, at.x2, at.y2, at.radius, c => {
+  const paintInput = (m, at, fill, replace) => () => capsule(at.x, at.y, at.x2, at.y2, at.radius, c => {
     if (fill < 1 && rand() >= fill * ONE) return;
     if (!replace && mat[c] !== 0) return;
-    place(c, m, temperature);
+    place(c, m);
   });
   // Each input as [what it does, the stroke a recording keeps], read from its fields at `path`.
   const make = {

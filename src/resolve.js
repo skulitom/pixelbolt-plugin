@@ -4,7 +4,9 @@
 // no larger than a request may be. The CLI sets no root and reads a referenced file of any size, as it reads its input.
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { inlineSharedPalette, parseColor, fail, errorAt, isObject, MAX_REQUEST_BYTES } from './core.js';
+// Self-contained sources need no renderer. Load the recipe helpers for linked
+// files or nested scene errors without changing the root and size checks.
+import { parseColor, fail, isObject } from './raster.js';
 
 // Like source compilers, the optional lowering pass belongs to the caller.
 // Resolving a share link needs only inline data, never a drawing engine.
@@ -26,7 +28,10 @@ async function readJSON(file, where, root) {
   try {
     const info = await stat(file);
     if (!info.isFile()) fail(where, `${file} is not a regular file`);
-    if (root !== undefined && info.size > MAX_REQUEST_BYTES) fail(where, `${file} exceeds ${MAX_REQUEST_BYTES} bytes`);
+    if (root !== undefined) {
+      const { MAX_REQUEST_BYTES } = await import('./core.js');
+      if (info.size > MAX_REQUEST_BYTES) fail(where, `${file} exceeds ${MAX_REQUEST_BYTES} bytes`);
+    }
     text = await readFile(file, 'utf8');
   } catch (error) {
     if (error.path === where) throw error;
@@ -62,6 +67,7 @@ async function resolvePalette(document, baseDir, context, where, themes = []) {
   const reference = document.palette.$ref, file = await sharedPalette(reference, baseDir, context, `${where}.palette.$ref`, [document.palette, ...themes]);
   // A recipe or pose source without ramps of its own takes the shared file's; the other sidecar sources compile to
   // recipes without them.
+  const { inlineSharedPalette } = await import('./core.js');
   const resolved = inlineSharedPalette(document, file), inherited = resolved.ramps !== document.ramps;
   // `ramps` are set when the document took the file's; `sharedRamps` are the file's own, for the studio, which draws the
   // recipe as written with the file and so inlines it again after every edit.
@@ -173,7 +179,7 @@ async function resolveScene(scene, baseDir, context) {
       const field = key ? `${where}.${key}` : where;
       const read = key === 'normal' ? loadNormal : key === 'emissive' ? loadRecipe : loadSceneAsset;
       try { return await read(entry, baseDir, context, field, [scene.palette, assetPalette], !key && deferred.has(id)); }
-      catch (error) { throw errorAt(field, error); }
+      catch (error) { throw (await import('./core.js')).errorAt(field, error); }
     };
     if (wrapped) {
       assets[id] = {};

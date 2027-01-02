@@ -1,5 +1,5 @@
 // Build deterministic sprite bundles and write their members together. Every animation reuses its frames' PNG streams.
-import { renderProject, buildAtlas, scalePixels, displayPixels, displayScale, PixelError, isObject, animationFps, namesAnimations, exportsStill, exportAtlas, stillTileSet, largestScale } from './core.js';
+import { renderProject, inspectProject, buildAtlas, scalePixels, displayPixels, displayScale, PixelError, isObject, animationFps, namesAnimations, exportsStill, exportAtlas, stillTileSet, largestScale } from './core.js';
 import { normalProject } from './materials.js';
 import { encodePNG, pngFrameEncoder, animationFromPNGFrames, crc32 } from './png.js';
 import { readFile, readdir, mkdir, access, rmdir, stat, realpath } from 'node:fs/promises';
@@ -13,34 +13,18 @@ import { createHash } from 'node:crypto';
 import { clipTrack } from './clip-track.js';
 import { pixelWidth } from './review-player.js';
 
-const json = value => JSON.stringify(value, null, 2) + '\n';
-// Compact, deterministic JSON for generated recipes: any object or array that fits within `width` columns stays on one
-// line and larger ones open one entry per line, so frames and operations read as single lines. Pixel grids (symbol
-// rows, grid and rule rows, templates, masks) always keep one row per line, so the art stays visible as text. Parses
-// back to the same value as JSON.stringify.
-const GRID_KEYS = new Set(['rows', 'template', 'match', 'replace', 'mask', 'directions']);
-export function formatJSON(value, width = 120) {
-  const entries = object => Object.entries(object).filter(([, v]) => v !== undefined);
-  const inline = v => Array.isArray(v) ? `[${v.map(inline).join(', ')}]`
-    : v !== null && typeof v === 'object' ? (entries(v).length ? `{ ${entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${inline(x)}`).join(', ')} }` : '{}')
-    : JSON.stringify(v);
-  // A grid is an array of several strings under a grid key, or any value of a `symbols` map. `key` is the value's own
-  // key and `parent` its container's key.
-  const hasGrid = (v, key, parent) => {
-    if (v === null || typeof v !== 'object') return false;
-    if (Array.isArray(v)) return ((GRID_KEYS.has(key) || parent === 'symbols') && v.length > 1 && v.every(row => typeof row === 'string')) || v.some(x => hasGrid(x, null, key));
-    return entries(v).some(([k, x]) => hasGrid(x, k, key));
-  };
-  const format = (v, indent, lead, key, parent) => {
-    if (v === null || typeof v !== 'object') return JSON.stringify(v);
-    const flat = inline(v);
-    if (!hasGrid(v, key, parent) && indent.length + lead + flat.length <= width) return flat;
-    const inner = `${indent}  `;
-    if (Array.isArray(v)) return v.length ? `[\n${v.map(x => inner + format(x, inner, 0, null, key)).join(',\n')}\n${indent}]` : '[]';
-    return `{\n${entries(v).map(([k, x]) => { const label = `${JSON.stringify(k)}: `; return inner + label + format(x, inner, label.length, k, key); }).join(',\n')}\n${indent}}`;
-  };
-  return format(value, '', 0, null, null) + '\n';
+// Both pack and render offer the same optional review image, sampled only when necessary.
+// Add it before writeBundle checks for collisions with inputs and prior exports.
+export function addLook(bundle, animation) {
+  if ([...bundle.files.keys()].some(file => file.toLowerCase() === 'look.png')) throw new Error('--look writes look.png, which this export already has (the sprite sheet of a recipe named "look"). Choose another name for the sheet.');
+  const { sheet, sampling } = inspectProject(bundle.project, animation === undefined ? {} : { animation });
+  bundle.files.set('look.png', encodePNG(sheet.data, sheet.width, sheet.height));
+  return { sampling };
 }
+
+const json = value => JSON.stringify(value, null, 2) + '\n';
+export { formatJSON } from './format-json.js';
+
 export function generateCSS(project, atlas) {
   // A trimmed atlas cannot back a fixed-size element without showing neighbouring frames, so trimmed recipes
   // switch between the full-canvas frame PNGs instead of sliding a background position.
@@ -207,10 +191,19 @@ export async function createBundle(spec, { normal, plain = false, origins, motio
   files.set('preview.html', Buffer.from(written(still ? sheetHTML(project, Boolean(tiles)) : previewHTML(project, views, pitch))));
   const lit = plain ? '' : `\n${name}.normal.png: the normal pass on the same grid, +Y down as Pixelbolt draws it\n${name}.normal_y_up.png: the same with green flipped, as Godot and Unity read a normal map\n${name}.canvas.tres: a Godot 4 CanvasTexture of ${name}.png and ${name}.normal_y_up.png; ${still ? `a Sprite2D takes ${name}.canvas.tres as its texture and is shaded by PointLight2D and DirectionalLight2D nodes. Keep the three files together` : `${litName} draws through it, so an AnimatedSprite2D with ${litName} is shaded by PointLight2D and DirectionalLight2D nodes, and a Sprite2D takes ${name}.canvas.tres as its texture. Keep the four files together`}\n`;
   // The sheet is called transparent only when it holds a pixel that is not fully opaque.
-  let kind = 'opaque RGBA';
-  for (let i = 3; i < atlas.data.length; i += 4) if (atlas.data[i] !== 255) { kind = 'transparent RGBA'; break; }
+  let kind = 'opaque RGBA', faint = '';
+  for (let i = 3; i < atlas.data.length; i += 4) {
+    const a = atlas.data[i];
+    if (a === 255) continue;
+    kind = 'transparent RGBA';
+    // Godot 4.7's Image.fix_alpha_edges can replace RGB even at visible alpha 1 to 19.
+    if (a > 0 && a < 20) {
+      faint = `\nGodot: to preserve faint colours, select ${name}.png in the Import dock, turn off Process > Fix Alpha Border and reimport.\n`;
+      break;
+    }
+  }
   const phaser = `\nPhaser: in preload(), this.load.atlas('${name}', '${name}.png', '${name}.atlas.json');\nIn create(), this.add.sprite(0, 0, '${name}', '${project.frames[0].name}');\n`;
-  files.set('README.txt', Buffer.from(written(tiles ? tilesetReadme(project, tiles, still, kind) : still ? stillsReadme(project, kind) : spriteReadme(project, kind)) + phaser + lit + (still ? '' : timingText(project)) + notes.map(note => `\nGodot: ${note}\n`).join('')));
+  files.set('README.txt', Buffer.from(written(tiles ? tilesetReadme(project, tiles, still, kind) : still ? stillsReadme(project, kind) : spriteReadme(project, kind)) + faint + phaser + lit + (still ? '' : timingText(project)) + notes.map(note => `\nGodot: ${note}\n`).join('')));
   // A forced export over an earlier export of this recipe removes the frame and animation PNGs that export's atlas
   // lists and this one no longer has. Another recipe's export in the same folder keeps its PNGs, and so does a PNG
   // put in frames/ by hand.
@@ -592,7 +585,8 @@ function bundleWriteError(error, target) {
 
 // Writes a bundle into `directory`. Without `force`, any existing file stops the export before anything is written.
 // With `force`, existing files are replaced and the earlier export's leftovers are removed after the new files are in
-// place; the returned list of written paths then carries `removed`, the paths it deleted. `inputs` are never written.
+// place; the returned list of written paths then carries `removed`, the paths it deleted. `inputs` are never written
+// or deleted: an export that would do either is refused before anything changes.
 export async function writeBundle(bundle, directory, { force = false, inputs = [] } = {}) {
   const root = path.resolve(directory);
   const collisions = inputCollisions(bundle, root, inputs);
@@ -607,6 +601,9 @@ export async function writeBundle(bundle, directory, { force = false, inputs = [
     throw new Error(`Output already exists: ${path.join(root, filename)}. Nothing was written, so that folder holds an earlier export, not this one. Choose a new folder or pass --force.`);
   }
   const stale = force ? await leftovers(bundle, root) : [];
+  // An earlier export's frame can be what this one reads: `pack out/frames --out out` after some frames were taken out.
+  const [read] = await sameFiles(stale.map(name => path.join(root, name)), inputs);
+  if (read) throw new Error(`The export would remove its own input ${read}, a file of the earlier export there that the new one does not have. Choose another folder.`);
   const previous = new Map((force ? await respelled(bundle, root) : []).map(name => [fileKey(name), path.join(root, name)]));
   const writes = [...bundle.files].map(([name, data]) => ({ file: path.join(root, name), previous: previous.get(fileKey(name)), data }));
   for (const name of stale) writes.push({ file: path.join(root, name), remove: true });

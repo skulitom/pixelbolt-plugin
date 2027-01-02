@@ -5,15 +5,18 @@
   "width": 32,
   "height": 48,
   "palette": {
-    "u": "#4d4558",
-    "S": "#6e6678",
-    "r": "#b8322f",
-    "o": "#f0772b",
-    "y": "#ffcc4d",
-    "W": "#fff6d1",
-    "b": "#5a3825",
-    "B": "#8a5a36",
-    "k": "#2a1c18"
+    "u": "#8b2941",
+    "S": "#c52821",
+    "r": "#ef3a18",
+    "o": "#ff721e",
+    "a": "#ffac21",
+    "y": "#ffdb49",
+    "W": "#fffec8",
+    "k": "#291024",
+    "b": "#653038",
+    "B": "#ab4125",
+    "E": "#ed6832",
+    "O": "#ffb449"
   },
   "symbols": {
     "ground": [
@@ -21,14 +24,18 @@
       "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
     ],
     "logs": [
-      "....kk..............kk....",
-      "...kBBkk..........kkBBk...",
-      "..kBbbBBkk......kkBBbbBk..",
-      "..kbbbbbBBkk..kkBBbbbbbk..",
-      "...kkbbbbbBBkkBBbbbbbkk...",
-      ".....kkkbbbbBBbbbbkkk.....",
-      ".......kkkkbbbbkkkk.......",
-      "...........kkkk..........."
+      "..kkkk...............kkkkk..",
+      ".kBOOOk.............koEOEBk.",
+      "kBOEEBkkk.a..a.W..kkBBOBEBBk",
+      "kEbBbbBooyoyWWyaaayooBbkbEBk",
+      "kbbbkbbbEBEoyayooBBbbkbbbkbk",
+      ".kkkkkkbbBboorrBbbkkbbkkkkk.",
+      "..kkEEEOkkBBbBBbkkEOoEEkk...",
+      ".kEOOOOEEBbbkkkBBEOOOOEEBk..",
+      ".kOEBBEOEBkkkbbkEBOBBBOEBk..",
+      ".kEBbBBOBbkk..kkBBEBbBBOBk..",
+      "..kBEOBBkk......kkBEEEBbk...",
+      "...kkkkk..........kkkkkk...."
     ]
   },
   "effects": {
@@ -36,45 +43,82 @@
       "frames": 24,
       "duration": 70,
       "loop": true,
-      "seed": 3,
+      "seed": 245,
       "walls": ["bottom"],
-      "buoyancy": 0.45,
-      "vorticity": 0.45,
-      "dissipation": 0.065,
-      "cooling": 0.24,
-      "obstacles": [{ "symbol": "logs", "x": 3, "y": 40 }, { "symbol": "ground", "x": 0, "y": 46, "draw": "none" }],
+      "buoyancy": 0.46,
+      "vorticity": 0.25,
+      "dissipation": 0.105,
+      "cooling": 0.206,
+      "drag": 0.025,
+      "obstacles": [
+        { "symbol": "logs", "x": 2, "y": 36, "solid": false },
+        { "symbol": "ground", "x": 0, "y": 46, "draw": "none" }
+      ],
       "emitters": [
         {
           "name": "fire",
-          "at": [16, 42],
-          "radius": 6,
+          "at": [16, 37.5],
+          "radius": 6.6,
           "rate": 1,
-          "temperature": 1.1,
-          "density": 0.4,
-          "velocity": [0, -1.2],
-          "noise": 1.4,
-          "flicker": 0.6
+          "temperature": 1.76,
+          "density": 0.42,
+          "falloff": 0.6,
+          "velocity": [0, -1.33],
+          "noise": 0.96,
+          "flicker": 0.38
+        },
+        {
+          "name": "left",
+          "at": [7, 37],
+          "radius": 3.6,
+          "rate": 1,
+          "temperature": 1.13,
+          "density": 0.05,
+          "falloff": 0.6,
+          "velocity": [-0.38, -1.65],
+          "noise": 0.85,
+          "flicker": 0.26,
+          "pulse": { "amplitude": 0.67, "period": 12, "phase": 30 }
+        },
+        {
+          "name": "right",
+          "at": [25, 37],
+          "radius": 3.6,
+          "rate": 1,
+          "temperature": 1.13,
+          "density": 0.05,
+          "falloff": 0.6,
+          "velocity": [0.38, -1.65],
+          "noise": 0.85,
+          "flicker": 0.26,
+          "pulse": { "amplitude": 0.67, "period": 8, "phase": 150 }
         },
         {
           "name": "embers",
-          "at": [16, 34],
-          "radius": 3,
+          "at": [16, 25],
+          "radius": 10,
           "rate": 1,
           "sparks": {
-            "count": 0.5,
-            "life": [8, 14],
-            "colors": ["W", "y", "y", "o"],
-            "trail": true,
-            "angle": [250, 290],
-            "speed": [0.3, 0.7],
-            "drag": 0.08
+            "count": 0.9,
+            "life": [6, 10],
+            "colors": ["W", "y", "y", "a", "o"],
+            "trail": false,
+            "angle": [212, 328],
+            "speed": [0.34, 0.78],
+            "drag": 0.05
           }
         }
       ],
       "look": [
-        { "field": "density", "colors": ["u", "S"], "thresholds": [0.16, 0.4], "dither": 0.5, "pattern": "value" },
-        { "field": "temperature", "colors": ["r", "o", "y", "W"], "thresholds": [0.3, 0.42, 0.62, 1], "dither": 0.5 }
-      ]
+        { "field": "density", "colors": ["u", "S"], "thresholds": [0.14, 0.165], "dither": 0 },
+        {
+          "field": "temperature",
+          "colors": ["r", "o", "a", "y", "W"],
+          "thresholds": [0.33, 0.46, 0.59, 0.71, 1.01],
+          "dither": 0
+        }
+      ],
+      "cleanup": { "strays": true }
     }
   }
 }

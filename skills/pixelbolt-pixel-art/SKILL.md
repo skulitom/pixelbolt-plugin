@@ -1,80 +1,62 @@
 ---
 name: pixelbolt-pixel-art
-description: Pixel-art game effects and sprites with Pixelbolt JSON recipes - fire, explosions, splashes, smoke, water, magic spells and sparks, simulated and baked into palette pixels, plus sprites, sprite sheets, tiles, icons and short animations - saved as PNG, GIF, APNG, atlases or video frames. Also packs frames drawn by a script of your own into sheets, atlases, GIFs and Godot files. Use when someone asks for a pixel-art effect, VFX sheet or sprite, or to draw, animate, repair or export pixel art. Not for vector drawing, photo editing or making pictures with an image model, though it can redraw a logo or icon as pixel art and bring pixel art from an image model in as true pixels. Local, no account, no API key.
+description: Draw and animate pixel art, pack PNGs, export game assets or edit recipes. Pixelbolt can redraw a logo or icon as pixel art.
 ---
 
 # Pixelbolt pixel art
 
-Use this when creating pixel sprites, tiles, icons, effects or short sprite animations. Pixelbolt lives at the project root two directories above this skill's directory. Run its CLI with Node.js (20 or newer) as `node bin/pixelbolt.js <command>`, or use its MCP tools if configured. It is not for vector drawing (a build's `svg` output is pixel squares), photographs, painted images or making pictures with an image model, though it can redraw a logo or icon as pixel art and bring pixel art from an image model in as true pixels: for that other work, say so and suggest a tool.
+Pixelbolt lives at the project root two directories above this skill's directory. Use `node bin/pixelbolt.js <command>` (Node 20+) or MCP.
 
-In a copy of this file alone, as `npx skills add skulitom/Pixelbolt` installs it, there is no checkout, so run every command below as `npx -y pixelbolt@latest <command>` in place of `node bin/pixelbolt.js <command>`, and read any `docs/`, schema or `examples/` path named here after https://raw.githubusercontent.com/skulitom/Pixelbolt/main/. That copy comes from Pixelbolt's main branch, which can be a few days ahead of the npm release, so if `npx -y pixelbolt@latest help` does not know a command, option or topic, leave it out rather than guess. Skip this paragraph where `bin/pixelbolt.js` is two directories above this file, as in a checkout, the npm package, the Claude Code plugin and Pixelbolt Studio.
+In a copy of this file alone, as `npx skills add skulitom/Pixelbolt` installs it, use `npx -y pixelbolt@latest <command>` and https://raw.githubusercontent.com/skulitom/Pixelbolt/main/. That copy comes from Pixelbolt's main branch and may lead npm. Check `<command> --help`. For `pixelbolt/draw`, run `npm install --prefix . --no-save pixelbolt@latest` in a fresh folder. Before 0.28.0 use `pack` on PNGs. Skip this paragraph where `bin/pixelbolt.js` is two directories above this file.
 
-In the Claude Code plugin, the MCP tools come with this skill. If they are missing, the plugin's server did not start: it needs Node.js 20 or later on PATH, then a restart of Claude Code.
+In the portable Pixelbolt Studio build, use `.\pixelbolt` or `./pixelbolt`.
 
-In the portable Pixelbolt Studio build, run `.\pixelbolt` on Windows or `./pixelbolt` elsewhere from the build folder instead of `node bin/pixelbolt.js`.
+## Original art with a shell
 
-## Where to start
+Separate limbs in silhouette. Light the focal point. Vary poses, lag ears, hold hits. Check last-to-first.
 
-**Draw it yourself first.** If you can run a script, draw characters, creatures, pictures, icons, props, buildings, tiles, scenes and new effects in code of your own and let Pixelbolt pack the frames: in blind comparisons, art made that way was preferred to art made as recipes. Presets and simulations are the quick way to an effect one of them already shows. Recipes are for when you have only the MCP tools, or the user wants an editable recipe or a change to one.
+Run `node draw.mjs` in a checkout or local install for PNGs, atlas, GIFs and Godot.
 
-Begin from the closest row. A preset or example compiled as it ships needs nothing more read than this file.
+```js
+import { sprite } from 'pixelbolt/draw'
+const r=await sprite('game','wisp',32,32,{idle:[420,180,90,180]},({ink,layer,line,stamp},i,key)=>{
+  ink('kslh','#1c163a #6433b0 #b17cff #fbd8ff') // or 'plum'
+  layer(0,[0,-2,0,1][i],'k',()=>{ // dx,dy,outline|null
+    line('slh',[19,2],14,16,27,17+i)
+    stamp(9,14,i===2?'. kk.....kk':'hk.....hk kk.....kk kk.....kk ...k.k ....k')
+  })
+},{look:true,margin:1})
+console.log(r.notes)
+```
 
-| Request | Start from |
-|---|---|
-| A quick, ready-made effect, when a preset already shows what was asked or the user wants one (fire, torch, smoke, steam, explosion, splash, waterfall, potion, slime, spell, portal, crystal, falling sand) | A preset: `presets --find <word>` lists the ones a word matches, a line each, and `compile --preset <name> --out <recipe.json>` compiles one as shipped, with `--size 32x32` on the canvas asked for (cut or padded, never scaled) `--frames 8` down to 8 frames (an even step when 8 divides a loop's frames), and `--animation <name>` only that animation of a preset that holds several (`presets <name> --out <source.json>` saves its source to edit). When the request is just a GIF of one, `gif --preset <name> --out <new.gif> --sheet <frames.png>` (with `--size`, `--frames`, `--scale`) is the whole job in one call: look at the sheet beside the request (step 6 below), then deliver. That sheet is a contact sheet for looking at, enlarged when the frames are small; for a game's sprite sheet and atlas, compile the preset and render it (step 4 below, which makes the GIF too). MCP: `pixel_help` with `topic: "presets"` and `find`, then `pixel_compile` with `preset` (and `size`, `frames`). A preset is a first draft: compare it with the request (step 6 below) and tune what differs before you deliver. |
-| **A drawing or a new effect, still or moving, and you can run a script**: a character, a creature, a portrait, an icon set, a prop, a building, a tile set, a scene, a spell, an explosion, a waterfall | Read `help craft "Drawing freely"`, half a page. Write your own Python or Node, look at every draft, save true-size PNG frames (`walk_00.png`, `walk_01.png`), then `pack <folder> --out <directory> --name <name>` makes the sheet, atlas, GIFs and Godot files. The rows below that draw with recipes, and "The loop", are not for this. |
-| As a recipe: a character in motion | `examples/hero.poses.json` (slim), `examples/knight.poses.json` (stocky, with shield and sword), the hero with a sword `examples/hero-sword.poses.json`, four-legged `examples/fox.poses.json`, a squashing blob `examples/slime-idle.poses.json`, a prop of moving parts `examples/hermit-chest.poses.json`. Compile with `compile <source.poses.json> --out <recipe.json>`. For another character, redraw the nearest one: read `help craft "Characters"` first. |
-| A top-down character that walks in four directions | For a supplied PNG, follow `help guide cutout` to keep its standing pixels and ground point with `import --cutout` and track the outline through a crossing. From scratch, save `presets four-way-knight --out actor.poses.json` and redraw its facings. Review them with `inspect actor.poses.json --view walks --out walks.png` or `pixel_inspect` with the pose source and `view: "walks"`. Its `walkCycles` animate the drawn parts and export named Godot walks. See `docs/animate-your-sprite.md` for the workflow. |
-| Sparks, dust, leaves, or a spell to change | `examples/effects.fx.json`, `examples/<element>-spells.fx.json` (fire, ice, lightning, water, poison, holy, shadow); `help craft "Effects"` |
-| As a recipe: anything animated that no preset covers: an effect (a ground slam, a stun, a thing that breaks), and as much a pickup, a status icon, a piece of UI that moves, a prop, weather or a liquid | The five rules of "A new animation" below, whatever the thing is. Read `help craft "New effects"` first: it is built from the shipped effects, not from nothing. `presets --find shards` names the pieces that draw a thing under `parts` (`help craft "Effect parts"` lists them all), and a whole shipped effect can play inside yours. Look at every draft with `inspect <recipe> --beside shipped --out <look.png>`: all its frames above the shipped effects nearest it, on the dark ground it will be judged on |
-| Terrain tiles | `presets --find tile` lists the shipped sets. One material over another (snow over rock): the two-layer set in `help craft "Tiles and scenes"`, which also has animated tiles (water) and a parallax background. One material with its own edge: `examples/meadow.autotile.json`. Then `autotile <template.json> --out <recipe.json> --preview <map.png>`: look at the test map, and `render` the recipe for the sheet with its Godot TileSet and Tiled tileset |
-| A large creature or a boss, and you can only write recipes | A `pixelforge-poses` source of parts drawn as grids (`help craft "Characters"`), or for a blocky one seen from several headings a sprite stack (the next row). |
-| A turning isometric vehicle or prop | Read `help guide "Sprite stacks"`. Use `inspect examples/lodekeeper-faceted.stack.json --rotate axle,0,0,90,180,270 --out sweep.png` to compare one part at a fixed heading. MCP: `pixel_inspect` with the stack as `source` and `rotate: {"socket":"axle","heading":0,"degrees":[0,90,180,270]}`. Reuse the returned `sourceRevision` as `revision` for the next angle. |
-| A scene from pieces, a lit scene | `examples/forest-spirit-lit.scene.json`, then `scene <scene.json> --image <view.png> --scale 4` to look, `gif <scene.json> --out <new.gif> --scale 4` for the whole scene as one GIF, and `scene <scene.json> --out <directory>` to export. `help craft "Tiles and scenes"` has a scene to start from. Isometric: `examples/iso-tiles.json` laid out by `examples/iso-glade.scene.json` (`help craft "Isometric"`) |
-| Substantial sprites, lighting and materials | Keep automatic normals unless the user asks for `--plain`. Review volume in Studio's Relight view. Use `help craft "Lit sprites"` and `help guide "Materials and interactions"` for relief and water, glass, fog or smoke. |
-| As a recipe: a picture (a character standing, a portrait, an icon set, a prop, a building, a tree, a vehicle) | Read `help craft "Drawing by hand"` before anything else, then the nearer of `examples/tiny-dungeon.json` (figures, things and tiles at 16×16) and `examples/rpg-interface.json` (panels, buttons, bars). Four drafts or more. |
-| As a recipe: a backdrop, a landscape, a title picture | Hand-drawn planes from far (pale, close in value) to near (dark, strong), water by the `reflect` operation (`help craft "Drawing by hand"`). One picture is one recipe; layers that scroll are a scene (`help craft "Tiles and scenes"`). |
-| A tiny icon (16 pixels), a caption | `examples/coin.json`, `examples/caption.json`, or `init <recipe.json>`. Read `help quickstart` first: it is the recipe format. One that moves (a spinner, a meter that fills, an icon that pulses or pops) is a new animation too: the row "Anything animated" above. |
-| A colour variant of something that exists (team colours, an enemy, a season, a frost or poison version of an effect) | An effect: `presets --find "poison nova"` names the preset and the call, `compile --preset <name> --recolor poison --name poison-nova --out <recipe.json>`: pixel for pixel in that theme, named for what it now is (`gif --preset` takes `--recolor` too). Other art: compile it, then a `patch` of its palette; `inspect <recipe> --palette` says which keys colour what. `help craft "Colour variants"` |
-| An existing PNG to edit | `import <image.png> --out <recipe.json>`; a sheet takes `--frame 24x24` (`--frames N` keeps blanks) or `--atlas <atlas.json>` (Aseprite array/hash too) |
-| A picture from an image model, or enlarged pixel art | `import <image.png> --pixelize --out <recipe.json>`: true pixels, 16 colours (`--colors`, or the game's own as a list), a frame per sprite (`--align ground` for one ground line, `center` for icons; `--names` names them); read its `notes`. `help guide "Enlarged or generated pixel art"` |
-| A project's art, more than one recipe (a game's sprites, a site's icons) | `pixelbolt.build.json` beside them lists each recipe with what it makes (a sheet, a GIF, one frame at a scale), and `pixelbolt build` rebuilds only what changed, never over a file changed by hand: start one with `pixelbolt build --init`, and `pixelbolt build --check` is the CI step. `help craft "Exports and delivery"` |
-| Frames for a video editor | `sequence <recipe> --out <directory> --fps 30 --size 1080p --seconds 4` (a source file works too; compile a preset to a recipe first): numbered PNGs with alpha, enlarged by a whole number, and a README with the ffmpeg command for one video file. `help craft "Exports and delivery"` |
+Use ms for a still, `{ms:[80,90],loop:false}` for one play. One ink or three keys (shadow, mid, light) for `line(c,width,...xy) oval(c,x,y,rx,ry) box(c,x,y,w,h) poly(c,...xy)`. Also `dot(c,x,y) glow(c,x,y,r,strength) mirror(x,drawLeft)`. `clip(fn)` paints inside marks. `cut(fn)` erases. Use degrees clockwise from the right for `arc(c,x,y,r,w,start,end)` and `polar(x,y,r,angle)`.
 
-## The loop
+For a PNG, import `still` and call `await still('art.png',32,32,draw)`. For a GIF, see `help craft GIF`.
 
-A pose, effect or other source is not a recipe: compile it first. Then:
+Or pack same-size PNGs (`run_00.png`, `run_01.png`) with `pack <folder> --out game --brief --look` and `--timing '{"run":[80,60,120]}'` or `--fps 12`, optionally `--gif-scale 4`. Use fresh folders. Review playback, redraw the three weakest parts and deliver script, files and warnings.
 
-1. **Validate.** `node bin/pixelbolt.js validate <recipe>`. Fix the first structural error at its path and validate again. Up to ten broken operations can be reported together. Don't guess field names: check `help guide <word>` or `help schema`.
-2. **Inspect.** `node bin/pixelbolt.js inspect <recipe> --out <frames.png> --native --diagnostics`, and look at the image. A valid recipe can still look bad. An animation you built or changed is looked at beside shipped effects instead, every draft (the five rules below): `node bin/pixelbolt.js inspect <recipe> --beside shipped --out <look.png> --diagnostics`.
-3. **Patch.** Edit through the recipe, never the exported files: `node bin/pixelbolt.js patch <recipe> --changes <changes.json> --out <new recipe>` (the quick start has the change format).
-4. **Render.** `node bin/pixelbolt.js render <recipe> --out <directory> --look --expect '{"width":24,"height":24,"frames":6}'`, with what the user asked for in `--expect` (`frames` is what each animation plays, not the sheet's total). Look at `look.png` in the folder (the frames as a contact sheet, enlarged when they are small, and `inspect <recipe> --region x,y,w,h` zooms into a big one, by itself for a small region of a few frames, otherwise with `--scale 4`; the sprite sheet beside it is at game size), read the `check` and any `weak` (an effect too small, scattered or dark to hold up, with what clears it), fix what they list, and render again. When the files are asked for by name, `--name hero_sheet` exports the sheet as `hero_sheet.png`, named in its atlas: don't rename files afterwards.
-5. **GIF, when asked.** Add `--gif` to the render, or `--gif-scale <1-16>` to enlarge it for posting (`"gifScale"` in `--expect` has that size checked): `gifs/<animation>.gif` in the folder. For a GIF on its own, `node bin/pixelbolt.js gif <recipe> --out <new.gif>` (`--scale` enlarges it).
-6. **Look and refine.** Write down what the request names (the subject and where it is, how it moves, its size and colours), look at `look.png` (or the `gif --sheet` image) beside that list, fix the worst difference, render into a new folder and look again: at least two rounds for a preset or an example you tuned to a request it covers, and for an animation no preset covers, eight drafts or more by the five rules below. A picture you draw takes four or more; where the user wants the best you can do, have it drawn twice from scratch, by a separate agent if you can start one, finish both and keep the better at true size (early drafts don't tell which will win). A preset the user named, as it ships, needs one look and no rounds. `check` says the files fit; only looking says they show what was asked.
-7. **Deliver** the paths to the source recipe, the sheet, the atlas JSON and any GIF, with any `notes` the tools returned, and of an animation you built, the sentence and the three words you wrote of each draft (rule 3 below) and what the weakest part of the delivered one still is.
+## Presets
+
+`presets --find <word> --brief`, then `render --preset campfire --out game --look --gif --brief`. A preset is a first draft. Tune what differs from the request. A named preset as shipped needs one look. See `help craft "Drawing with a preset"`.
+
+`presets <name>` shows the source. `compile --preset <name> --out <recipe.json>` makes a recipe. Try `--recolor frost`, `--size 32x32` or `--frames 8` down to 8 frames (an even step when 8 divides a loop's frames).
+
+## Recipes and MCP
+
+See `help quickstart` and `help craft "Recipe starters"`. MCP uses `pixel_help` with `topic` and `name`. Send `project` once and reuse `revision`. Check `look.png` against the brief, fix the worst difference and look again, at least twice for a tuned preset and four drafts for a still.
+
+1. `node bin/pixelbolt.js validate <recipe>`. Fix the first structural error or up to ten operation errors.
+2. `node bin/pixelbolt.js inspect <recipe> --out <frames.png> --native --diagnostics`. `--region` zooms by itself for a small region of a few frames, otherwise use `--scale 4`.
+3. `node bin/pixelbolt.js render <recipe> --out <directory> --look --expect '{"width":24,"height":24,"frames":6}'` (adjust values). `node bin/pixelbolt.js gif <recipe> --out <new.gif>`. Read `check` and `notes`. Deliver recipe and files.
 
 ### A new animation
 
-What you build will be seen in a row beside shipped effects, by people who do not have the request and are not told which row is new. That holds whatever the thing is (an effect, a piece of UI, a status icon, a pickup, a prop, a creature, weather, a liquid) and however you build it (an fx or fluid source, a recipe written by hand or by a script). Outside these rules are only frames you draw in your own code and pack, a preset or an example that covers the request (as it ships, or tuned), a character, a picture of which one part moves (a ship's flame, a mill's sails), tiles and stills; an animation that starts from a preset's source to show something else is inside them. So:
+For a new recipe animation, including UI, status icons, pickups, props, weather and effects, read `help craft "New effects"`. This includes repurposed presets. Packed drawings, character poses, tiles, stills, moving details of a picture and presets that already cover the request are exempt.
 
-1. After every draft, look at it beside shipped effects: `node bin/pixelbolt.js inspect <recipe> --beside shipped --out <look.png>`, and read that image. The two shipped rows it picks are what yours is held to for size, weight and finish, whatever they show; if they are nothing like yours, name two of its kind yourself (`presets --find <word>` lists them), as `--beside coin-sparkle,holy-spells:impact` does.
-2. If any reply holds a `weak` line, do what it says before anything else, whatever the request says about the thing being small, thin, faint or plain.
-3. After each look, write down two things. One sentence: "The weakest part of my row is ..." (the part a stranger would point at: specks, a grey lump, a muddy fade or a glow in bands, a frame that jumps, the subject cut by an edge, a frame where it is a stick or a sliver, pieces that blur into one another, bits left hanging, a row that barely changes). And three words: what someone who never read the request would call your row. The next draft fixes that part, or replaces it with a piece of a shipped effect (`help craft "New effects"`, steps 3 and 4, say how), and where the three words are not the request's subject it changes the drawing until they are. Keep the sentences and the words: they are handed over with the animation.
-4. Make eight drafts or more this way, each in its own files (`v1.json` and `v1.look.png`, then `v2`). The look counts them by those images, from the first whose frames are not a shipped preset's: until the eighth its `weak` line says which draft this is, which of its frames to look at enlarged next and what to ask of them (a kind of fault each draft). The shipped effects each took more.
-5. Deliver the eighth draft or a later one, once its look holds no `weak` line: the render of an earlier one, or of one that was not looked at, fails its check against the request (`--expect`). And only when yours is not the weakest row of the look, or when you can no longer name a part of yours that a stranger would point at: a simple, clean drawing of the thing beats a rich, flawed one. Before it goes, read the request once more beside the frames: everything it names is there (how many, which colours, in what order), and nothing it did not name is drawn where the game's own art goes (no ground, base or backdrop under an effect the game lays over a character or a screen).
+1. After every draft run `node bin/pixelbolt.js inspect <recipe> --beside shipped --out <look.png>` or `pixel_inspect` with `beside: ["shipped"]`. Look at the rows together.
+2. Follow any `weak` advice first.
+3. Record the weakest part in one sentence and what a stranger would call the subject in three words. Fix that weakness and any mismatch next.
+4. Make eight drafts or more, each with its own recipe and look image. The look counts those images. Until the eighth it names frames to enlarge. An earlier or unseen draft fails `--expect`.
+5. Deliver only once the look has no `weak` line, the row holds up beside the others and the brief is met. Keep game overlays clear of unrequested scenery. Include those sentences and words and any remaining weakness.
 
-Keep the JSON recipe: it is the source. Save edits to a new recipe and render each attempt into a new folder; use `--force` only on output you made, when the user wants it replaced. Stay in the palette, and export at scale 1 for game assets. If the request leaves size or colours open, pick a default, state it in one line and build.
-
-Over MCP the same steps are `pixel_compile`, `pixel_validate`, `pixel_inspect`, `pixel_patch` and `pixel_render` (its `gif` option makes the GIF). Send the recipe once as `project`, then the `revision` id each reply returns.
-
-## Read more only when the job needs it
-
-Run `help` as `node bin/pixelbolt.js help <topic> ["<section>"]`; over MCP, `pixel_help` with `topic` and `name`.
-
-- `help quickstart` (MCP `pixel_help` alone): the recipe format, the operations and patches. Read it before writing or editing a recipe by hand.
-- `help craft "<section>"`: one short checklist. Sections: `Rules`, `Drawing freely`, `Drawing by hand`, `Pixel faults`, `Characters`, `Organic motion`, `Colour variants`, `Effects`, `New effects`, `Effect parts`, `Tiles and scenes`, `Isometric`, `Lit sprites`, `Exports and delivery` (video frames, GIF options, Godot, Tiled, Phaser), `MCP`, `Limits`.
-- `help guide "<heading>"`: every field, operation, inspection option and export. `help guide` lists its headings, and a word that is no heading finds the paragraphs that mention it (`help guide text`, `help workflow apex`).
-- `help workflow "<section>"`: long techniques for poses, scenes, tiles, effects and lighting. `help workflow` lists its sections, and a long section lists its parts.
-- Files: `docs/agent-quick-start.md`, `docs/agent-craft.md`, `docs/agent-guide.md`, `docs/art-workflow.md`, `docs/game-integration.md`, and `schema.json` with the per-format schemas beside it.
-
-Limits: an animation frame is at most 1024 pixels a side and 262,144 in all (320 × 180, 640 × 360 and 512 × 512 fit), and a project 256 frames holding 4,194,304 pixels (72 frames of 320 × 180); `help craft "Limits"` has the rest.
+`help craft` lists the checklists, including `Drawing tools` and `Drawing freely`.

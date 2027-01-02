@@ -20,7 +20,7 @@ import { createSceneBundle, sceneGIF } from './scene-export.js';
 import { resolveReferences, assertInside } from './resolve.js';
 import { RECOLOR_FORMATS } from './recolor.js';
 import { PNG_BYTES } from './import.js';
-import { listPresets, briefListing, findListing, findPreset, loadPreset, presetNext, presetPart, effectSource, yardsticksOf, isPresetName, shippedShapes, COMPILERS } from './presets.js';
+import { presetReply, findPreset, loadPreset, presetNext, presetPart, effectSource, yardsticksOf, isPresetName, shippedShapes, COMPILERS } from './presets.js';
 import { TOPICS, SECTIONED, helpText, jsonTopic, isSchema, resolveTopic } from './help.js';
 import { skillCommand } from './skill.js';
 import { validateAction, compileAction, patchAction, inspectCommand, prepareRender, renderAction, checkEditableExport, sceneViewAction, importAction, sequenceAction } from './actions.js';
@@ -31,8 +31,8 @@ const imageContent = ({ data, width, height }) => ({ type: 'image', mimeType: 'i
 // The call that draws a recipe beside the two shipped effects nearest it, as the replies of pixel_render and
 // pixel_inspect name it where an effect is weak alone.
 const BESIDE_LOOK = 'pixel_inspect with this revision and "beside": ["shipped"]';
-function viewSummary({ sheet: { data, ...sheet }, nativeSheet, grids, legend, cells, ...view }) {
-  return { cells: briefCells(cells), ...view, sheet, ...(nativeSheet && { nativeSheet: { ...nativeSheet, data: undefined } }) };
+function viewSummary({ sheet: { data, ...sheet }, nativeSheet, grids, legend, cells, ...view }, brief = false) {
+  return { ...(brief ? { count: cells.length } : { cells: briefCells(cells) }), ...view, sheet, ...(nativeSheet && { nativeSheet: { ...nativeSheet, data: undefined } }) };
 }
 // Rulers let an agent read grid coordinates without counting characters: a row per digit of the largest x, so a
 // frame up to CANVAS_SIDE wide reads x 1000 apart from x 0.
@@ -400,21 +400,29 @@ export function createToolRunner({ directory, root, version, openExport, onCatal
       const { project: spec, revision, changes, ...options } = args;
       if (name === 'pixel_help') {
         if (args.name !== undefined && typeof args.name !== 'string') throw new PixelError('name', 'expected text: a preset\'s name, a section heading or a word to find, or a schema path such as effects.bodies');
+        if (args.tool !== undefined) {
+          if (Object.keys(args).some(key => key !== 'tool' && key !== 'name')) throw new PixelError('tool', 'use tool alone or with name for one option');
+          const tool = tools.find(entry => entry.name === args.tool);
+          if (!tool) throw new PixelError('tool', 'expected one of ' + tools.map(entry => entry.name).join(', '));
+          const options = tool.inputSchema.properties;
+          if (args.name !== undefined && !Object.hasOwn(options, args.name)) throw new PixelError('name', `options of ${tool.name}: ${Object.keys(options).join(', ')}`);
+          return { content: [textContent(args.name === undefined ? tool : options[args.name])] };
+        }
         // (A word that is another topic's part, `terrain`, is read as that topic and part.)
         { const [topic, part] = resolveTopic(args.topic, args.name); if (topic !== args.topic) { args.topic = topic; if (part !== undefined) args.name = part; } }
         // Markdown topics come back as written (the guide and workflow with their sections listed first); JSON ones without the files' indentation.
         if (args.topic !== undefined && !TOPICS.includes(args.topic)) throw new PixelError('topic', `expected one of ${TOPICS.join(', ')}`);
-        if (args.name !== undefined && args.topic !== 'preset' && !SECTIONED.has(args.topic) && !isSchema(args.topic)) throw new PixelError('name', 'name goes with topic "preset" (the preset whose source to return), "guide", "workflow" and "craft" (the section to return) or a schema topic (the part to return, such as "effects")');
+        if (args.name !== undefined && args.topic !== 'preset' && args.topic !== 'draw' && !SECTIONED.has(args.topic) && !isSchema(args.topic)) throw new PixelError('name', 'name goes with topic "preset" (the preset whose source to return), "draw" (a format such as "gif"), "guide", "workflow" and "craft" (the section to return) or a schema topic (the part to return, such as "effects")');
         if (args.full !== undefined && args.topic !== 'presets') throw new PixelError('full', 'full goes with topic "presets" (every preset\'s file and animations)');
         if (args.find !== undefined && (args.topic !== 'presets' || args.full)) throw new PixelError('find', 'find goes with topic "presets", without full (the presets a few words match)');
+        if (args.brief !== undefined && (args.topic !== undefined && args.topic !== 'presets' || args.brief && args.full))
+          throw new PixelError('brief', 'use brief alone or with topic "presets", without full');
+        if (args.brief && args.topic === undefined)
+          return { content: [textContent(await helpText('craft', 'A first recipe'))] };
         if (args.topic === 'presets') {
-          const reply = listing => {
-            const body = args.find !== undefined ? findListing(listing, args.find) : args.full ? listing : briefListing(listing);
-            if (listing.note && !body.note) body.note = listing.note;
-            return { content: [textContent(body)] };
-          };
-          return reply(await listPresets({ cache: path.join(output, '.presets'),
-            ...(onCatalog && { onCatalog: listing => onCatalog(reply(listing)) }) }));
+          const reply = body => ({ content: [textContent(body)] });
+          return reply(await presetReply(args, { cache: path.join(output, '.presets'),
+            ...(onCatalog && { onCatalog: body => onCatalog(reply(body)) }) }));
         }
         if (args.topic === 'preset') {
           // ice-spells:impact is that one effect of the set, with the symbols and colours it uses.
@@ -540,12 +548,13 @@ export function createToolRunner({ directory, root, version, openExport, onCatal
         const summary = { ok: true, revision: await keep(recipe, sources), base: baseId, edits, ...(rebased && { rebased: true }), ...comparison, ...(image && { image: { region: image.region, frames: image.frames, ...(image.omitted && { omitted: image.omitted }), scale: image.sheet.scale } }), warnings: after.warnings };
         return { content: [textContent(withResolved(summary, resolved)), ...(image ? [imageContent(image.sheet)] : [])], ...(preview && preview(after)) };
       } else if (name === 'pixel_render') {
-        const { animation, listFiles, sequence, share, embedRecipe, saveAs, overwrite } = options;
+        const { animation, listFiles, sequence, share, embedRecipe, saveAs, overwrite, brief } = options;
+        if (brief && listFiles) throw new PixelError('brief', 'choose brief for a short reply or listFiles for every file');
         if (overwrite !== undefined && saveAs === undefined) throw new PixelError('overwrite', 'give saveAs destinations to replace, or omit overwrite for a new export folder');
         if (options.scale !== undefined && (!Number.isInteger(options.scale) || options.scale < 1 || options.scale > 16)) throw new PixelError('scale', 'expected a whole number from 1 to 16: how many times to enlarge every exported pixel');
         // columns: sheet.columns for this export the same way (a one-row strip), from 1 to the frame count.
         if (options.columns !== undefined && (!Number.isInteger(options.columns) || options.columns < 1 || options.columns > 256)) throw new PixelError('columns', 'expected a whole number from 1 to the frame count: how many frames across the sheet');
-        const { preset, fromPng, size, base } = options;
+        const { preset, fromPng, size, frames: count, recolor, base } = options;
         const fresh = preset !== undefined || fromPng !== undefined;
         if (fresh && [spec, revision, preset, fromPng].filter(v => v !== undefined).length !== 1) {
           throw new PixelError('arguments', 'send just one of project, revision, preset or fromPng');
@@ -553,10 +562,10 @@ export function createToolRunner({ directory, root, version, openExport, onCatal
         const from = fresh ? { sources: fromPng === undefined ? [] : [fromPng], resolved: [] } : await recipeFrom(spec, revision);
         const { resolved, sources } = from;
         let change, sourcePng;
-        if (fresh || size !== undefined || changes !== undefined || base !== undefined) {
+        if (fresh || size !== undefined || count !== undefined || recolor !== undefined || changes !== undefined || base !== undefined) {
           const document = preset === undefined ? from.recipe : (await loadPreset(await findPreset(preset))).source;
           const png = fromPng === undefined ? undefined : (await pngFile(fromPng, 'fromPng')).bytes;
-          const prepared = await prepareRender(document, { preset, size, png, changes, base });
+          const prepared = await prepareRender(document, { preset, size, frames: count, recolor, png, changes, base });
           from.recipe = prepared.recipe;
           change = prepared.change;
           sourcePng = prepared.sourcePng;
@@ -590,7 +599,7 @@ export function createToolRunner({ directory, root, version, openExport, onCatal
           expect: options.expect,
           call: 'mcp',
           checkStillsAnimation: true,
-          previewView: true
+          previewView: brief ? 'brief' : true
         });
         const frames = sequence === undefined ? null : checkSequenceSize(createSequence(bundle.project, { ...(options.motionTrack && sequence?.events && { animation:options.motionTrack.animation }), ...(animation !== undefined && { animation }), ...(sequence !== null && typeof sequence === 'object' ? sequence : { fps: undefined }) },
           undefined, options.motionTrack && sequence?.events ? JSON.parse(bundle.files.get(bundle.project.name + '.motion.json')) : undefined));
@@ -631,8 +640,19 @@ export function createToolRunner({ directory, root, version, openExport, onCatal
           error.message += `. The export itself was written to ${out}: use its files, or send revision "${savedRevision}" with saveAs paths that can be written`;
           throw Object.assign(error, { made: { revision: savedRevision, directory: out } });
         }
+        const paths = outputSummary(out, files, listFiles === true);
+        if (brief) delete paths.files;
         return {
-          content: [textContent(withResolved({ ok: true, revision: savedRevision, ...(change && { change }), directory: out, ...outputSummary(out, files, listFiles === true), frames: bundle.project.frames.length, ...describeAnimations(bundle.project, recipe), playback: path.join(out, 'preview.html'), ...(gifs.length && { gifs: { directory: 'gifs', count: gifs.length, scale: gifs[0].scale, width: gifs[0].width, height: gifs[0].height, ...(gifs.length <= 16 && { files: gifs.map(item => `gifs/${item.animation}.gif`) }), notes: gifNotes } }), ...(frames && { sequence: sequenceSummary(frames.info) }), ...(saves.length && { saved: saves.map(item => ({ file: item.file, path: item.destination, ...(item.replaced && { replaced: true }), ...(item.note && { note: item.note }) })) }), ...(weak && { weak }), ...(next && { next }), check: briefCheck(check), preview: viewSummary(view), warnings: bundle.project.warnings, ...(shared && { share: shared }) }, resolved)), imageContent(view.sheet)], ...(preview && preview(bundle.project, {
+          content: [textContent(withResolved({
+            ok: true, revision: savedRevision, ...(change && { change }), directory: out, ...paths,
+            frames: bundle.project.frames.length, ...(!brief && describeAnimations(bundle.project, recipe)), playback: path.join(out, 'preview.html'),
+            ...(gifs.length && { gifs: { directory: 'gifs', count: gifs.length, scale: gifs[0].scale, width: gifs[0].width, height: gifs[0].height, ...(gifs.length <= 16 && { files: gifs.map(item => `gifs/${item.animation}.gif`) }), notes: gifNotes } }),
+            ...(frames && { sequence: sequenceSummary(frames.info) }),
+            ...(saves.length && { saved: saves.map(item => ({ file: item.file, path: item.destination, ...(item.replaced && { replaced: true }), ...(item.note && { note: item.note }) })) }),
+            ...(weak && { weak }), ...(next && { next }),
+            check: briefCheck(check), preview: viewSummary(view, brief),
+            ...((!brief || bundle.project.warnings.length) && { warnings: bundle.project.warnings }), ...(shared && { share: shared })
+          }, resolved)), imageContent(view.sheet)], ...(preview && preview(bundle.project, {
             animation, files: [...new Set([
               ...files.filter(file => path.dirname(file) === out && /\.(?:png|atlas\.json|pixel\.json|tres|tsx)$/.test(file)),
               ...saves.map(item => item.destination), ...gifs.map(item => path.join(out, 'gifs', item.animation + '.gif')),

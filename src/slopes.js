@@ -86,13 +86,13 @@ export const SLOPE_MAP = Object.freeze([
   '########################',
   '########################'
 ]);
-// A legend for maps of the slope characters and `terrain` (#), whose cells draw the set's tiles (`base`, a legend
+// A legend for maps of the slope characters and #, whose cells draw the set's tiles (`base`, a legend
 // entry), a foot under each slope that has one, and whose masks count the slopes as terrain. `names` turns a slope
 // tile's key (and key-foot) into what the legend draws: { frame } for scenes, { symbol } for recipes.
-export function slopeLegend(slopes, base, names, terrain = '#') {
+export function slopeLegend(slopes, base, names) {
   const chars = slopes.map(slope => slope.char).join('');
   return {
-    [terrain]: { rules: [...slopes.filter(slope => slope.foot).map(slope => ({ where: [`.${slope.char}.`, `.${terrain}.`, '...'], ...names(`${slope.key}-foot`), stop: true })), { ...base, match: `${terrain}${chars}` }] },
+    '#': { rules: [...slopes.filter(slope => slope.foot).map(slope => ({ where: [`.${slope.char}.`, '.#.', '...'], ...names(`${slope.key}-foot`), stop: true })), { ...base, match: `#${chars}` }] },
     ...Object.fromEntries(slopes.map(slope => [slope.char, names(slope.key)]))
   };
 }

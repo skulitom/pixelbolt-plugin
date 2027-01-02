@@ -1,4 +1,5 @@
-// Lossless RGBA PNG and full-frame APNG exports. Row filtering and compression must preserve every channel.
+// Lossless RGBA or indexed PNG and full-frame APNG exports. Row filtering and compression must preserve every channel.
+// Index each distinct RGBA value on first use. A later palette reorder must skip the row filter bytes.
 import { deflate, deflateSync } from 'node:zlib';
 
 const table = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -20,13 +21,13 @@ export function chunk(type, data = Buffer.alloc(0)) {
 // PNGs of one sequence share their dimensions. These private chunks are copied into every returned file.
 const endChunk = chunk('IEND');
 let previousHeader;
-function header(width, height) {
-  if (previousHeader && previousHeader.width === width && previousHeader.height === height) return previousHeader.bytes;
+function header(width, height, type = 6) {
+  if (type === 6 && previousHeader && previousHeader.width === width && previousHeader.height === height) return previousHeader.bytes;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width * height > 16777216) throw new Error('Invalid PNG dimensions');
   const data = Buffer.alloc(13);
-  data.writeUInt32BE(width, 0); data.writeUInt32BE(height, 4); data[8] = 8; data[9] = 6;
+  data.writeUInt32BE(width, 0); data.writeUInt32BE(height, 4); data[8] = 8; data[9] = type;
   const bytes = chunk('IHDR', data);
-  previousHeader = { width, height, bytes };
+  if (type === 6) previousHeader = { width, height, bytes };
   return bytes;
 }
 function frameRows(data, width, height, reuse) {
@@ -75,6 +76,58 @@ function png(ihdr, compressed) {
 export function encodePNG(data, width, height) {
   return png(header(width, height), compress(data, width, height));
 }
+
+// A standalone sprite image can use an exact 8-bit palette when it saves space.
+// Never approximate colours. Transparent pixels still have RGB and a repeated RGB
+// at a different alpha needs its own entry. Keep the ordinary RGBA stream on a tie.
+export function compactPNG(data, width, height) {
+  const rgba = encodePNG(data, width, height);
+  const pixels = Buffer.from(data.buffer, data.byteOffset, data.byteLength), palette = new Map();
+  // Index runs while collecting colours. Keep the first index for each colour so we
+  // never have to look up a full RGBA word twice for one pixel.
+  const stride = width + 1, rows = Buffer.alloc(stride * height);
+  let last = -1, index;
+  for (let y = 0, at = 0; y < height; y++) {
+    const start = y * stride + 1;
+    for (let x = 0; x < width; x++, at += 4) {
+      const color = pixels.readUInt32BE(at);
+      if (color !== last) {
+        index = palette.get(color);
+        if (index === undefined) {
+          if (palette.size === 256) return rgba;
+          index = palette.size;
+          palette.set(color, index);
+        }
+        last = color;
+      }
+      rows[start + x] = index;
+    }
+  }
+  // PNG omits trailing opaque alpha values. Sort only the palette, then translate
+  // the rows through a byte table if any indices moved.
+  const colors = [...palette.keys()].sort((a, b) => (a & 255) - (b & 255));
+  const order = new Uint8Array(palette.size);
+  const table = Buffer.alloc(3 * colors.length), alpha = Buffer.alloc(colors.length);
+  let count = 0, remap = false;
+  colors.forEach((color, i) => {
+    const from = palette.get(color);
+    order[from] = i;
+    if (from !== i) remap = true;
+    table.writeUIntBE(color >>> 8, 3 * i, 3);
+    alpha[i] = color & 255;
+    if (alpha[i] < 255) count = i + 1;
+  });
+  if (remap) for (let y = 0; y < height; y++) {
+    const end = (y + 1) * stride;
+    for (let i = y * stride + 1; i < end; i++) rows[i] = order[rows[i]];
+  }
+  const chunks = [signature, header(width, height, 3), chunk('PLTE', table)];
+  if (count) chunks.push(chunk('tRNS', alpha.subarray(0, count)));
+  chunks.push(chunk('IDAT', compressScanlines(rows, stride)), endChunk);
+  const indexed = Buffer.concat(chunks);
+  return indexed.length < rgba.length ? indexed : rgba;
+}
+
 // Each bundle owns its scanlines. Compression can apply Up in place, so the next
 // frame rewrites every filter byte and pixel before its PNG stream is produced.
 export function pngFrameEncoder(width, height) {

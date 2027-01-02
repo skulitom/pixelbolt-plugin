@@ -400,5 +400,3 @@ function isoTileSet(sources, [tw, th]) {
   lines.push(...ids.map((id, i) => `sources/${i} = SubResource("${id}")`), '');
   return { text: lines.join('\n'), warnings };
 }
-// One sheet's TileSet: tileSets([{ atlas, tiles, ...options }]).
-export const tileSet = (atlas, tiles, options = {}) => tileSets([{ atlas, tiles, plain: [], ...options }]);

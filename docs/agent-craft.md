@@ -24,13 +24,331 @@ How to draw a character, a creature, a portrait, icons, a prop, a building, tile
 2. **Work at true pixel size**: no smoothing, no half-pixels, a chosen palette, clear pixels round a sprite.
 3. **Look at every draft**, enlarged and at true size, and redraw what looks weakest. For an animation, look at its frames in a row and at a GIF.
 4. **What people named when they said why they chose one**: clear outlines and definition, strong colour and contrast, a characterful build and face, shading that shows what a thing is made of, a full scene, and small movements such as plants in the wind. In an effect: the light it throws on a scene drawn round it, splash and foam, how it starts and how it ends.
-5. **Save the frames as PNG**: `walk_00.png`, `walk_01.png` … for the animation `walk`, and a name with no number for a still. All frames in a folder are one size, so give an arrow, icons, buildings and tiles of other sizes a folder each and pack each one.
-6. **Pack them**: `pixelbolt pack <folder> --out <new folder> --name hero` writes the sheet, atlas, single frames, Godot files, a preview page and a GIF of each animation, every visible pixel as you drew it. `--timing` takes milliseconds, `{"walk": 90, "attack": [80, 40, 120]}`, as a file or inline, and `--gif-scale 3` enlarges the GIFs.
-7. **Deliver** the packed folder and your scripts, which are the source for later changes. Say what a game needs to know: which way a character faces, where its feet are in the frame, the ground speed that fits its walk, the frame and point where an arrow or a blow leaves, and whether an effect loops.
+5. **When it is finished, redraw its three weakest parts once.** Of four finished pictures, people preferred three after this pass and none before it. Look at it as another, senior artist who did not draw it, beside the best commercial pixel art of its kind that you know, and write down the three things that most separate them. Look in this order: the build, pose and silhouette (in a scene, the layout and what the eye goes to first); how it moves; who lives in it and what they are doing; the light; whether each thing's shape and material reads at a glance.
+   - Draw those three again from nothing, not over the old drawing. When the build or the layout is one, start there and fit the rest to it.
+   - Lay each frame over the one before and look at what moved, and how far. Redraw what moves all together or by the same amount every frame: weight shifts first, cloth, hair, tails and leaves follow late, and a flame, a puff of steam or an animal has uneven timing of its own.
+   - Give a scene somebody at work or an animal about its business, and a figure who casts, strikes or lifts a different pose for the wind-up, the act and the hold.
+   - Set old and new side by side, and take back what was better before.
+6. **Save the frames as PNG**: `walk_00.png`, `walk_01.png` … for the animation `walk`, and a name with no number for a still. All frames in a folder are one size, so give an arrow, icons, buildings and tiles of other sizes a folder each and pack each one.
+7. **Pack them**: `pixelbolt pack <folder> --out <new folder> --name hero` writes the sheet, atlas, single frames, Godot files, a preview page and a GIF of each animation, every visible pixel as you drew it. `--timing` takes milliseconds, `{"walk": 90, "attack": [80, 40, 120]}`, as a file or inline, and `--gif-scale 3` enlarges the GIFs.
+8. **Deliver** the packed folder and your scripts, which are the source for later changes. Say what a game needs to know: which way a character faces, where its feet are in the frame, the ground speed that fits its walk, the frame and point where an arrow or a blow leaves, and whether an effect loops.
+
+**A character that moves** goes wrong in one way more than any other: it looks put together from parts, and moves like a jointed paper doll. Three of four characters looked more professional when they were drawn again like this, for their build, pose and movement:
+
+- **Silhouette first.** Draw the key poses of every animation as flat black shapes: a line of action through the whole body, the weight on one leg, large shapes against small ones, clear gaps between arms and body. They read at true size with nothing drawn inside. Change the proportions until the shape alone has character, then draw everything else within it.
+- **Move by poses, not by turning parts.** The spine bends, shoulders and hips tilt against each other, the head leads or lags, the body squashes as it lands and stretches as it leaves. Cloth, hair, tail and weapon follow one to three frames late. An idle shifts its weight, not only up and down. An attack has a long wind-up held a beat, one or two very fast frames with a smear, the hit held, and a slow recovery. Time the frames unevenly.
+- **One light over the whole figure**, not one on each part: the head, chest and near shoulder brightest, the far arm and leg darker. Where forms overlap, a step of tone parts them, and a dark line only where one lies well over another.
+- **Keep it defined.** Do not simplify it into flat areas or let it sink into shadow: people found that less defined, and liked an older drawing better for its face, hair and colours. Crisp edges, bright clear colours, a face with readable eyes and an expression, shaped hair, and the few details that say who it is, such as trim, a crest or a buckle. Leave out what only fills space.
 
 **An effect** (fire, smoke, water, an explosion, a spell) is drawn this way too: give it a body, a start, a main action and an end, and show it lighting the ground and whoever stands near. Deliver it on a clear canvas for the game, and staged in its scene as well unless the request rules that out. A shipped preset or a simulation ([Effects](#effects)) is the quick way when one already shows what was asked, when plain smoke, fire or water will do, or when many colour variants are wanted. The two go well together: draw the house, and lay a preset's smoke over its chimney or its fire in the hearth, in your own scene or as a second sprite.
 
 Take another route when you have only the MCP tools, or when the user wants an editable recipe or a change to one: then [Drawing by hand](#drawing-by-hand), [Characters](#characters) and [New effects](#new-effects).
+
+## One preset clip
+
+Search with `node bin/draw.mjs --find walking fox` or the offline launcher's `run.mjs --find walking fox`. Read the preset name and clip name, then the native size and timing. If you get `matches`, repeat the search with one of those names. For `clips` choose the action you need. An empty search result points to the drawing examples.
+
+For a fireball or spell projectile you can search by direction. Try `node bin/draw.mjs --find fireball right` or `node bin/draw.mjs --find ice projectile down-left`. The angles run clockwise on screen, starting at zero for right. The launcher also takes these directions directly, as in `node bin/draw.mjs bolt.apng --preset fireball up-right` or `node bin/draw.mjs shard.gif --preset ice-spells projectile-left`. The Node API takes the measured clip names, here `fireball-315` and `projectile-180`.
+
+Give the local drawing launcher a new path followed by `--preset`, the preset name and the animation if it has more than one. Use `--help preset` for the argument order. For a campfire the name alone works. For a fox choose an action like `walk` or `run`.
+
+- For `out/fox.atlas.json --preset fox walk` use a fresh folder. The atlas has just the walk, its original anchor and point coordinates, and the time spent on each pose. It comes with a native sheet, separate numbered frames and one GIF.
+- For `fire.gif --preset campfire --keyframes 8` the GIF plays at native resolution. The optional limit keeps up to eight representative poses with the combined time of each group. Use this for an atlas too. GIF delays round to 10 ms steps with a 20 ms floor.
+- For `blast.apng --preset fireball-explosion` the APNG keeps partial transparency and exact millisecond timing. It also takes `--keyframes`.
+- For `node bin/draw.mjs pendulum.apng --preset lantern --ping-pong --keyframes 32 --ms 75` the lamp swings out and back in 2.4 seconds. The return trip plays the interior poses backwards, without repeating either endpoint. The limit counts both legs. An odd limit can leave one slot unused.
+- Choose one of `--loop`, `--once` or `--ping-pong` after the clip name to change playback. Looping repeats the existing clip. Check where its ends meet. Without a switch the original playback stays in place.
+- For a smaller grid, `node bin/draw.mjs fox.apng --preset fox walk --fit 24` limits the longer side to 24 pixels. Use `node bin/draw.mjs square.apng --preset fox walk --fit 32x32` for an exact canvas. Extra space becomes clear margins. This keeps the same scale through the clip, including landmarks. It uses the original colours, but small details can disappear. Check the reduced animation. In a script use `fit:24` or `fit:[32,32]` on the preset. The separate `size` option crops or adds margins. Choose one.
+- For an animation or atlas, `node bin/draw.mjs spin.apng --preset coin --ms 80` shows every output pose for 80 ms. A list like `node bin/draw.mjs spin.apng --preset coin --ms 90,80,70,80,90,100` sets the delays in playback order, one per output frame, from 1 to 60000 ms. GIF delays round to hundredths of a second.
+- For `node bin/draw.mjs loot.gif --preset coin --once --scale 4` the coin plays once at four times its size. Use `--scale` from 1 to 16 on a GIF or atlas. In a game folder this enlarges just the GIF preview. The PNGs and the game coordinates stay at native size.
+- If a search says `opaque`, the native clip has no transparency. Try `node bin/draw.mjs flag.apng --preset flag --transparent` or `await preset('flag',{transparent:true})`. A preloaded kit can read a prepared transparent version. This option omits the background of a body simulation, the empty space fill of a powder simulation, or a recipe's background and layers named `sky`, `background` or `backdrop`. It never erases by colour. A frame with no fully transparent pixel stops the export.
+- To face the other way, try `node bin/draw.mjs left.gif --preset fox walk --flip-x`. This also reflects anchors and attachment points on a game sheet. In a script use `await preset('fox',{animation:'walk',flipX:true})`. Any measured travel changes sign.
+- To change an effect's palette, try `node bin/draw.mjs frost.apng --preset fireball right --recolor frost`. In a preloaded kit this reuses the effect simulation. Use a theme or a six-digit hex colour with an effect, fluid, crystal or wave. Recolouring keeps the original clock.
+- For `flash.png --preset fire-explosion` the PNG picks a bright pose. Use a [drawing script](#drawing-with-a-preset) to pick a specific frame or add custom details.
+
+Tile sets are collections of tiles. Use the tile workflow for those. The compact atlas records playback and landmarks. For extra resources such as engine files use a full render.
+
+## Drawing over a clip
+
+Use `node bin/draw.mjs --help stamp` or the offline launcher's `run.mjs --help stamp`. Save the reply as a new `draw.mjs`. This pickup bobs over a shadow. A glint passes in front of the coin.
+
+```js
+export default ['loot.apng',24,32,{preset:'coin',animation:'spin'},(p,i)=>{
+  p.oval('plum0',12,27,7,2)
+  const b=p.stamp(0,2+Math.round(p.wave(2)),p.frame)
+  if(b&&i===1)p.star('snow',b.cx+4,b.top,3,4)
+}]
+// Optional ms:[80,120], loop:false
+```
+
+In a launcher array for GIF or APNG, give the clock a `preset` and optionally an `animation`. Draw `p.frame` wherever it belongs. The launcher loads the clip once, keeps its playback mode and reports any notes. The stamp returns the edges of its visible pixels, or `null` when blank.
+
+For new timing, set `ms:80` to show each pose for 80 ms. A list such as `ms:[90,120,90]` sets the exact frame count. Short lists select representative poses and long ones repeat poses in order. Add `loop:false` for one play or `loop:true` to repeat. Use `keyframes` to cap source poses, `flipX` to mirror, `transparent` for declared backgrounds or `recolor` for effects.
+
+For independent clocks or multiple stamps use a function export. Load each clip with `await preset(name,options)` and sample `clip.frameAt(ms)` at the current time. See [Brushes](#brushes).
+
+## Simple PNG
+
+Give the checkout’s `bin/draw.mjs` or the offline skill’s `run.mjs` a fresh PNG path, width, height and one or more shapes. For a badge with a hole, pass `badge.png 16 16 box 2288ff 1 1 14 14 3 oval clear 7 7 3`. Use `--help glyph` for the argument order. This form only draws shapes. Use a [script](#local-drawing-scripts) for loops, layers, animation or fixed placement.
+
+- Each shape takes an ink then numbers. Use six hex digits for a solid colour, eight for RGBA, a name from [Ink](#ink) for shading or a swatch like `gold2` for flat paint. Use `clear` to cut through earlier shapes.
+- For `box`, give the top left, width, height and an optional corner radius. For `oval`, give the centre and radius, then an optional vertical radius and tilt in degrees.
+- For `dot` or `poly`, give x,y pairs separated by spaces. For `line` or `curve`, give the width first. Each shape takes up to 8,192 numbers. `eye`, `orb`, `arc` and `star` take the same numbers as the [drawing tools](#drawing-tools).
+- Leave one clear pixel around the art. As with [drawing by filename](#drawing-by-filename), check the notes for any shift or trim.
+
+## Local drawing scripts
+
+The checkout's `bin/draw.mjs` and the offline drawing skill's `run.mjs` load a local Node module. For an example, pass `--help` followed by `icon`, `png`, `gif`, `apng`, `stamp` or `sheet` to either launcher. Use `icon` for a small transparent PNG with mirrored details or holes. Use `png` for rounded panels or a tile. Save your edited script as a new `draw.mjs` and pass its path to the launcher. Resolve both script and artwork paths from the working directory. A script runs with the same access as any other Node program. Only run code you trust.
+
+```js
+export default ['coin.png',16,16,p=>p.layer('gold0',()=>p.oval('gold',7,7,5,3,-30))]
+```
+
+The array contains the arguments of the default drawing function below. Both launchers also take a function as the default export. It receives `{sprite,sheet,still,gif,apng,preset}` from the local engine. Return the result to print its notes.
+
+## Drawing by filename
+
+For a short Node script in a checkout or a local install, save one of these examples as `draw.mjs` and run `node draw.mjs`. Use a new path. The default import picks a writer from the filename and prints each adjustment once. The named writers below return notes for your own handling.
+
+```js
+import draw from 'pixelbolt/draw'
+await draw('coin.png',16,16,p=>p.layer('gold0',()=>p.oval('gold',7,7,5,3,-30)))
+```
+
+```js
+import draw from 'pixelbolt/draw'
+await draw('sun.gif',16,16,[120,180],p=>p.layer(...p.orbit(1,2),'navy0',()=>p.oval('gold',7,7,4,3)))
+```
+
+```js
+import draw from 'pixelbolt/draw'
+await draw('ice.apng',16,16,[85,125],(p,i)=>{p.oval('#94eeff66',7,7,5+i);p.orb('ice',7,7,3)})
+```
+
+```js
+import draw from 'pixelbolt/draw'
+await draw('out/sun.atlas.json',24,24,{idle:[80,120]},(p,i,key)=>p.layer('navy0',()=>p.oval('gold',12,11+i,8,5)))
+```
+
+The short icon example starts from a polished gem.
+
+```js
+import draw from 'pixelbolt/draw'
+await draw('gem.png',16,16,p=>p.orb('ice',7,7,5))
+```
+
+For a silhouette with no openings, use `seal` in place of `layer` for a one-pixel outline that fills enclosed gaps. For a mask, finish the rim first. Punch both eye holes through the finished paint with `cut(()=>mirror(16.5,()=>oval('coal',10,12,4,2,22)))` on a 34-pixel canvas. The left eye reflects across the gap between columns 16 and 17. For spots or seeds give `dot` several pairs, as in `dot('gold6',8,8,10,6,12,10)`.
+
+A PNG takes the function right after the size. A GIF or APNG takes one clock before the function. Use `.apng` or the named `apng` writer for native size, exact timing and full alpha. Leave out the GIF settings `scale`, `background` and `dither`. An `.atlas.json` path takes named clips and also writes the sheet, native frames and GIFs in the same folder as `sheet`. The atlas suffix must be lower case. Use `{ms:[80,120],loop:false}` for one play. The callback receives `(brushes,index,clip,elapsedMs)` for animation.
+
+The shortcut tries `contain:1`, which can shift a drawing, trim shared seams or fit individual poses. Check the notes and watch planted feet. The shortcut skips the inset below three pixels on either axis. Pass `{fit:0}` last for edge-to-edge art, `{fit:1}` for shared placement only or `{margin:1}` for translation alone. It also flags repeated poses within an animation. Pass `{distinct:false}` for intentional holds. Other options and the returned result are the same as for the named writer.
+
+## Brushes
+
+```js
+import {sheet,still,gif} from 'pixelbolt/draw'
+await sheet('out','sun',24,24,{idle:[80,120]},(p,i,key,ms)=>
+  p.layer('navy0',()=>p.oval('gold',12,11+i,8,5)),{fit:1})
+```
+
+`still(file,w,h,fn) gif(file,w,h,ms,fn)`. Once `{ms,loop:false}`.
+`dot(c,x,y) line(c,w,...xy) curve(c,w,...xy) poly(c,...xy) box(c,x,y,w,h) mirror(x,fn)`.
+Ramps `gold copper ember ruby rose plum navy blue ice mint leaf steel wood slate coal snow`. 0–6 for solids. Fit can trim. See `notes`.
+
+## Still
+
+`node draw.mjs`
+
+```js
+import {still} from 'pixelbolt/draw'
+await still('coin.png',16,16,p=>p.layer('gold0',()=>p.oval('gold',7,7,5,3,-30)),{fit:1}) // May trim
+```
+
+`dot(c,x,y) box(c,x,y,w,h) line/curve(c,w,...xy) poly(c,...xy)`. See `notes`.
+
+## GIF
+
+`node draw.mjs`
+
+```js
+import {gif} from 'pixelbolt/draw'
+const r=await gif('sun.gif',16,16,[120,180],(p,i)=>
+  p.layer(...p.orbit(1,2),'navy0',()=>p.oval('gold',7,7,4,3)),{fit:1})
+console.log(r.notes)
+```
+
+Once `{ms,loop:false}`. Use `scale:4` for 4×.
+`dot(c,x,y) line(c,w,...xy) curve(c,w,...xy) poly(c,...xy) mirror(x,fn)`.
+
+## Footsteps
+
+`node draw.mjs` makes a walker. The dots on the ground move left by 24 pixels per loop.
+
+```js
+import {gif} from 'pixelbolt/draw'
+await gif('march.gif',32,28,Array(8).fill(90),({step,wave,travel,layer,oval,line,dot})=>{
+  for(let x=4-travel(24);x<32;x+=8)dot('steel4',x,26)
+  const y=11+wave(1,2)
+  layer('navy0',()=>{
+    for(const d of [.5,0]){
+      const [x,b]=step(15,22,24,4,d)
+      line(d?'steel2':'steel',3,15,y+4,x,b)
+      oval(d?'wood':'gold',x+1,b,4,2)
+    }
+    line('steel',1,10,y-4,8,y-7)
+    oval('ruby',8,y-7,1)
+    oval('copper',15,y,9,6)
+    oval('navy',18,y,5,4)
+    for(const x of [17,21])line('ice5',1,x,y-1,x,y+1)
+  })
+})
+```
+
+- `step(x,y,distance,lift,offset=0,stance=.5)` returns a foot point. Use signed whole pixels of travel per cycle and a positive whole lift. Offset by half a turn for the other foot. Use a shorter stance for a run, as in `step(16,24,32,6,.5,.25)`. Stance is the fraction of the cycle spent on the ground, strictly between 0 and 1.
+- Scroll scenery by `-travel(distance)` on each pose. The planted foot stays fixed against it. Check that the timeline samples both lifts. A long hold can skip one.
+- `wave(amount=1,cycles=1,offset=0)` gives a sine wave. Offset by .25 turns to start at the crest. These tools follow elapsed milliseconds in the native clip, before GIF rounding.
+
+## Sketch
+
+`node draw.mjs` → PNGs, atlas, GIF. Mind outlines and motion.
+
+```js
+import {sprite} from 'pixelbolt/draw'
+const r=await sprite('game','orb',16,16,{idle:[760,100]},({ink,layer,oval,stamp},i)=>{
+  ink('krph','#214 #b15 #f47 #fed') // or 'rose'
+  layer(0,i,'k',()=>{ //dx,dy,rim
+    oval('rph',8,7,5) // dark,mid,light
+    stamp(5,6,i?'. kk...kk':'k.....k k.....k ..k.k ...k')
+  })
+},{margin:1})
+console.log(r.notes)
+```
+
+Once `{ms:[60,90],loop:false}`. `dot(c,x,y) box(c,x,y,w,h) line(c,w,...xy) poly(c,...xy) clip(fn) cut(fn) mirror(x,leftFn) glow(c,x,y,r)`.
+`arc(c,x,y,r,w,a,b) polar(x,y,r,a)` clockwise degrees from right.
+
+## Drawing in Node
+
+Separate limbs in silhouette. Light the focal point. Vary poses, lag ears, hold hits. Check last-to-first.
+
+Run `node draw.mjs` in a checkout or local install for PNGs, atlas, GIFs and Godot.
+
+```js
+import { sprite } from 'pixelbolt/draw'
+const r=await sprite('game','wisp',32,32,{idle:[420,180,90,180]},({ink,layer,line,stamp},i,key)=>{
+  ink('kslh','#1c163a #6433b0 #b17cff #fbd8ff') // or 'plum'
+  layer(0,[0,-2,0,1][i],'k',()=>{ // dx,dy,outline|null
+    line('slh',[19,2],14,16,27,17+i)
+    stamp(9,14,i===2?'. kk.....kk':'hk.....hk kk.....kk kk.....kk ...k.k ....k')
+  })
+},{look:true,margin:1})
+console.log(r.notes)
+```
+
+Use ms for a still, `{ms:[80,90],loop:false}` for one play. One ink or three keys (shadow, mid, light) for `line(c,width,...xy) oval(c,x,y,rx,ry) box(c,x,y,w,h) poly(c,...xy)`. Also `dot(c,x,y) glow(c,x,y,r,strength) mirror(x,drawLeft)`. `clip(fn)` paints inside marks. `cut(fn)` erases. Use degrees clockwise from the right for `arc(c,x,y,r,w,start,end)` and `polar(x,y,r,angle)`.
+
+## Ink
+
+Metals shine. Try `oval('gold',8,8,5)`. Add 0–6 for a solid (`gold0` dark, `gold6` light). Use `ink('abc','gold')` for `stamp(4,3,'..c .cb ba')`. Give 1–7 keys. Dots skip slots, as in `ink('kd.....','navy')`.
+
+Choose gold, copper, ember, ruby, rose, plum, navy, blue, ice, mint, leaf, steel, wood, slate, coal or snow. For exact colours use `ink('abc','#613 #c62 #fea')`.
+
+## Saving a drawing
+
+Import `printNotes` from `pixelbolt/draw` to print adjustments and warnings. For example, `printNotes(await still('art.png',32,32,draw,{fit:1}))` is silent on a clean save. It returns the same result for further use.
+
+For a single PNG, use `still(file,width,height,draw)` with a new path ending in `.png`. The callback gets the same drawing tools as `sprite`. An optional last argument `{margin:1}` can shift the drawing. The `notes` array is empty on a clean export, as with `sprite`. A still on its own can be up to 4096 pixels a side and 4,194,304 pixels in total. For a scene backdrop use smaller tiles with repeat or a tilemap.
+
+For just one [GIF](#gif), use `gif(file,width,height,timing,draw,options)` with a new `.gif` path. Give a list of times in ms or `{ms:[80,90],loop:false}`. The callback gets `(p,i,"gif",elapsedMs)`. Options include `margin`, `fit`, `contain`, `distinct`, `scale`, `background` and `dither`. The result gives the file, scaled width and height, scale, frame count (`frames`), rounded duration in ms, loop flag and notes. GIF delays use 10 ms steps with a 20 ms minimum.
+
+For a [compact sheet](#brushes) use `sheet(folder,name,width,height,timing,draw,options)`. It writes `<name>.png`, `<name>.atlas.json`, `frames/*.png` and `gifs/<clip>.gif` for clips with playback. The atlas uses the same format as `sprite`. PNGs can use a lossless indexed palette. A single frame with just a time is a still. Give it `{ms:90,loop:false}` for an explicit play. If any requested GIF fails, the group stays unwritten. Use `sprite` with the same arguments for extra files including a preview, engine resources and an editable copy when possible. Only `sprite` takes `look`.
+
+## Drawing tools
+
+For a sprite, use a new output folder each time. The callback receives a fresh transparent canvas, frame number, clip name and elapsed milliseconds. The first pose of each clip starts at zero. Coordinates round to native pixels. Destructure the other functions you need in the same way as `line`. Draw groups synchronously.
+
+- To put flecks of light on a wing, use `dot('gold6',4,3,8,6,3,8)`. Give one or more x,y pairs. A repeated point paints again, including with a translucent ink.
+- To keep a badge solid, use `seal('navy0',()=>{ /* draw the badge */ })`. It adds one pixel around the visible marks, then fills every enclosed transparent pocket with the same ink. A diagonal gap alone counts as closed. Apply `cut` afterwards to punch a handle or a window. Choose `layer` when gaps should stay clear.
+- For a metal frame, `rim('gold',()=>box('plum',4,6,16,10,3))` adds two pixels around the group. The inner band catches light from the upper left. The outer band is dark. Leave room for both. Use a palette name or three shades from dark to light. For a flat outline use `layer('gold0',draw)`.
+- For a rounded backpack or button, use `box('leaf',3,4,16,12,3)`. The last number rounds the corners inside the width and height. Omit it for square corners. Use 1 to trim just the four corner pixels on boxes at least 3×3. An oversized radius stops where a straight edge would disappear.
+- For a shaded shape try `oval('gold',8,8,5)`. Each palette in [Ink](#ink) works directly on shapes and strokes. The metal paints `gold`, `copper` and `steel` have a narrow reflection. For three plain bands use `ink('abc','gold')` and paint with `'abc'`. A single colour such as a dot or a layer contour uses its midtone. Add a number for a solid swatch, from `gold0` to `gold6` in order of brightness. These use lowercase. Custom names take priority, followed by three custom keys on shaded brushes. For a stamp, assign your keys first.
+- `ink({brass:'ffcc80'})` names a colour. For ready-made palettes see [Ink](#ink). Prefix short hex colours with `#`, as in `#fa8`. In a stamp use single-character keys, whitespace between rows, dots to skip. For a lit fill, arc or stroke, `'krh'` is short for `['k','r','h']` when all three keys exist. An exact name like `ink({red:'#c21'})` always wins over the single keys. The array also takes named and hex colours.
+- `stamp(x,y,image)` places the top left of a native RGBA image. It takes `{width,height,data}` with four straight RGBA bytes per pixel in a `Uint8Array` or `Uint8ClampedArray`. Preset frames fit directly. Use a transparent stamp for an overlay.
+- Attach a prop to the moving silhouette with `const b=p.stamp(x,y,frame)` and `if(b)p.orb('gold',b.cx,b.top-2,2)`. A stamp returns `left`, `top`, `right`, `bottom` (inclusive) and centre `cx`, `cy` in the current layer. The centre can fall between pixels. This measures the stamp's own nontransparent pixels on the canvas before masks, outlines or automatic framing. An empty or fully cropped stamp returns `null`. Stray sparks count, so use the frame's named points for a precise joint.
+- `await preset('fire-spells:impact')` from `pixelbolt/draw` returns one compiled clip without writing files. It has `width`, `height`, `animation`, `duration` in ms, `timing` for `sprite`, `notes`, and `frames` in playback order. Treat image data as read-only because holds can share pixels. Use `frameAt(ms)` to sample a loop or hold the end of a single play. The `frames` option thins a longer clip, keeping its duration.
+- Use `(p,i,key,ms)=>p.stamp(0,0,fire.frameAt(ms))` to play a fire on a different drawing clock. Some frames have `anchor` and named `points`, both in the final canvas coordinates. For `const fox=await preset('fox',{animation:'walk'})`, stamp every pose at the same height. The anchor bobs, the planted feet stay level.
+- For an opening gate, use `const y=tween(36,7,'linear',3,8)`. The bar stays at 36 up to pose 3 and reaches 7 at pose 8. Pose numbers start at zero. The position in between follows elapsed milliseconds and can be fractional. `tween(a,b)` spans the clip. On a single play it lands on the last pose, so that pose's hold doesn't slow the move. A loop reaches the target at the wrap, useful for `tween(0,360)`. Use `tween()` for progress from 0 to 1. For easing, the third argument can be `in`, `out`, `inOut`, `overshoot`, `bounce` or `hold`. Try `tween(0,6,'out')` for a quick start.
+- For a hover, use `layer(...orbit(1,2),'navy0',draw)`. `orbit(rx=1,ry=rx,cycles=1,offset=0)` returns whole [x,y] offsets along an ellipse. Start at the right and move clockwise. Use a negative cycle count to reverse or a quarter turn of offset to start at the bottom. The clock follows each clip as in [Footsteps](#footsteps). For an eight-pose loop, try two pixels of travel each way. Tiny orbits can repeat a pose.
+- For a freehand walk use `step(x,y,distance,lift)` with `travel(distance)` for scrolling and `wave(1,2)` for two bobs per cycle. See [Footsteps](#footsteps).
+- For the fox and other walks with measured foot contacts, `fox.travel[i]` gives horizontal distance in native pixels at each pose. Scroll the path by `-fox.travel[i]` to keep planted paws still. `fox.travel.at(-1)` is the distance over the whole loop, 12 pixels here. Leftward travel is negative. A shortened clip, or one without a reliable fit, has no `travel` array.
+- `mirror(15.5,()=>stamp(8,9,'kh kh kk'))` draws the left half once and reflects it across the gap between columns 15 and 16. Use 16 to include a single centre column. For a stationary group, `layer('k',draw)` omits the two zero offsets. For a contour and aura, pass colours to `layer` from the inside out, as in `['k','r','h']`.
+- `line('r',[5,3,1],9,8,6,12,3,11)` tapers a stroke. Replace `'r'` with `['k','r','h']` to light a rounded stroke from the top left. The three tones follow the bend. A stroke blends only once where it crosses itself.
+- `curve('gold',[5,1],3,11,6,1,15,8)` draws a tapered Bézier from (3,11) to (15,8) bending towards (6,1). For an S bend use two controls, as in `curve('blue5',1,8,5,15,9,1,15,8,19)`. Give one width, two end widths or one per pair. The inner points steer the curve and its width without having to lie on it.
+- Draw a small eye with `eye('coal0',9,8)`. The next two arguments are radii, defaulting to 1 across and one more down. Blink with `eye('blue',9,8,2,i===3?0:3)`. Zero height closes it. Leave room below hats and draw the visible eyes last. For a glass lens with no pupil use `orb('ice',9,8,4)` or add a vertical radius. Both brushes use a palette for the dark rim, lit base and reflection. A custom three-colour ramp keeps those three inks. A solid ink gets a white glint of the same opacity where it fits.
+- Tilt a leaf with `oval('leaf',9,16,6,3,40)`. Give the centre, horizontal and vertical radii, then a clockwise angle in degrees. A circle looks the same at every angle. For an unlit solid use a numbered swatch or hex colour.
+- `arc('a',12,10,8)` draws the inside rim of a circle one pixel wide. For a three-pixel band from the top to the right use `arc('a',12,10,8,3,270,360)`. Use one ink or the same three shades as an oval. A width greater than the radius fills the sector. The end can wrap past zero. Equal angles draw nothing, a difference of 360° or more draws a complete ring.
+- `star('gold',12,12,8)` lights a five-point star. After the outer radius you can give the tip count (3–32), inner radius and angle of the first tip in clockwise degrees. Start at the top with −90. The inner radius defaults to 45% of the outer radius, or 25% for four tips. Try `star('#fff',9,6,2,4,0)` for a thin glint. A loop turning by one tip uses `star('ice',16,16,11,6,5,-90+60*i/n)` for frame `i` of `n`, starting at zero.
+- To tilt a drawing, use `const tilt=rotate(12,15,10)` with a centre and clockwise degrees. Pass existing coordinates, as in `line('wood',2,...tilt(12,5,12,26))`. The centre stays at (12,15). For example `rotate(12,15,90)(12,5)` gives `[22,15]`.
+- Keep the head of a hammer on its handle with `const at=turn(16,18,-30)`, then `line('wood',3,...at(0,0,10,0))` and `line('steel',5,...at(10,-4,10,4))`. Give the pivot and a clockwise angle in degrees. Each call to `at` takes local x,y pairs and returns a flat list of points. A single signed distance follows the local x axis. Use the same angle for a tilted oval at the tip, such as `oval('gold',...at(10),3,2,-30)`. For a loop use `turn(16,18,tween(0,360))`.
+- Aim a hand with `line('k',1,12,10,...polar(12,10,6,angle))`. Zero degrees points right and 90 points down. A negative distance goes the other way. For example, `polar(9,8,-2,90)` gives `[9,6]`. The point keeps its fractions until drawn.
+- Use `clip(()=>box('a',0,12,32,20))` after an oval to fill just its lower part. It keeps the alpha of every pixel in the current group. Use `cut(()=>oval('k',8,9,2))` to punch a hole, where the colour sets only the opacity. Both see marks made in this layer and leave its parent alone. Apply contours afterwards with the enclosing `layer`.
+- Optional `margin:1` reserves a clear pixel on every side. It moves all clips together by the smallest whole-pixel shift that fits. It sees up to one margin beyond the canvas, including glows. A stroke reaching the next pixel or an oversized set keeps its original crop. Read `notes` for the shift or the three worst poses or ranges, numbered from zero. A range like `walk[2..5]` includes both ends. In `3+ px at the bottom in walk[2]`, the third pose needs at least three more pixels there. Marks wholly beyond the guard are invisible to this check. Omit this for fixed anchors or full backgrounds.
+- For a tight sprite try `{fit:1}` in place of `{margin:1}`. It tries the same shift first. If necessary it can remove up to two one-pixel paths (seams) in each direction. Every removed pixel must match the same neighbour in all poses, including its alpha. This preserves the colours and distinct poses, but can change proportions and spacing. Check the result in motion. If the fit fails, all frames keep their original crop. Read `notes` either way. Both options work with `still` and `gif` too.
+- For a jump or a floating icon, `{contain:1}` can catch marks up to three pixels beyond an edge. It tries `fit` first. If that fails, a shared seam can match the left neighbour in one pose and the right in another, or each pose can be shifted or trimmed separately. Distinct poses must stay distinct. An unsuccessful attempt keeps the original crop for every frame. Check `notes` and watch for jitter. Use `fit` for shared placement, `margin` for translation alone, and omit all three for fixed anchors.
+- For a loop with a new pose on every frame, set `distinct:true` on `gif`, `sheet` or `sprite`. Read `notes` for repeats within each clip. For example, `idle[5] = [0]` means the sixth pose matches the first. The check compares visible pixels after framing, before GIF conversion. It keeps every frame and its time. For a bob that retraces the same pixels, try a sideways sway a quarter turn ahead with `wave(2,1,.25)`.
+- `glow` paints soft bands (default strength 0.6). A transparent GIF can use a fixed 4×4 pattern with `dither:true`. For a known backdrop use `background:'181030'` instead. Use `scale` for GIF size (default up to 4×). PNGs retain partial alpha. `look:true` adds a separate review sheet.
+
+Light surfaces facing the source. Keep glints short on metal. Make the brightest shape read at native size and leave gaps in trails so the action stays legible.
+
+## Drawing with a preset
+
+`node draw.mjs` → PNGs, atlas, GIF.
+
+```js
+import {preset,sprite} from 'pixelbolt/draw'
+const fire=await preset('campfire',{keyframes:8})
+const r=await sprite('game','rest',64,48,{idle:fire.timing},({ink,box,oval,stamp},i)=>{
+  ink('kro','#214 #725 #e84')
+  box('k',0,0,64,48)
+  oval('kro',31,44,23,3)
+  stamp(16,0,fire.frames[i])
+})
+console.log([...fire.notes,...r.notes])
+```
+
+For even steps use `frames`. Use `keyframes:4` for varied holds or `keyframes:1` for a highlight. Sample by `(p,i,key,ms)` and `fire.frameAt(ms)`. For `'fox'` use `{animation:'walk'}` and scroll by `-fox.travel[i]`. Effects take `recolor:'frost'`. `size:[32,32]` crops or pads.
+`dot(c,x,y) poly(c,...xy) line(c,width,...xy) layer(dx,dy,outline,fn) mirror(x,leftFn) arc(c,x,y,r,width,start,end)`. Three keys shade.
+
+## Packing drawings
+
+Save same-size PNGs as `prism_00.png` and `prism_01.png`. Run `pixelbolt pack <folder> --brief --out game --name hero --gif-scale 4 --timing '{"prism":[80,100]}'` for native frames, sheet, atlas and looping GIF. For one play use `{"prism":{"ms":[80,100],"loop":false}}`. Read `notes`.
+
+## A first recipe
+
+A cat blinks and dips one pixel. Call this tool with the object below. For the CLI, save just the `project` object as a JSON file.
+
+```text
+pixel_render {"project":
+{"version":1,"name":"pip","width":16,"height":16,
+"palette":{"k":"#241733","r":"#ae4144","o":"#fa8236","y":"#ffc05c","w":"#fff2cc"},
+"frames":[{"name":"up","duration":860,"ops":[{"op":"grid","x":1,"y":2,"rows":[
+"..kk......kk..",".kyyk....kyyk.",".korkkkkkkrok.",".koyyorroyyok.",
+"koyyyooyooyyok","koyyyyyyyyyyok","koowkooyowkook","kookkooookkook",
+"krowwwkkwwwork",".krwwkwwkwwrk.","..kroowwoork..","...kkkkkkkk..."]}]},
+{"name":"blink","from":"up","duration":110,"translate":[0,1],
+"ops":[{"op":"grid","x":4,"y":9,"rows":["oooooooo","kk....kk"]}]}]},
+"gif":{"scale":4},"brief":true}
+```
+
+Grid rows have equal widths. A letter paints one pixel, a dot skips it. Frames loop in order with durations in ms. Check the sheet, reuse the returned `revision` for edits. Ask for help with no arguments for the full quick start.
+
+## Recipe starters
+
+Use these with a checkout, a skill installed by Pixelbolt, or the corresponding files on GitHub. Copy a starter and its assets into your working folder. Use a new name for each edit and export.
+
+- Start with `examples/tiny-dungeon.json` or `examples/rpg-interface.json` for stills. For poses use `help craft "Characters"` and `examples/hero.poses.json`, `examples/knight.poses.json`, `examples/fox.poses.json` or `examples/slime-idle.poses.json`. Compile sources first. For walks see `docs/animate-your-sprite.md`.
+- For maps and scenes see `examples/meadow.autotile.json`, `examples/iso-tiles.json`, `examples/iso-glade.scene.json` and `examples/forest-spirit-lit.scene.json`.
+- Use `import` for a PNG, `--pixelize` for enlarged art, `help guide cutout` for a supplied character. Use `patch <recipe> --changes <changes.json> --out <new.json>` for edits.
+- On `render`, check the requested size and playback with `--expect '{"width":32,"height":32,"frames":8}'` using the requested values.
 
 ## Drawing by hand
 

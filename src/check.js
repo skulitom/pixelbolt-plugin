@@ -5,6 +5,7 @@ import { PixelError, isObject, renderProject, displayScale, CANVAS_SIDE as CANVA
 import { autotileFrames } from './autotile.js';
 import { briefPixelFaults } from './inspect.js';
 import { idsOf } from './craft.js';
+import { frameKind } from './frame-match.js';
 
 // The format's limits, as core.js enforces them, so no fix asks for a recipe the renderer refuses: an animation
 // frame's side and area (from core.js), sheet.scale, source frames, their total area, and the names one animation
@@ -299,23 +300,6 @@ const median = values => { const sorted = [...values].sort((a, b) => a - b), mid
 const largestStep = steps => steps.reduce((most, item) => Math.max(most, item.step), 0);
 const series = (items, limit) => items.length > limit ? `${items.slice(0, limit).join(', ')} and ${items.length - limit} more` : items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0];
 
-// Whether two source frames hold the same pixels (fully transparent pixels are equal whatever their colour): each
-// frame is hashed once, and compared in full only with earlier frames of the same hash.
-function samePixels(frames) {
-  const kinds = new Map(), buckets = new Map();
-  const equal = (a, b) => { for (let i = 0; i < a.length; i += 4) if ((a[i + 3] || b[i + 3]) && (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3])) return false; return true; };
-  const kind = index => {
-    if (kinds.has(index)) return kinds.get(index);
-    const { data } = frames[index];
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < data.length; i += 4) hash = Math.imul(hash ^ (data[i + 3] && (data[i] | data[i + 1] << 8 | data[i + 2] << 16 | data[i + 3] << 24)), 16777619);
-    const bucket = buckets.get(hash) ?? [], match = bucket.find(other => equal(frames[other].data, data)) ?? index;
-    if (match === index) buckets.set(hash, [...bucket, index]);
-    kinds.set(index, match); return match;
-  };
-  return (a, b) => kind(a) === kind(b);
-}
-
 // The box of a frame's largest body, its largest group of drawn pixels touching side or corner, with that group's
 // pixel count: [x, y, w, h, count], or null for an empty frame.
 function largestBody({ data }, width, height) {
@@ -384,7 +368,7 @@ function redrawnPixels(a, b) {
 // A single body judges the same by its silhouette and by its largest body, while sparks, embers or drops breaking off
 // a spell, a flame or a splash move the silhouette without the body making that move (see REDRAW and WOBBLE).
 function reviewMotion(project, names, boxes, drawn, recipe, cli) {
-  const motion = {}, notes = [], same = samePixels(project.frames), named = recipe?.animations !== undefined, bodies = new Map();
+  const motion = {}, notes = [], kind = frameKind(project.frames), named = recipe?.animations !== undefined, bodies = new Map();
   const bodyOf = frame => { if (!bodies.has(frame)) bodies.set(frame, largestBody(frame, project.width, project.height)); return bodies.get(frame); };
   for (const key of names) {
     const { frames: order, loop } = project.animations[key];
@@ -414,7 +398,7 @@ function reviewMotion(project, names, boxes, drawn, recipe, cli) {
     if (joins) own.push(`"${key}" jumps when it loops: from ${label(wrap.from)} back to ${label(wrap.to)} the silhouette moves ${wrap.step} px, while the median step is ${within} px. Make the last frame lead into the first.${hint}`);
     // Pixel-identical frames share a silhouette, so only neighbours that don't move are compared. With another
     // duration, an identical frame changes the timing on purpose: a hold, like a repeated frame name.
-    const identical = steps.filter(item => item.step === 0 && same(order[item.from], order[item.to]));
+    const identical = steps.filter(item => item.step === 0 && kind(order[item.from]) === kind(order[item.to]));
     const duration = i => project.frames[order[i]].duration, twins = once(identical.filter(item => duration(item.from) === duration(item.to)));
     if (twins.length) {
       // Runs of identical neighbours read as one hold: "a" = "b" = "c".

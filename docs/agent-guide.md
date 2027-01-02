@@ -518,6 +518,8 @@ A colour given as an option (`--background`, MCP `background`) is a palette name
 
 CLI sharing is opt-in: `pixelbolt share <recipe.json|->` prints a playground link to the resolved source, including wave, crystal, falling-sand and rigid-body sources, which the playground compiles and keeps editable; `render` and `scene` accept `--embed-recipe`, and `import image.png --embedded --out recipe.json` recovers its source. MCP `pixel_render` accepts `share: true` and `embedRecipe: true` for the same resolved recipe. Links carry the recipe text and engine version in the URL fragment, which browsers do not send to a server; PNGs carry them in a compressed recipe chunk, for recipes up to 1 MiB (the most a PNG can carry and still open in Pillow); a larger recipe is refused, so share its file or a link instead.
 
+With Node and the drawing API installed, `pixelbolt help draw png` prints a complete script. The same text comes from `pixel_help` with `topic: "draw"` and `name: "png"`. Save it in a new file named `draw.mjs`, edit it and run `node draw.mjs`. Choose `gif` for one animation, `sheet` (the default) for frames, atlas and GIFs, `walk` for planted feet or `game` for a full export. Help only returns text.
+
 MCP: call `pixel_help` once for a short quick start. Its `topic` returns one longer document when you need it: this guide (`guide`), the [art workflow](art-workflow.md) (`workflow`), the recipe's JSON Schema (`schema`), a complete recipe (`example`), or a source format's schema (`poses`, `scenes`, `autotile`, `fx`, `fluid`, `wave`, `crystal`, `bodies`, `normals`). The guide, the workflow and the craft notes are long, so without `name` each returns its opening and the list of its sections with their sizes. With `name` set to a section's heading (or its start, such as `"Depth"`) it returns that section alone, or for a section over 12 KB (`"Fluid effects"`) its opening and the list of its parts, each read the same way (`"Whitewater"`). A word that starts no heading (`"apex"`, `"gifScale"`) returns the paragraphs that mention it, cut to the table rows, list items and sentences that do; `"all"` is the whole document and `"Fluid effects all"` a whole section. A schema topic is read the same way: without `name` an outline of its properties, with a path of property names (`"effects.bodies"`) that part as JSON, and with `"all"` the whole schema. From a shell, `pixelbolt help <topic> [section]` prints the same, such as `pixelbolt help workflow "Fluid effects"` (`quickstart` for the quick start).
 
 The tools describe `project` only briefly; the server checks every recipe and names the path of any mistake. Send `{ "project": <recipe> }` to `pixel_inspect` (plus any inspection options) or `pixel_validate`, a cheaper check without images. Afterwards pass `{ "revision": <id> }` instead of the recipe, and use `pixel_patch` for edits (or `overlay` to apply a saved correction overlay). When the art is right, call `pixel_render` with the revision. Rendering returns the output `directory`, the key files relative to it (sheet, atlas, `name.pixel.json`, CSS, preview and animations, with `frames/<frame name>.png` standing for the one PNG of each frame), and `animations`: by name, how many frames each plays, its `duration`, whether it loops and, where its frames all last the same, its `fps` (two decimals, or three significant figures under 1; the first 16 animations, the rest named in `moreAnimations`; validate, inspect and compile replies describe them the same way, a still tile set has no rate, and the export's README.txt times every animation of two or more frames) and a PNG contact sheet of **every frame**; pass `listFiles: true` for every path. The CLI's `render` and `scene` reply the same way: the absolute `directory` once and `files` relative to it, without each frame unless `--list-files`. `compile`, `autotile` and `import` write their metadata only to `--metadata <new.json>`; without it the reply says so instead of printing it. Clipping lists the first 16 places, with `clippingOmitted` for the rest. Its `preview` metadata gives the region, sheet layout and cell names/durations. Add `"animation": "idle"` to preview that sequence in expanded playback order, including repeated poses; all animations are still exported. Every render gets a unique output directory, so iterations do not overwrite earlier results.
@@ -526,13 +528,25 @@ Large `pixel_render` previews are automatically sampled to stay inside inspectio
 
 ## Presets
 
+To export a preset sheet, atlas, recipe, GIF and review image in one call, run
+
+```sh
+pixelbolt render --preset campfire --frames 8 --recolor frost --gif-scale 4 --look --out fire
+```
+
+Over MCP, use `pixel_render {"preset":"campfire","frames":8,"recolor":"frost","gif":{"scale":4}}`. As in compile, Pixelbolt recolours the effect, thins each longer animation and then crops or pads to any requested size before checking `base` or applying `changes`. Choose a frame count that divides the original loop to keep an even step. Read `change.kept`, `change.recolored` and `change.warnings` when present. Use `animation` to preview and check a single animation while exporting all of them.
+
 Full CLI preset listings reuse measurements in `output/.presets` when the project already has an `output` directory. Name searches can read that cache. Listing presets in a fresh project leaves the folder empty.
 
-Topic `presets` lists the shipped presets read from the package's `examples/` folder: every `*.fluid.json`, `*.fx.json`, `*.stack.json`, `*.wave.json`, `*.crystal.json`, `*.powder.json`, `*.bodies.json`, `*.poses.json` and `*.autotile.json` source and each plain recipe whose animations all loop (the coin spin, the ember) and that no source there compiles to, each as one line under its name: kind, size, frames (and in how many animations, when more than one), loop or one-shot (or both), colours and what it is for. With `"full": true` (`pixelbolt presets --full`) each is an object instead, with its `name`, `kind`, `file`, `size`, `frames`, `plays`, `colors`, `for` and every animation's frames. It compiles every preset to measure them, so the first listing takes 10–20 seconds (over MCP, past 20 seconds it lists the rest without measuring them, marked `unmeasured` in full, with a `note`; `pixelbolt presets` measures them all). Once the export directory exists, the MCP server keeps those measurements in its `.presets` folder, one file for the engine's exact code, so later listings read them instead of compiling (past the 20 seconds too) and a changed preset or engine is measured again; `pixelbolt presets` measures afresh each time. Topic `preset` with `name` returns one preset's source with any file it names inlined, ready to edit and send to `pixel_compile` as `source` (a plain recipe preset is already a recipe: send it as `project`). A name is the file name without `.json` and its format word (`smoke-puff`, `fire-spells`, `hero`); when two presets would share one, both are named with their kind (`torch.fluid`). One effect of a preset that holds several goes by `<preset>:<effect>` (`ice-spells:impact`): that effect alone, with only the symbols and colours it uses, a small source to build a new effect on. The CLI's `pixelbolt presets [name]` prints the same, and `pixelbolt presets ice-spells:impact --out <source.json>` saves it.
+Topic `presets` lists the shipped presets read from the package's `examples/` folder: every `*.fluid.json`, `*.fx.json`, `*.stack.json`, `*.wave.json`, `*.crystal.json`, `*.powder.json`, `*.bodies.json`, `*.poses.json` and `*.autotile.json` source and each plain recipe whose animations all loop (the coin spin, the ember) and that no source there compiles to, each as one line under its name: kind, size, frames (and in how many animations, when more than one), loop or one-shot (or both), colours and what it is for. With `"full": true` (`pixelbolt presets --full`) each is an object instead, with its `name`, `kind`, `file`, `size`, `frames`, `plays`, `colors`, `for` and every animation's frames. Pixelbolt reuses measurements shipped with the same engine and resolved source. It compiles the remaining presets. After 20 seconds MCP may list some as `unmeasured` with a `note`. Once the export directory exists, the MCP server keeps those measurements in its `.presets` folder, one file for the engine's exact code, so later listings read them instead of compiling (past the 20 seconds too) and a changed preset or engine is measured again. Topic `preset` with `name` returns one preset's source with any file it names inlined, ready to edit and send to `pixel_compile` as `source` (a plain recipe preset is already a recipe: send it as `project`). A name is the file name without `.json` and its format word (`smoke-puff`, `fire-spells`, `hero`); when two presets would share one, both are named with their kind (`torch.fluid`). One effect of a preset that holds several goes by `<preset>:<effect>` (`ice-spells:impact`): that effect alone, with only the symbols and colours it uses, a small source to build a new effect on. The CLI's `pixelbolt presets [name]` prints the same, and `pixelbolt presets ice-spells:impact --out <source.json>` saves it.
 
 With `recolor` (`--recolor` in a shell, and on `gif --preset`) an effect is compiled in other colours: a `pixelforge-fx`, `-fluid`, `-wave` or `-crystal` source or preset, in a theme (`fire`, `frost`, `water`, `lightning`, `earth`, `wind`, `poison`, `nature`, `holy`, `arcane`, `shadow`, `blood`, `spirit`, `rose`, `ash`), one colour's shades and tints (`"#7a3fd6"`, or `7a3fd6` where a shell reads `#` as a comment) or colours from dark to light (`"#24123d,#7a3fd6,#f0d8ff"`). Only palette colours change, so every pixel, frame and light is where it was: a colour takes the theme's colour of its own brightness, and a grey (smoke, stone, steel) stays. What the source draws rather than generates keeps its colours: an emitter's sprite, a fluid's obstacles and bodies, an underlay or overlay, a character from another file. The reply's `recolored` names the `theme`, the keys `changed`, the keys left `grey` and, by drawn thing, the keys `kept`; `"frost sprites"` recolours what is drawn as well, `"frost +holder"` one drawn thing, `"frost -W"` one key fewer. `"arcane greys"` gives the greys the theme's cast too, half way to its colour, so a comet's smoke trail is mauve and still smoke; `"arcane +s"` tints one grey key. A build entry takes `compile.recolor`, and keeps a key its `palette` sets. Other art changes colour by a patch of its palette.
 
 A preset compiled as something else takes its name with `--name` in a shell (`compile --preset frost-nova --recolor poison --name poison-nova --out poison-nova.json`; a build entry's `compile.name`): the recipe is named `poison-nova`, and so are the animation and the frames the compiler had named for it, so the sheet, the atlas, each GIF and every frame file carry the name. Animations with names of their own (a spell set's `projectile-0`, a rig's `walk`) keep them. Over MCP, a render's `saveAs` names the files, and a patch of `name` the recipe.
+
+For a first look, `pixelbolt presets --brief` lists names by kind without measuring the presets. Add a search as in `pixelbolt presets --find "blue torch" --brief` or call `pixel_help {"topic":"presets","find":"blue torch","brief":true}`. Read up to four matches, with an exact name first. `more` counts the others. `recolor` maps an effect to a suggested colour. On a miss the short reply points to a runnable drawing example. It can also give you a colour theme, related names by colour or kind, or parts to try. When you ask for a subject in motion, `relatedByKeyword` gives weaker leads such as a mention in a description. A match on motion alone leaves the subject open. Omit `brief` for full instructions and all matches.
+
+For one clip, try `pixelbolt presets --find "fox run" --brief` or `pixel_help {"topic":"presets","find":"fox run","brief":true}`. Use both names, in either order. The brief search also understands common descriptions such as “a running fox GIF” and “fox run sprite sheet”. You can include a size, frame count or rate, as in “48×32 walking fox at 12 fps”. The reply always gives the native size and clock. Check both before export. A short name such as “knight walk left”, “ice impact” or “fireball 45” can also select a unique clip. A unique match gives the `animation` name and a line for that clip with size, native frame count, playback and total milliseconds. Pass that name to `preset('fox',{animation:'run'})` in a drawing script. A full preset name always wins. The full listing includes `durations` in milliseconds for up to twenty clips per preset. Tile sets have no playback clock.
 
 With `find` (`pixelbolt presets --find "poison nova"`) the listing is only the presets a few words mean: those whose names hold the most of the words, with those the words mean by another name (`shockwave` finds the nova, `comet` the meteor, `barrier` the shield, `thunder` the lightning), else those whose lines or animation names hold them. A word matches whole or without a plural or `-ing` ending. A colour or an element beside the thing (`"poison nova"`, `"blue torch"`, `"arcane meteor"`) finds the thing, and the reply's `recolor` gives the call that compiles it in those colours; a preset already made in that element (`"ice bolt"`: `ice-spells`) is found as it ships. `animations` names the animations the words match inside a set (`projectile-0` to `projectile-315` in a spell set), for `animation` to compile alone, and `also` the kinds of preset the words name. `parts` names the pieces of shipped effects that draw what the words name (`shards`: the flying shards of `ice-spells:impact`), each with what to copy from it, for [an effect no preset covers](agent-craft.md#new-effects).
 
@@ -739,7 +753,9 @@ For sharing where only GIF animates, `pixelbolt gif <recipe> --out <new.gif> [--
 
 `pixelbolt gif-frames <folder> --fps 25 --out <new.gif> [--loops 0] [--background color] [--prefix name_]` makes a GIF from a folder of numbered PNG frames (`name_0001.png` …, from `sequence`, a video tool or an editor) by the same rules, one GIF frame per file in number order. It never quantizes: a frame over 256 colours is refused by name, and frames whose colours differ across the loop each carry their own colour table, so thousands of colours over a loop stay exact. Frame k starts at k × 1000 / fps ms rounded to centiseconds, so 25 fps is 40 ms per frame, 30 fps alternates 30 and 40 ms and keeps the loop's length, and above 50 fps delays are raised to 20 ms (reported). `--loops` is the number of plays, 0 (default) for ever. Without transparency, frames after the first store only the rectangle that changed. The result reports the delays used, colours per frame and in all, gaps in the numbering, other PNGs left out and notes. The PNGs may be RGB, RGBA, greyscale or indexed with up to 8 bits per channel (not interlaced), all the same size and at most 4096 pixels a side, and 134,217,728 pixels (115 frames at 1080 × 1080) and 18,000 frames in all.
 
-`pixelbolt pack <folder> --out <new folder> [--name hero] [--fps 12] [--gif-scale 3]` turns finished PNG frames, drawn by a script, an editor or anything else, into game files: the sheet and atlas, single frames, Godot `SpriteFrames`, CSS, a preview page and a GIF of each animation. `walk_00.png`, `walk_01.png` … are the frames of `walk`, and `walk/00.png` … in a folder of its own are too; a PNG with no number is a still. Every frame has one size, and every visible pixel comes out as it went in. `--timing` holds milliseconds, `{"walk": 90, "attack": [80, 40, 120], "jump": {"ms": 80, "loop": false}}`, as a file or inline; `--fps` times the animations it leaves out, 10 a second by default. One sheet holds at most 256 frames and 16,777,216 pixels (200 frames at 384×216). Past 256 colours or 4,194,304 pixels in all, the bundle has no editable `.pixel.json`, and everything else as usual; a GIF of more than 256 colours is drawn in close ones, and the reply says so.
+For a short reply, use `--brief` with `gif` or `gif-frames`. For example, `pixelbolt gif --preset fox --animation run --scale 4 --brief --out run.gif` writes the running clip. Read the paths, dimensions, frame count, duration in milliseconds and any notes or warnings. The GIF clock can differ from the native clip when a delay needs rounding. Omit `--brief` for palette details, other animation names or the input sequence listing.
+
+`pixelbolt pack <folder> --out <new folder> [--name hero] [--fps 12] [--gif-scale 3] [--look] [--gif-dither] [--brief]` turns finished PNG frames, drawn by a script, an editor or anything else, into game files: the sheet and atlas, single frames, Godot `SpriteFrames`, CSS, a preview page and a GIF of each animation. `walk_00.png`, `walk_01.png` … are the frames of `walk`, and `walk/00.png` … in a folder of its own are too; a PNG with no number is a still. Every frame has one size, and every visible pixel comes out as it went in. `--timing` holds milliseconds, `{"walk": 90, "attack": [80, 40, 120], "jump": {"ms": 80, "loop": false}}`, as a file or inline; `--fps` times the animations it leaves out, 10 a second by default. One sheet holds at most 256 frames and 16,777,216 pixels (200 frames at 384×216). Past 256 colours or 4,194,304 pixels in all, the bundle has no editable `.pixel.json`, and everything else as usual; only GIF frames that exceed their own 256 entries (including transparency) use close colours. The reply counts them. Keeping other frames exact can make the GIF larger. For soft glows on transparent GIFs, `--gif-dither` approximates partial alpha with a fixed 4×4 pattern on the native grid. This can leave visible dots. For a known backdrop use `--background` instead. Both options leave the PNGs alone. Use `--look` to write a review sheet, `look.png`, alongside the native game sheet. On `pack` or `render`, `--brief` skips the file list and routine project details. It keeps the output location, frame count, sheet, atlas, checks, notes, warnings and any removals. Use `--list-files` instead for every path. The reply notes any sampling, GIF timing changes or loss of partial alpha.
 
 ## Video frames
 
@@ -927,6 +943,8 @@ Shell `render` · MCP `pixel_render`
 | — | — | `revision` | string | Use the supplied project. |
 | `--preset` | name | `preset` | string | Use a project, revision or editable PNG. |
 | `--size` | WxH | `size` | string | Keep the preset canvas. Only for presets. |
+| `--frames` | integer | `frames` | integer (1–256) | Keep all animation frames. Only for presets. |
+| `--recolor` | theme | `recolor` | string | Keep the original colours. Only for effect presets. |
 | `--from-png` | PNG file | `fromPng` | string | Use a project, revision or preset. |
 | `--base` | revision | `base` | string | Skip checking the starting recipe revision. |
 | `--changes` | JSON or file | `changes` | array of object (1–1024 items) | Apply no edits before export. |
@@ -934,6 +952,7 @@ Shell `render` · MCP `pixel_render`
 | `--force` | flag | — | — | Refuse to replace existing files. |
 | `--expect` | JSON or file | `expect` | object | Skip requested-delivery checks. |
 | `--animation` | name | `animation` | string | Review the default selection and export every animation. |
+| `--brief` | flag | `brief` | boolean | Include project details and a file list. On MCP, also include frame names and times with the larger review image. |
 | `--list-files` | flag | `listFiles` | boolean | `false` |
 | `--embed-recipe` | flag | `embedRecipe` | boolean | `false` |
 | `--gif` | flag | `gif` | object | No GIFs unless a GIF copy is requested. |
@@ -984,6 +1003,7 @@ Shell `gif`
 | `--recolor` | theme | — | — | Keep the effect's colours. |
 | `--sheet` | PNG path | — | — | No contact sheet. |
 | `--fps` | rate | — | — | `25` for a scene. |
+| `--brief` | flag | — | — | Include the colour details and names of other animations. |
 
 ### Pack options
 
@@ -995,8 +1015,11 @@ Shell `pack`
 | `--name` | name | — | — | Use the folder's name. |
 | `--fps` | rate | — | — | 10 |
 | `--timing` | file or JSON | — | — | Time every frame by `--fps`. |
-| `--gif-scale` | 1–16 | — | — | 3 |
+| `--gif-scale` | 1–16 | — | — | Up to 3×, limited by total pixels. |
+| `--look` | flag | — | — | No review sheet. |
 | `--background` | color | — | — | Keep one-bit GIF transparency. |
+| `--gif-dither` | flag | — | — | Apply the 50% alpha cutoff unless a background is given. |
+| `--brief` | flag | — | — | Include project details and a file list. |
 | `--list-files` | flag | — | — | Name each kind of file once. |
 | `--force` | flag | — | — | Stop at an existing file. |
 
@@ -1012,6 +1035,7 @@ Shell `gif-frames`
 | `--background` | color | — | — | Keep one-bit GIF transparency. |
 | `--prefix` | filename prefix | — | — | Select the folder’s numbered series. |
 | `--force` | flag | — | — | Refuse to replace existing files. |
+| `--brief` | flag | — | — | Include source names, colour details and the delay histogram. |
 
 ### Single frame PNG options
 
@@ -1067,6 +1091,11 @@ Shell `mcp`
 | `--root` | directory | — | — | Current working directory. |
 | `--time-limit` | seconds | — | — | 50 |
 | `--no-skill` | flag | — | — | Expose the bundled pixel art skill. |
+| `--brief` | flag | — | — | Include option details in the tool list. |
+
+To start an editable sprite, `pixel_help {"brief":true}` returns one runnable example. Use `pixelbolt help craft "A first recipe"` for the same example in a shell. Omit the arguments for the full quick start over MCP.
+
+For clients that load the whole listing, add `"--brief"` after `"mcp"` in the server arguments. Each tool still lists its top-level options with types or enums, and keeps its annotations. Ask for details with `pixel_help {"tool":"pixel_render","name":"gif"}` or `pixel_help {"tool":"pixel_render"}` for the full tool. Use the standard listing for clients that build forms from nested fields. Separately, `pixel_render {"preset":"campfire","gif":{"scale":4},"brief":true}` shortens the reply and reduces preview magnification. All checks still run. Exported files keep their scale and timings.
 
 ### Compilation options
 
@@ -1169,9 +1198,11 @@ Shell `presets` · MCP `pixel_help`
 |---|---|---|---|---|
 | `--full` | flag | `full` | boolean | `false`. Show the short listing. |
 | `--find` | search words | `find` | string | List all presets. |
+| `--brief` | flag | `brief` | boolean | `false`. Include measurements and detailed guidance. |
 | `--out` | JSON path | — | — | Print the source of a named preset. |
 | `--force` | flag | — | — | Refuse to replace existing files. |
-| — | — | `topic` | guide, workflow, craft, schema, example, stack, poses, scenes, autotile, fx, fluid, wave, crystal, powder, bodies, normals, presets, preset | Read the quick start. |
+| — | — | `tool` | string | Use topic help. Give a tool name alone or with `name` for a single option. |
+| — | — | `topic` | guide, workflow, craft, draw, schema, example, stack, poses, scenes, autotile, fx, fluid, wave, crystal, powder, bodies, normals, presets, preset | Read the quick start. |
 | — | — | `name` | string | Use the guide or schema outline, or supply the required preset name. |
 
 ### Skill installation options
@@ -1181,6 +1212,8 @@ Shell `skill`
 | CLI option | Shell value | MCP field | JSON value | When omitted |
 |---|---|---|---|---|
 | `--project` | flag | — | — | Use the user’s skills folder. |
+| `--draw` | flag | — | — | Install the full pixel art skill. With this flag install the separate offline drawing skill. |
+| `--preload` | flag | — | — | Compile stamps on demand. Use this flag with `--draw` to prepare native clips at installation. |
 | `--dir` | directory | — | — | Use the selected user or project skills folder. |
 | `--force` | flag | — | — | Refuse to replace existing files. |
 

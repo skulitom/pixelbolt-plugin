@@ -4,7 +4,7 @@ import { fail } from './core.js';
 import { fields, integer, number, boolean, identifier } from './source-fields.js';
 import { contactTrack } from './contact-track.js';
 
-function score(entries, loop, direction, increments) {
+function score(entries, direction, increments) {
   // Start a wrapping plant just after the last lift. An always planted
   // marker also tests the first sample of the following cycle.
   const prefix = [0];
@@ -13,9 +13,9 @@ function score(entries, loop, direction, increments) {
   let x = 0, y = 0, canvasY = 0, rounded = 0, longestHold = 0, spans = 0;
   for (const name of new Set(entries.flatMap(e => e.contacts))) {
     const active = entries.map(e => e.contacts.includes(name));
-    const off = active.indexOf(false), first = loop && off >= 0 ? off + 1 : 0;
+    const off = active.indexOf(false), first = off + 1;
     let min, max;
-    for (let j = first; j < length + first + Number(loop && off < 0); j++) {
+    for (let j = first; j < length + first + Number(off < 0); j++) {
       const k = j % length, { frame } = entries[k];
       if (!active[k]) { min = null; continue; }
       const [px, py] = frame.points[name], [ax, ay] = frame.anchor ?? [0,0];
@@ -54,8 +54,8 @@ function travelFor(entries, clip, speed, settings, track) {
   if (reasons.length) { track.fallback = reasons; return; }
   const { travel } = contactTrack(entries, true, clip.duration, speed, { travel: true });
   const nominal = entries.map(e => Math.abs(speed) * e.frame.duration / 1000);
-  const baseline = score(entries, true, travel.direction, nominal);
-  const fitted = score(entries, true, travel.direction, travel.steps.map(s => s / 256));
+  const baseline = score(entries, travel.direction, nominal);
+  const fitted = score(entries, travel.direction, travel.steps.map(s => s / 256));
   track.fit = { baseline, fitted, air: travel.air, conflicts: travel.conflicts, clamps: travel.clamps };
   if (travel.air === entries.length || !track.cues.length) reasons.push('no measured stride');
   if (travel.conflicts) reasons.push('contradictory planted markers');

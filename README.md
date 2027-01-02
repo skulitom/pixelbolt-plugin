@@ -29,9 +29,10 @@ Then restart Claude Code in your project folder and ask in your own words, for e
 
 - **What it runs:** the plugin starts `node <this plugin's folder>/bin/pixelbolt.js mcp --no-skill`, running in your project
   folder. Nothing is downloaded or installed. The skill may also have Claude run Pixelbolt's command-line tool
-  (`node bin/pixelbolt.js validate|inspect|patch|compile|presets|autotile|scene|init|import|render|gif|sequence|gif-frames|help|preview`, from the same folder) through its shell, writing where
+  (`node bin/pixelbolt.js validate|inspect|patch|compile|presets|autotile|scene|init|import|render|pack|gif|sequence|gif-frames|help|preview`, from the same folder) through its shell, writing where
   Claude tells it to; `preview` serves the studio pages on 127.0.0.1 only and, with `--open`, opens them in your
-  browser.
+  browser. With a shell, Claude may also write a drawing script of its own and run it (`node draw.mjs`), for PNGs, an atlas,
+  GIFs and Godot files.
 - **What the MCP server reads and writes:** only files under the folder you opened in Claude Code. It reads the recipes and PNGs
   you name there, saves recipe revisions in `output/.revisions/` and a preset-list cache in `output/.presets/`, and writes each export into a new folder under
   `output/`. When asked, `pixel_render` also saves copies of an export (PNG, GIF, JSON, Godot `.tres` or Tiled `.tsx` files) at

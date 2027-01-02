@@ -1,6 +1,6 @@
 // Primitive readers shared by the pose compiler and the motion templates it
 // expands. Keep validation and error paths identical on either side.
-import { fail } from './core.js';
+import { fail } from './raster.js';
 
 export function fields(value, keys, path, nullable = []) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail(path, 'expected an object');
